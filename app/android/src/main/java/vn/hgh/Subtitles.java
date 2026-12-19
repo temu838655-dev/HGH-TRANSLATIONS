@@ -6,6 +6,10 @@ import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.widget.*;
 import java.util.Locale;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.*;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
@@ -19,6 +23,7 @@ public class Subtitles extends Activity {
     final String[] codes={"en","ja","zh","ko","vi"};
     Spinner language;
     EditText source;
+    EditText endpoint,token;
     TextView output,notice;
     LinearLayout panel;
     TextToSpeech voice;
@@ -52,6 +57,17 @@ public class Subtitles extends Activity {
         notice.setText("Lần đầu cần mạng để tải mô hình dịch.");
         panel.addView(notice);
         button("Dịch trên thiết bị",this::translate);
+        endpoint=new EditText(this);
+        endpoint.setHint("Companion tùy chọn · https://máy-chủ");
+        endpoint.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        panel.addView(endpoint);
+        token=new EditText(this);
+        token.setHint("Mã truy cập · chỉ dùng trong phiên");
+        token.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        token.setSaveEnabled(false);
+        token.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        panel.addView(token);
+        button("Gửi câu tới Companion",this::remote);
         output=new TextView(this);output.setTextSize(22);output.setTextIsSelectable(true);panel.addView(output);
         SeekBar rate=new SeekBar(this);rate.setMax(100);rate.setProgress(50);panel.addView(rate);
         voice=new TextToSpeech(this,k->runOnUiThread(()->{
@@ -91,6 +107,54 @@ public class Subtitles extends Activity {
                     notice.setText(lines.isEmpty()?"Không nhận dạng được chữ":"Kiểm tra câu gốc rồi bấm Dịch");
                 });
             }catch(Exception e){runOnUiThread(()->{if(ticket==generation)notice.setText("Không đọc được ảnh");});}
+        }).start();
+    }
+    void remote(){
+        String host=endpoint.getText().toString().trim();
+        String key=token.getText().toString();
+        String line=source.getText().toString().trim();
+        int selected=language.getSelectedItemPosition();
+        if(!host.startsWith("https://")||key.length()<24||line.isEmpty()){
+            notice.setText("Cần địa chỉ HTTPS, mã truy cập và câu gốc");return;
+        }
+        int ticket=++generation;
+        output.setText("");voice.stop();notice.setText("Đang gửi văn bản…");
+        new Thread(()->{
+            HttpsURLConnection conn=null;
+            try{
+                URL url=new URL(new URL(host),"/v1/cue");
+                if(url.getUserInfo()!=null)throw new IllegalArgumentException();
+                conn=(HttpsURLConnection)url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(4000);conn.setReadTimeout(19000);
+                conn.setDoOutput(true);conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type","application/json");
+                conn.setRequestProperty("Authorization","Bearer "+key);
+                byte[] bytes=new JSONObject().put("seq",ticket).put("data",line)
+                    .put("source",codes[selected]).toString().getBytes(StandardCharsets.UTF_8);
+                try(java.io.OutputStream stream=conn.getOutputStream()){stream.write(bytes);}
+                if(conn.getResponseCode()!=200)throw new java.io.IOException();
+                java.io.ByteArrayOutputStream body=new java.io.ByteArrayOutputStream();
+                try(java.io.InputStream in=conn.getInputStream()){
+                    byte[] chunk=new byte[4096];int n;
+                    while((n=in.read(chunk))!=-1){
+                        if(body.size()+n>65536)throw new java.io.IOException();
+                        body.write(chunk,0,n);
+                    }
+                }
+                JSONObject res=new JSONObject(body.toString("UTF-8"));
+                String text=res.getString("text");
+                if(res.getInt("seq")!=ticket||text.trim().isEmpty())throw new java.io.IOException();
+                runOnUiThread(()->{
+                    if(ticket!=generation)return;
+                    if(!line.equals(source.getText().toString().trim())||selected!=language.getSelectedItemPosition()){
+                        notice.setText("Câu đã thay đổi. Hãy dịch lại.");return;
+                    }
+                    output.setText(text);notice.setText("Bản dịch từ Companion");
+                });
+            }catch(Exception e){runOnUiThread(()->{
+                if(ticket==generation){translate();notice.setText("Companion không khả dụng · chuyển sang máy");}
+            });}finally{if(conn!=null)conn.disconnect();}
         }).start();
     }
     void translate(){

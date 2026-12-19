@@ -13,6 +13,10 @@ struct Subtitles: View {
     @State private var rate = 0.5
     @State private var speaker = AVSpeechSynthesizer()
     @State private var request: UUID?
+    @State private var server = ""
+    @State private var token = ""
+    @State private var remoteID: UUID?
+    @FocusState private var typing: Bool
     @Environment(\.dismiss) var dismiss
     var body: some View {
         NavigationStack {
@@ -23,22 +27,11 @@ struct Subtitles: View {
                     Text("Trung").tag("zh-Hans")
                     Text("Hàn").tag("ko")
                     Text("Việt").tag("vi")
-                }
+                }.pickerStyle(.menu).accessibilityIdentifier("sourceLanguage")
                 PhotosPicker("Chọn ảnh phụ đề", selection: $item, matching: .images)
-                TextField("Nhập hoặc sửa câu gốc", text: $source, axis: .vertical)
-                Button("Dịch sang tiếng Việt") {
-                    speaker.stopSpeaking(at: .immediate)
-                    target = ""
-                    if language == "vi" {
-                        target = source
-                        message = "Phụ đề tiếng Việt"
-                    } else if #available(iOS 18.0, *) {
-                        message = "Đang chuẩn bị mô hình và dịch…"
-                        request = UUID()
-                    } else {
-                        message = "Dịch trên thiết bị cần iOS 18 trở lên."
-                    }
-                }.disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                TextField("Nhập hoặc sửa câu gốc", text: $source).focused($typing).onSubmit { typing = false }
+                Button("Dịch sang tiếng Việt") { local() }
+                    .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if #available(iOS 18.0, *), let token = request {
                     Text(message).id(token)
                         .translationTask(source: Locale.Language(identifier: language), target: Locale.Language(identifier: "vi")) { session in
@@ -66,12 +59,17 @@ struct Subtitles: View {
                     speaker.speak(speech)
                 }.disabled(target.isEmpty)
                 Button("Dừng đọc") { speaker.stopSpeaking(at: .immediate) }
+                DisclosureGroup("Companion tùy chọn") {
+                    TextField("https://máy-chủ", text: $server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Mã truy cập trong phiên", text: $token)
+                    Button("Gửi câu tới Companion") { Task { await remote() } }
+                }
             }.navigationTitle("Dịch phụ đề").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Đóng") { dismiss() } }
         }
         .onDisappear { speaker.stopSpeaking(at: .immediate) }
-        .onChange(of: source) { _ in request = nil; target = ""; message = "" }
-        .onChange(of: language) { _ in request = nil; target = ""; message = "" }
+        .onChange(of: source) { _ in remoteID = nil; request = nil; target = ""; message = "" }
+        .onChange(of: language) { _ in remoteID = nil; request = nil; target = ""; message = "" }
         .task(id: item) {
             guard let photo = item else { return }
             request = nil
@@ -93,5 +91,56 @@ struct Subtitles: View {
                 message = text.isEmpty ? "Không nhận dạng được chữ" : ""
             } catch { if !Task.isCancelled { message = "Không đọc được ảnh" } }
         }
+    }
+    private func local() {
+        typing = false
+        remoteID = nil
+        speaker.stopSpeaking(at: .immediate)
+        target = ""
+        if language == "vi" {
+            target = source
+            message = "Phụ đề tiếng Việt"
+        } else if #available(iOS 18.0, *) {
+            message = "Đang chuẩn bị mô hình và dịch…"
+            request = UUID()
+        } else { message = "Dịch trên thiết bị cần iOS 18 trở lên." }
+    }
+    @MainActor private func remote() async {
+        guard let base = URL(string: server), base.scheme == "https", base.host != nil,
+              base.user == nil, let url = URL(string: "/v1/cue", relativeTo: base)?.absoluteURL,
+              token.count >= 24, !source.isEmpty else {
+            message = "Cần địa chỉ HTTPS, mã truy cập và câu gốc"
+            return
+        }
+        let id = UUID()
+        remoteID = id
+        request = nil
+        target = ""
+        message = "Đang gửi văn bản…"
+        let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        do {
+            var req = URLRequest(url: url, timeoutInterval: 19)
+            req.httpMethod = "POST"
+            req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["seq": 1, "data": source, "source": language == "zh-Hans" ? "zh" : language])
+            let (data, response) = try await session.data(for: req)
+            guard remoteID == id else { return }
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 65536,
+                  let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  obj["seq"] as? Int == 1, let text = obj["text"] as? String, !text.isEmpty else { throw URLError(.badServerResponse) }
+            target = text
+            message = "Bản dịch từ Companion"
+        } catch {
+            if remoteID == id { local() }
+        }
+    }
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

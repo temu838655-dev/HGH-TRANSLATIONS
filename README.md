@@ -8,4 +8,6 @@ Gradle 8.9, JDK 17, SDK 35, NDK và CMake. Chạy gradle -p app/android assemble
 Dùng Xcode 16 trở lên và XcodeGen trong app/ios. Chạy xcodegen generate và mở HGH.xcodeproj. Cần Team và provisioning để cài lên iPhone. Dịch cần iOS 18 và cặp ngôn ngữ được hệ thống hỗ trợ. Ưu tiên IP thủ công khi chưa có quyền multicast.
 
 ## Kiểm tra
+Để dùng máy chủ, nhập địa chỉ HTTPS và mã truy cập trong màn hình dịch. Chỉ nút Gửi câu tới Companion gửi văn bản. Lỗi kết nối sẽ kích hoạt dịch cục bộ nếu có hỗ trợ. Ảnh và âm thanh chưa được gửi từ ứng dụng.
+
 Nhập IPv4 hoặc bấm Dò trong mạng. Đối chiếu IP và trạng thái với console thật. Phản hồi UDP chưa xác thực. Chọn ngôn ngữ trước khi mở ảnh, kiểm tra câu OCR rồi bấm dịch. Tiếng Việt được chuyển thẳng sang màn hình đọc. Giọng phụ thuộc thiết bị. GitHub Actions lưu APK debug và bản iOS Simulator, không phải IPA đã ký.
