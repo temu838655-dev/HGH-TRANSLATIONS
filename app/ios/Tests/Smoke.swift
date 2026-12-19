@@ -16,6 +16,33 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(caption.label.contains("Nam"))
         app.buttons["Kết thúc"].tap()
     }
+    func testLocalCatalog() {
+        let app = XCUIApplication()
+        app.launch()
+        let play = app.buttons["Ghép và chơi PS4 / PS5"]
+        XCTAssertTrue(play.waitForExistence(timeout:20))
+        if !play.isHittable { app.swipeUp() }
+        play.tap()
+        let link = app.buttons["gameCatalog"]
+        for _ in 0..<10 {
+            if link.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(link.isHittable)
+        link.tap()
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout:3) || !search.isHittable { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout:5))
+        search.tap()
+        search.typeText("Astro Bot")
+        search.typeText("\n")
+        let title = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Astro Bot")).firstMatch
+        for _ in 0..<4 {
+            if title.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(title.exists)
+    }
     func testVietnamese() {
         let app = XCUIApplication()
         app.launch()

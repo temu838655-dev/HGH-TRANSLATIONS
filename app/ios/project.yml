@@ -25,6 +25,10 @@ targets:
       - path: Sources/sample.h264
         buildPhase: resources
         optional: true
+      - path: ../../companion-server/catalog/SOURCES.md
+        buildPhase: resources
+      - path: ../../companion-server/catalog/index.json
+        buildPhase: resources
       - path: ../../companion-server/catalog/games.json
         buildPhase: resources
       - path: ../../native-core/ps.c

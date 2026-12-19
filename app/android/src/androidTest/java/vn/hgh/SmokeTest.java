@@ -36,6 +36,26 @@ public class SmokeTest {
     onView(withText(cloud)).check(matches(isNotChecked()));
     onView(withText(audio)).check(matches(isChecked()));
  }
+ @Test public void localGameGuide() throws Exception {
+    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
+    onView(withText(containsString("Kho game"))).perform(scrollTo(),click());
+    onView(withHint("Tìm tên game")).perform(replaceText("Elden Ring"),closeSoftKeyboard());
+    onView(withText("Tìm trên máy")).perform(click());
+    for(int i=0;i<50;i++){
+        java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
+        onView(isAssignableFrom(android.widget.ListView.class)).check((view,missing)->{
+            if(missing!=null)throw missing;
+            android.widget.ListView list=(android.widget.ListView)view;
+            ready.set(list.isEnabled()&&list.getCount()>0&&"Elden Ring".equals(list.getItemAtPosition(0)));
+        });
+        if(ready.get())break;
+        Thread.sleep(100);
+    }
+    onData(anything()).inAdapterView(isAssignableFrom(android.widget.ListView.class)).atPosition(0).perform(click());
+    onView(withText(containsString("Melina"))).check(matches(isDisplayed()));
+    onView(withText("Chọn game")).perform(click());
+    onView(withText("elden-ring")).check(matches(isAssignableFrom(android.widget.EditText.class)));
+ }
  @Test public void invalidAddress(){
     onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("999.0.0.1"),closeSoftKeyboard());
     onView(withText("Dò trong mạng")).perform(scrollTo(),click());

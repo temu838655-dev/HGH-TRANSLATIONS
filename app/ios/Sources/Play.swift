@@ -345,7 +345,7 @@ private struct LiveSettings: View {
             Toggle("Song ngữ", isOn: $live.bilingual)
             Toggle("Gửi chữ OCR đến Companion · Gemini", isOn: $live.sendText)
         }
-        NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live) }
+        NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live) }.accessibilityIdentifier("gameCatalog")
         TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
         PadSettings(game:live.game)

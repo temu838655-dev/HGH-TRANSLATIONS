@@ -12,6 +12,28 @@ private struct CatalogGame: Identifiable, Decodable {
               let data = try? Data(contentsOf: path) else { return [] }
         return (try? JSONDecoder().decode([CatalogGame].self, from: data)) ?? []
     }()
+
+    static let curated = Dictionary(uniqueKeysWithValues: bundled.map { ($0.id, $0) })
+
+    static let byPlatform: [String: [CatalogGame]] = {
+        guard let path = Bundle.main.url(forResource: "index", withExtension: "json"),
+              let data = try? Data(contentsOf: path),
+              let platforms = try? JSONDecoder().decode([String: [[String]]].self, from: data)
+        else { return [:] }
+        return platforms.mapValues { entries in
+            var seen = Set<String>()
+            var featured = [CatalogGame]()
+            var games = [CatalogGame]()
+            for pair in entries where pair.count == 2 && seen.insert(pair[0]).inserted {
+                if let profile = curated[pair[0]] {
+                    featured.append(profile)
+                } else {
+                    games.append(CatalogGame(id: pair[0], title: pair[1], characters: nil, menu: nil, guide: nil))
+                }
+            }
+            return featured + games
+        }
+    }()
 }
 
 private struct CatalogPage: Decodable {
@@ -23,6 +45,8 @@ struct GamePicker: View {
     @ObservedObject var live: Live
     @State private var query = ""
     @State private var platform = "ps5"
+    @State private var localPage = 1
+    @State private var matches: [CatalogGame] = []
     @State private var page = 1
     @State private var result: CatalogPage?
     @State private var expanded: String?
@@ -34,29 +58,27 @@ struct GamePicker: View {
 
     var body: some View {
         List {
-            Section("Kho có sẵn") {
-                ForEach(CatalogGame.bundled.filter {
-                    query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-                }) { game in row(game) }
-            }
+            Section {
+                Picker("Hệ máy", selection: $platform) {
+                    Text("PS4").tag("ps4")
+                    Text("PS5").tag("ps5")
+                    Text("Xbox One").tag("xbox-one")
+                    Text("Xbox Series").tag("xbox-series")
+                }.pickerStyle(.segmented)
+            }.disabled(busy)
             Section("Tra cứu qua Companion") {
                 Group {
                     TextField("https://máy-chủ-companion", text: $live.server)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Mã Companion", text: $live.token)
-                    Picker("Hệ máy", selection: $platform) {
-                        Text("PS4").tag("ps4")
-                        Text("PS5").tag("ps5")
-                        Text("Xbox One").tag("xbox-one")
-                        Text("Xbox Series").tag("xbox-series")
-                    }.pickerStyle(.segmented)
                     Button("Tìm trực tuyến") { search(1) }
                 }.disabled(busy)
                 if busy { ProgressView() }
                 if !error.isEmpty { Text(error).foregroundStyle(.orange) }
                 if let result {
                     if result.games.isEmpty { Text("Không có kết quả") }
-                    ForEach(result.games) { game in onlineRow(game) }
+                    ForEach(result.games) { game in row(CatalogGame.curated[game.id] ?? game) }
+                    Button("Quay về kho có sẵn") { resetResults() }
                     HStack {
                         Button("Trước") { search(page - 1) }.disabled(page == 1)
                         Spacer()
@@ -66,28 +88,56 @@ struct GamePicker: View {
                     }.buttonStyle(.borderless).disabled(busy)
                 }
             }
+            if result == nil { offlineResults }
+            if let url = Bundle.main.url(forResource:"SOURCES", withExtension:"md"),
+               let sources = try? String(contentsOf:url, encoding:.utf8) {
+                DisclosureGroup("Nguồn dữ liệu · Wikipedia · CC BY-SA 4.0") {
+                    Text(sources).font(.footnote).textSelection(.enabled)
+                }
+            }
         }
+        .onAppear { filterGames() }
         .navigationTitle("Kho game")
         .searchable(text: $query, prompt: "Tên game")
-        .onChange(of: query) { _ in resetResults() }
-        .onChange(of: platform) { _ in resetResults() }
+        .onChange(of: query) { _ in filterGames() }
+        .onChange(of: platform) { _ in filterGames() }
         .onChange(of: live.server) { _ in resetResults() }
         .onChange(of: live.token) { _ in resetResults() }
     }
 
-    private func row(_ game: CatalogGame) -> some View {
-        DisclosureGroup {
-            details(game)
-        } label: {
-            Label(game.title, systemImage: live.game == game.id ? "checkmark.circle.fill" : "gamecontroller")
+    private func filterGames() {
+        resetResults()
+        localPage = 1
+        let games = CatalogGame.byPlatform[platform] ?? CatalogGame.bundled
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        matches = term.isEmpty ? games : games.filter {
+            $0.title.localizedStandardContains(term) || $0.id.localizedStandardContains(term)
         }
     }
 
-    private func onlineRow(_ game: CatalogGame) -> some View {
+    private var offlineResults: some View {
+        let offset = (localPage - 1) * 30
+        let visible = Array(matches.dropFirst(offset).prefix(30))
+        return Section("Kho có sẵn · \(matches.count) game") {
+            if visible.isEmpty { Text("Không có kết quả") }
+            if matches.count > 30 {
+                HStack {
+                    Button("Trước") { resetResults(); localPage -= 1 }.disabled(localPage == 1)
+                    Spacer()
+                    Text("Trang \(localPage) / \((matches.count + 29) / 30)")
+                    Spacer()
+                    Button("Sau") { resetResults(); localPage += 1 }.disabled(offset + 30 >= matches.count)
+                }.buttonStyle(.borderless)
+            }
+            ForEach(visible) { game in row(game) }
+        }
+    }
+
+    private func row(_ game: CatalogGame) -> some View {
         let open = Binding<Bool>(get: { expanded == game.id }, set: { show in
             expanded = show ? game.id : nil
             profile = nil
-            loadingProfile = show && (game.guide ?? "").isEmpty
+            loadingProfile = show && (game.guide ?? "").isEmpty && !live.server.isEmpty && live.token.count >= 24
         })
         return DisclosureGroup(isExpanded: open) {
             if loadingProfile {
@@ -152,6 +202,7 @@ struct GamePicker: View {
         profile = nil
         loadingProfile = false
         result = nil
+        error = ""
     }
 
     private func search(_ number: Int) {

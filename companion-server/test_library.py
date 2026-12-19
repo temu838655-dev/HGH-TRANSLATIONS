@@ -6,12 +6,20 @@ from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
 
+from pathlib import Path
+from export_mobile import mobile_index
 import dialogue
 import library
 from main import app
 
 
 class Games(unittest.IsolatedAsyncioTestCase):
+    def test_mobile_parity(self):
+        index = json.loads(Path("catalog/index.json").read_text(encoding="utf8"))
+        self.assertEqual(index, mobile_index())
+        for games in index.values():
+            self.assertTrue(library.index()[1][games[0][0]]["guide"])
+
     @patch.dict(os.environ, HGH_TOKEN="a"*32)
     def test_catalog(self):
         with TestClient(app) as client:
