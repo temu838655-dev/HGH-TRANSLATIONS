@@ -59,6 +59,10 @@ struct GamePicker: View {
     var body: some View {
         List {
             Section {
+                TextField("Tìm tên game", text: $query)
+                    .accessibilityIdentifier("gameSearch")
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .submitLabel(.search)
                 Picker("Hệ máy", selection: $platform) {
                     Text("PS4").tag("ps4")
                     Text("PS5").tag("ps5")
@@ -66,7 +70,7 @@ struct GamePicker: View {
                     Text("Xbox Series").tag("xbox-series")
                 }.pickerStyle(.segmented)
             }.disabled(busy)
-            Section("Tra cứu qua Companion") {
+            DisclosureGroup("Tra cứu qua Companion") {
                 Group {
                     TextField("https://máy-chủ-companion", text: $live.server)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -98,7 +102,6 @@ struct GamePicker: View {
         }
         .onAppear { filterGames() }
         .navigationTitle("Kho game")
-        .searchable(text: $query, prompt: "Tên game")
         .onChange(of: query) { _ in filterGames() }
         .onChange(of: platform) { _ in filterGames() }
         .onChange(of: live.server) { _ in resetResults() }
@@ -128,6 +131,11 @@ struct GamePicker: View {
                     Spacer()
                     Button("Sau") { resetResults(); localPage += 1 }.disabled(offset + 30 >= matches.count)
                 }.buttonStyle(.borderless)
+            }
+            if !query.isEmpty, let first = visible.first {
+                Text("Kết quả đầu tiên · " + first.title)
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("firstGameMatch")
             }
             ForEach(visible) { game in row(game) }
         }

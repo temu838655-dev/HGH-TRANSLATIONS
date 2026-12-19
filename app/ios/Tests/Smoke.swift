@@ -30,18 +30,17 @@ final class Smoke: XCTestCase {
         }
         XCTAssertTrue(link.isHittable)
         link.tap()
-        let search = app.searchFields.firstMatch
-        if !search.waitForExistence(timeout:3) || !search.isHittable { app.swipeDown() }
-        XCTAssertTrue(search.waitForExistence(timeout:5))
+        let search = app.textFields["gameSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout:10))
         search.tap()
-        search.typeText("Astro Bot")
-        search.typeText("\n")
-        let title = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Astro Bot")).firstMatch
-        for _ in 0..<4 {
-            if title.isHittable { break }
+        search.typeText("Astro Bot\n")
+        let title = app.staticTexts["firstGameMatch"]
+        for _ in 0..<3 {
+            if title.exists { break }
             app.swipeUp()
         }
-        XCTAssertTrue(title.exists)
+        XCTAssertTrue(title.waitForExistence(timeout:5))
+        XCTAssertEqual(title.label,"Kết quả đầu tiên · Astro Bot")
     }
     func testVietnamese() {
         let app = XCUIApplication()
