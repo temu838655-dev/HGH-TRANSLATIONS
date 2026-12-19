@@ -20,8 +20,11 @@ public class Play extends Activity {
     static { System.loadLibrary("hgh"); }
     static native byte[] pair(String host,boolean ps5,byte[] account,int pin);
     static native boolean wake(String host,boolean ps5,byte[] keys);
+    static native int[] recommend(long ptr);
     static native long open(String host,boolean ps5,byte[] keys,int height,int fps,int bitrate);
     static native int read(long ptr,int audio,ByteBuffer data);
+    volatile PadSettings pad;
+    static native int mapPad(int mask,long map,boolean chords);
     static native void input(long ptr,int buttons,int lx,int ly,int rx,int ry,int lt,int rt);
     static native void close(long ptr);
     final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -76,9 +79,9 @@ public class Play extends Activity {
     LiveText live;
     volatile boolean duck;
     volatile Spoken spoken;
-    EditText companion,token;
-    Spinner speaker;
-    CheckBox stt;
+    EditText companion,token,game;
+    Spinner speaker,speed;
+    CheckBox stt,cloud,bilingual;
     android.speech.tts.TextToSpeech fallback;
     boolean ttsReady;
     void speakFallback(String line){
@@ -88,7 +91,7 @@ public class Play extends Activity {
     FrameLayout root,screen;
     Button start,pairButton;
     volatile boolean playing;
-    static final int[] keys={96,97,99,100,21,22,19,20,102,103,106,107,108,109,110,1100};
+    static final int[] keys={96,97,99,100,21,22,19,20,102,103,106,107,108,109,-1,KeyEvent.KEYCODE_BUTTON_MODE};
     EditText field(String hint){
         EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);e.setSaveEnabled(false);fields.addView(e);return e;
     }
@@ -131,11 +134,21 @@ public class Play extends Activity {
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
         language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
-        voice=new CheckBox(this);voice.setText("Đọc phụ đề bằng giọng hệ thống");fields.addView(voice);
+        bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
+        voice=new CheckBox(this);voice.setText("Giọng hệ thống cho OCR trên thiết bị");fields.addView(voice);
         stt=new CheckBox(this);stt.setText("Thay OCR bằng gửi âm thanh game tới Companion để dịch");fields.addView(stt);
+        cloud=new CheckBox(this);cloud.setText("Dịch Gemini · gửi chữ OCR tới Companion và dịch vụ AI đã cấu hình");fields.addView(cloud);
+        cloud.setOnCheckedChangeListener((v,on)->{if(on)stt.setChecked(false);});
+        stt.setOnCheckedChangeListener((v,on)->{if(on)cloud.setChecked(false);});
+        game=field("Mã gói game · mặc định default");
+        new GamePicker(this);
         companion=field("https://máy-chủ-companion");token=field("Mã Companion");token.setInputType(129);
         token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         speaker=pick("Chỉ hiện lời thoại","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh");
+        speed=pick("Tốc độ đọc · 0.8×","Tốc độ đọc · 0.9×","Tốc độ đọc · 1.0×","Tốc độ đọc · 1.1×","Tốc độ đọc · 1.2×","Tốc độ đọc · 1.3×","Tốc độ đọc · 1.4×","Tốc độ đọc · 1.5×");
+        speed.setSelection(2);
+        Button settings=button("Tay cầm · Đổi nút và vùng chết");fields.addView(settings);
+        settings.setOnClickListener(v->new PadSettings(this).edit(this));
         start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->{attempt=0;connect(false);});
         Button cancel=button("Dừng kết nối");fields.addView(cancel);cancel.setOnClickListener(v->stopPlay());
         Button demo=button("Thử H.264 và Vietsub");fields.addView(demo);
@@ -169,7 +182,13 @@ public class Play extends Activity {
         c.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,data,0,12));c.updateAAD(name.getBytes("UTF-8"));
         return c.doFinal(data,12,data.length-12);
     }
-    void connect(boolean pairing){
+    float voiceSpeed(){return (8+speed.getSelectedItemPosition())/10f;}
+    String gameId(){
+        String value=game.getText().toString().trim();
+        return value.isEmpty()?"default":value;
+    }
+    void connect(boolean pairing){connect(pairing,null);}
+    void connect(boolean pairing,int[] previous){
         String ip=host.getText().toString().trim(),name=tag();
         if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()||ip.contains(":")){status.setText("Nhập IPv4 hợp lệ");return;}
         boolean ps5=model.getSelectedItemPosition()==0;
@@ -181,7 +200,10 @@ public class Play extends Activity {
             hosts.add(s);
         }
         String route=hosts.get(attempt%hosts.size());
-        if(!pairing&&stt.isChecked()&&(!companion.getText().toString().startsWith("https://")||token.length()<24||language.getSelectedItemPosition()==0)){
+        if(!pairing&&(stt.isChecked()||cloud.isChecked())&&!gameId().matches("[a-zA-Z0-9_-]{1,64}")){
+            status.setText("Mã game gồm 1–64 chữ Latin, số, dấu - hoặc _");return;
+        }
+        if(!pairing&&(stt.isChecked()||cloud.isChecked())&&(!companion.getText().toString().startsWith("https://")||token.length()<24||language.getSelectedItemPosition()==0)){
             status.setText("Chọn ngôn ngữ, HTTPS và mã Companion trước");return;
         }
         int mode=quality.getSelectedItemPosition();
@@ -189,6 +211,10 @@ public class Play extends Activity {
         int rate;
         try{rate=bitrate.length()==0?0:Integer.parseInt(bitrate.getText().toString());if(rate!=0&&(rate<1000||rate>50000))throw new NumberFormatException();}
         catch(Exception e){status.setText("Bitrate từ 1000 đến 50000");return;}
+        boolean adaptive=rate==0&&previous!=null;
+        final int nextHeight=adaptive?Math.min(h,previous[0]):h;
+        final int nextFps=adaptive?Math.min(fps,previous[1]):fps;
+        final int nextRate=adaptive?previous[2]:rate;
         String code=pin.getText().toString(),id=account.getText().toString().trim();
         if(pairing&&!code.matches("[0-9]{8}")){status.setText("Mã liên kết cần 8 số");return;}
         pin.setText("");start.setEnabled(false);pairButton.setEnabled(false);
@@ -206,11 +232,12 @@ public class Play extends Activity {
                 }
                 byte[] data=storage(name,null);
                 if(data==null){finishPlay(ticket,"Hãy ghép console trước");return;}
-                runOnUiThread(()->{if(ticket==generation.get())showVideo(ticket,route,ps5,data,h,fps,rate);});
+                runOnUiThread(()->{if(ticket==generation.get())showVideo(ticket,route,ps5,data,nextHeight,nextFps,nextRate);});
             }catch(Exception ex){finishPlay(ticket,"Kiểm tra Account ID và thông tin ghép máy");}
         });
     }
     void showVideo(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate){
+        pad=new PadSettings(this);
         playing=true;form.setVisibility(View.GONE);
         screen=new FrameLayout(this);root.addView(screen);
         SurfaceView view=new SurfaceView(this);
@@ -226,16 +253,27 @@ public class Play extends Activity {
             public void surfaceDestroyed(SurfaceHolder holder){if(ticket==generation.get())stopPlay();}
         });
         screen.addView(view);
-        if(!ip.isEmpty()&&stt.isChecked()){
+        if(!ip.isEmpty()&&(stt.isChecked()||cloud.isChecked())){
             try{
                 String lang=new String[]{"","en","ja","zh","ko","vi"}[language.getSelectedItemPosition()];
                 String preset=speaker.getSelectedItemPosition()==0?null:speaker.getSelectedItem().toString().split(" · ")[1];
-                spoken=new Spoken(this,screen,companion.getText().toString(),token.getText().toString(),lang,preset);
+                spoken=new Spoken(this,screen,companion.getText().toString(),token.getText().toString(),lang,preset,gameId(),cloud.isChecked());
                 fallback=new android.speech.tts.TextToSpeech(this,r->runOnUiThread(()->{
-                    if(ticket==generation.get()&&fallback!=null&&r==0)ttsReady=fallback.setLanguage(java.util.Locale.forLanguageTag("vi-VN"))>=0;
+                    if(ticket!=generation.get()||fallback==null||r!=0)return;
+                    ttsReady=fallback.setLanguage(java.util.Locale.forLanguageTag("vi-VN"))>=0;
+                    fallback.setSpeechRate(voiceSpeed());
+                    fallback.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+                        void volume(boolean low){if(ticket==generation.get())duck=low;}
+                        public void onStart(String id){volume(true);}
+                        public void onDone(String id){volume(false);}
+                        public void onError(String id){volume(false);}
+                        public void onStop(String id,boolean interrupted){volume(false);}
+                    });
                 }));
             }catch(Exception e){finishPlay(ticket,"Kiểm tra cấu hình Companion");return;}
-        }else if(language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen,language.getSelectedItemPosition(),voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
+        }
+        if((spoken==null||spoken.textMode)&&language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen,language.getSelectedItemPosition(),spoken==null&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
+        int firstPad=screen.getChildCount();
         String[] labels={"×","○","□","△","←","→","↑","↓","L1","R1","L3","R3","☰","Share","Pad","PS"};
         for(int i=0;i<16;i++){
             final int index=i;
@@ -255,7 +293,17 @@ public class Play extends Activity {
         }
         addAnalog(true);addAnalog(false);
         Button back=button("Kết thúc");back.setAlpha(.7f);back.setOnClickListener(v->stopPlay());
-        screen.addView(back,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        int endPad=screen.getChildCount();
+        Button toggle=button("Ẩn nút");toggle.setAlpha(.7f);
+        toggle.setOnClickListener(v->{
+            boolean hide=screen.getChildAt(firstPad).getVisibility()==View.VISIBLE;
+            for(int i=firstPad;i<endPad;i++)screen.getChildAt(i).setVisibility(hide?View.GONE:View.VISIBLE);
+            if(hide)touch=slx=sly=srx=sry=tl=tr=0;
+            toggle.setText(hide?"Hiện nút":"Ẩn nút");
+        });
+        LinearLayout toolbar=new LinearLayout(this);
+        toolbar.addView(toggle);toolbar.addView(back);
+        screen.addView(toolbar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
     }
     void stream(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate,Surface surface){
         MediaCodec codec=null;AudioTrack track=null;long ptr=0;
@@ -287,7 +335,7 @@ public class Play extends Activity {
                 if(quiet!=duck){quiet=duck;track.setVolume(quiet?.5f:1f);}
                 if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
                 if(ptr!=0 && now-last>=8000000){
-                    input(ptr,buttons|touch|hat,slx!=0?slx:lx,sly!=0?sly:ly,srx!=0?srx:rx,sry!=0?sry:ry,Math.max(tl,lt),Math.max(tr,rt));
+                    input(ptr,mapPad(buttons|hat,pad.mapping,pad.chords)|touch,slx!=0?slx:lx,sly!=0?sly:ly,srx!=0?srx:rx,sry!=0?sry:ry,Math.max(tl,lt),Math.max(tr,rt));
                     last=now;
                 }
                 pcm.clear();int n=ptr==0?0:read(ptr,1,pcm);
@@ -322,6 +370,7 @@ public class Play extends Activity {
             }
         }catch(Exception ex){reason="Không mở được phiên hoặc bộ giải mã";}
         finally{
+            final int[] profile=ptr!=0?recommend(ptr):null;
             if(ptr!=0){input(ptr,0,0,0,0,0,0,0);close(ptr);}
             if(codec!=null)codec.release();
             if(track!=null)track.release();
@@ -333,7 +382,7 @@ public class Play extends Activity {
                     int wait=1000<<attempt++;
                     int token=generation.get();
                     status.setText(failure+" · nối lại sau "+wait/1000+" giây");
-                    root.postDelayed(()->{if(token==generation.get())connect(false);},wait);
+                    root.postDelayed(()->{if(token==generation.get())connect(false,profile);},wait);
                 }else status.setText(failure);
             });
         }
@@ -341,7 +390,7 @@ public class Play extends Activity {
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
     void stopPlay(){
         if(spoken!=null){spoken.close();spoken=null;}
-        if(fallback!=null){fallback.shutdown();fallback=null;ttsReady=false;}
+        if(fallback!=null){fallback.shutdown();fallback=null;ttsReady=false;duck=false;}
         if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         slx=sly=srx=sry=tl=tr=0;
@@ -356,11 +405,16 @@ public class Play extends Activity {
         }
         return super.dispatchKeyEvent(e);
     }
-    int axis(MotionEvent e,int a){float v=e.getAxisValue(a);return Math.abs(v)<.09?0:(int)(v*32767);}
+    int axis(MotionEvent e,int a){
+        float v=e.getAxisValue(a),dead=pad.dead/100f;
+        float normalized=Math.max(0,(Math.min(1,Math.abs(v))-dead)/(1-dead));
+        return (int)Math.copySign(normalized*32767,v);
+    }
     public boolean onGenericMotionEvent(MotionEvent e){
         if(!playing||!e.isFromSource(InputDevice.SOURCE_JOYSTICK))return super.onGenericMotionEvent(e);
         lx=axis(e,0);ly=axis(e,1);rx=axis(e,11);ry=axis(e,14);
-        lt=(int)(255*e.getAxisValue(17));rt=(int)(255*e.getAxisValue(18));
+        lt=(int)(255*Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),e.getAxisValue(MotionEvent.AXIS_BRAKE)));
+        rt=(int)(255*Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS)));
         int x=axis(e,15),y=axis(e,16);hat=(x<0?16:x>0?32:0)|(y<0?64:y>0?128:0);return true;
     }
     public void onBackPressed(){if(playing)stopPlay();else super.onBackPressed();}

@@ -1,0 +1,44 @@
+[
+  {
+    "id":"gow-ragnarok","title":"God of War Ragnarök",
+    "characters":"Kratos là cha của Atreus. Mimir là người bạn đồng hành. Freya là nữ thần Vanir.",
+    "menu":{"Weapons":"Vũ khí","Armor":"Giáp","Skills":"Kỹ năng","Goals":"Mục tiêu","Codex":"Tư liệu","Map":"Bản đồ"},
+    "guide":"Xem Goals để chọn mục tiêu. Dùng khiên đỡ đòn, né đòn có vòng đỏ và ra lệnh cho đồng hành bắn tên. Mở Skills để học đòn mới.",
+    "cast":{"Kratos":"Minh Quân","Atreus":"Adam","Freya":"Mai Anh","Mimir":"Quang Sơn"}
+  },
+  {
+    "id":"ghost-tsushima","title":"Ghost of Tsushima",
+    "characters":"Jin Sakai là võ sĩ samurai. Yuna là đồng minh của Jin. Lãnh chúa Shimura là cậu của Jin.",
+    "menu":{"Journal":"Nhật ký","Gear":"Trang bị","Techniques":"Kỹ thuật","Collections":"Bộ sưu tập","Map":"Bản đồ"},
+    "guide":"Chọn nhiệm vụ trong Journal và đi theo hướng gió. Đổi thế kiếm tùy loại địch, dùng thế Nước khi gặp lính cầm khiên.",
+    "cast":{"Jin":"Minh Quân","Yuna":"Kim Thanh","Shimura":"Quang Sơn"}
+  },
+  {
+    "id":"tlou1","title":"The Last of Us Part I",
+    "characters":"Joel dẫn đường cho Ellie. Tess là cộng sự của Joel. Tommy là em trai Joel.",
+    "menu":{"New Game":"Trò chơi mới","Chapters":"Các chương","Options":"Tùy chọn","Accessibility":"Trợ năng","Photo Mode":"Chế độ chụp ảnh"},
+    "guide":"Cúi thấp để di chuyển kín đáo, dùng chai hoặc gạch đánh lạc hướng. Kiểm tra nguyên liệu trước khi chế túi cứu thương vì chúng cũng dùng cho bom xăng.",
+    "cast":{"Joel":"Minh Quân","Ellie":"Mai Anh","Tess":"Kim Thanh","Tommy":"Adam"}
+  },
+  {
+    "id":"gta5","title":"Grand Theft Auto V",
+    "characters":"Michael, Franklin và Trevor là ba nhân vật có thể điều khiển trong phần cốt truyện. Lester hỗ trợ các phi vụ.",
+    "menu":{"Map":"Bản đồ","Brief":"Tóm tắt","Stats":"Thống kê","Settings":"Cài đặt","Game":"Trò chơi","Online":"Trực tuyến"},
+    "guide":"Trong phần cốt truyện, chọn ký hiệu nhiệm vụ trên bản đồ rồi đặt điểm đến. Đổi nhân vật khi trò chơi cho phép để tìm nhiệm vụ khác.",
+    "cast":{"Michael":"Minh Quân","Franklin":"Adam","Trevor":"Quang Sơn"}
+  },
+  {
+    "id":"rdr2","title":"Red Dead Redemption 2",
+    "characters":"Arthur Morgan thuộc băng Van der Linde do Dutch lãnh đạo. John Marston và Hosea Matthews là thành viên trong băng.",
+    "menu":{"Map":"Bản đồ","Progress":"Tiến độ","Story":"Cốt truyện","Player":"Người chơi","Compendium":"Bách khoa","Settings":"Cài đặt"},
+    "guide":"Theo dấu vàng để chơi nhiệm vụ chính. Chăm sóc ngựa để tăng gắn kết. Dùng Dead Eye khi cần ngắm chính xác và theo dõi chỉ số thể lực.",
+    "cast":{"Arthur":"Minh Quân","Dutch":"Quang Sơn","John":"Adam"}
+  },
+  {
+    "id":"elden-ring","title":"Elden Ring",
+    "characters":"Người chơi là Tarnished. Melina hỗ trợ tăng cấp. Ranni là phù thủy. Hewg là thợ rèn tại Roundtable Hold.",
+    "menu":{"Equipment":"Trang bị","Inventory":"Túi đồ","Status":"Chỉ số","Messages":"Tin nhắn","Multiplayer":"Nhiều người chơi","System":"Hệ thống"},
+    "guide":"Kích hoạt Site of Grace để có điểm nghỉ. Sau khi gặp Melina, dùng rune để lên cấp. Theo dõi tải trọng trang bị và chừa thể lực cho cú né.",
+    "cast":{"Melina":"Mai Anh","Ranni":"Ngọc Trân","Hewg":"Quang Sơn"}
+  }
+]

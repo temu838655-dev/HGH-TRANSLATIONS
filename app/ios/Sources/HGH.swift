@@ -57,43 +57,101 @@ struct Home: View {
     @State private var result = "Chưa dò máy"
     @State private var busy = false
     @State private var speaker = AVSpeechSynthesizer()
+    private let mint = Color(red: 0.45, green: 0.96, blue: 0.85)
+    private let lilac = Color(red: 0.77, green: 0.72, blue: 1)
+
+    private func heading(_ title: String, color: Color) -> some View {
+        Text(title).font(.caption2.bold()).tracking(1.1).foregroundStyle(color)
+    }
+
+    private var network: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading("CONSOLE TRANSLATOR  &  REMOTE AI", color: mint)
+            Text("Tìm PlayStation").font(.title.bold())
+            Text("Kết nối điện thoại và máy chơi game cùng mạng Wi-Fi.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            TextField("IPv4 hoặc để trống để tự dò", text: $ip)
+                .textFieldStyle(.roundedBorder).keyboardType(.decimalPad)
+            Button {
+                busy = true
+                result = "Đang dò…"
+                let host = ip
+                Task {
+                    result = await Task.detached { discover(host) }.value
+                    busy = false
+                }
+            } label: {
+                Label("Dò trong mạng", systemImage: "wifi")
+            }.disabled(busy)
+            Text(result).font(.subheadline).foregroundStyle(mint)
+        }
+        .padding(18)
+        .background(LinearGradient(colors: [Color(red: 0.11, green: 0.23, blue: 0.29),
+                                            Color(red: 0.13, green: 0.14, blue: 0.25)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            heading("CHƠI TỪ XA", color: mint)
+            Button { showPlay = true } label: {
+                Label("Ghép và chơi PS4 / PS5", systemImage: "gamecontroller.fill")
+            }
+            .buttonStyle(HomeAction(primary: true))
+            .fullScreenCover(isPresented: $showPlay) { PlayView(ip: ip) }
+            Button { showXbox = true } label: {
+                Label("Xbox · WebRTC qua Companion", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            .fullScreenCover(isPresented: $showXbox) { XboxView() }
+            heading("PHỤ ĐỀ & GIỌNG ĐỌC", color: lilac).padding(.top, 8)
+            Button { showTranslation = true } label: {
+                Label("Dịch phụ đề từ ảnh hoặc văn bản", systemImage: "text.viewfinder")
+            }
+            .sheet(isPresented: $showTranslation) { Subtitles() }
+            HStack {
+                Button("Nghe thử tiếng Việt") {
+                    guard let voice = AVSpeechSynthesisVoice(language: "vi-VN") else { result = "Thiếu giọng Việt"; return }
+                    let line = AVSpeechUtterance(string: "Chào mừng bạn đến với trò chơi")
+                    line.voice = voice
+                    speaker.stopSpeaking(at: .immediate)
+                    speaker.speak(line)
+                }
+                Button("Tay cầm") { result = GCController.controllers().first?.vendorName ?? "Chưa kết nối tay cầm" }
+            }
+        }.padding(.vertical, 10)
+    }
+
     var body: some View {
-        ZStack {
-            Color(red: 0.035, green: 0.086, blue: 0.153).ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("HGH   /   TRANSLATIONS                       LAN   •   01").foregroundColor(.mint).font(.caption.bold())
-                    Text("Tìm PlayStation").font(.largeTitle.bold())
-                    Text("PS4  +  PS5    ·    Cùng mạng Wi-Fi    ·    Bản thử dò máy").foregroundColor(.secondary)
-                    TextField("IPv4 hoặc để trống để tự dò", text: $ip).textFieldStyle(.roundedBorder).keyboardType(.decimalPad)
-                    HStack {
-                        Button("Dò trong mạng") {
-                            busy = true
-                            result = "Đang dò…"
-                            let host = ip
-                            Task {
-                                result = await Task.detached { discover(host) }.value
-                                busy = false
-                            }
-                        }.disabled(busy)
-                        Button("Nghe thử tiếng Việt") {
-                            guard let voice = AVSpeechSynthesisVoice(language: "vi-VN") else { result = "Thiếu giọng Việt"; return }
-                            let line = AVSpeechUtterance(string: "Chào mừng bạn đến với trò chơi")
-                            line.voice = voice
-                            speaker.speak(line)
-                        }
-                        Button("Tay cầm") { result = GCController.controllers().first?.vendorName ?? "Chưa kết nối tay cầm" }
-                    }.buttonStyle(.borderedProminent).tint(.mint).foregroundColor(.black)
-                    Text(result)
-                    Button("Dịch phụ đề từ ảnh hoặc văn bản") { showTranslation = true }
-                        .foregroundColor(.mint)
-                        .sheet(isPresented: $showTranslation) { Subtitles() }
-                    Button("Ghép và chơi PS4 / PS5") { showPlay = true }
-                        .fullScreenCover(isPresented: $showPlay) { PlayView(ip: ip) }
-                    Button("Xbox · WebRTC qua Companion") { showXbox = true }
-                        .fullScreenCover(isPresented: $showXbox) { XboxView() }
-                }.padding(24)
-            }.scrollDismissesKeyboard(.immediately)
-        }.preferredColorScheme(.dark)
+        ScrollView {
+            HStack(alignment: .top, spacing: 22) {
+                network.frame(maxWidth: .infinity)
+                controls.frame(maxWidth: .infinity)
+            }
+            .buttonStyle(HomeAction())
+            .frame(maxWidth: 940)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .background(LinearGradient(colors: [Color(red: 0.06, green: 0.12, blue: 0.20),
+                                            Color(red: 0.07, green: 0.06, blue: 0.14)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct HomeAction: ButtonStyle {
+    var primary = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(primary ? Color.black : Color.white)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(LinearGradient(colors: primary
+                ? [Color(red: 0.45, green: 0.96, blue: 0.85), Color(red: 0.48, green: 0.85, blue: 1)]
+                : [Color(red: 0.15, green: 0.19, blue: 0.29), Color(red: 0.13, green: 0.14, blue: 0.24)],
+                startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 16))
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

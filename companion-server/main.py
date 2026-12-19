@@ -10,12 +10,18 @@ from typing import Literal
 
 import httpx
 import providers
+import dialogue
+import library
+import tv
+from collections import OrderedDict
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header
 from pydantic import BaseModel, Field, ValidationError
 from pathlib import Path
 from fastapi.responses import FileResponse
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+clips = OrderedDict()
+app = FastAPI(lifespan=dialogue.lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(tv.router)
 slots = asyncio.Semaphore(2)
 
 
@@ -55,6 +61,7 @@ async def xbox(action: str, payload: dict, authorization: str | None = Header(No
 
 
 class Cue(BaseModel):
+    game: str = Field(default="default", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     seq: int = Field(ge=0)
     kind: Literal["text", "jpeg", "pcm"] = "text"
     data: str = Field(min_length=1, max_length=700000)
@@ -67,6 +74,20 @@ def authorized(value):
     token = os.getenv("HGH_TOKEN", "")
     return len(token) >= 24 and secrets.compare_digest(
         (value or "").encode(), ("Bearer " + token).encode())
+
+
+@app.get("/v1/games")
+async def games(platform: str, q: str = "", page: int = 1, authorization: str | None = Header(None)):
+    if not authorized(authorization):
+        raise HTTPException(401)
+    return library.search(platform, q, page)
+
+
+@app.get("/v1/games/{game}")
+async def details(game: str, authorization: str | None = Header(None)):
+    if not authorized(authorization):
+        raise HTTPException(401)
+    return await library.enrich(game, dialogue.api)
 
 
 def binary(cue):
@@ -104,7 +125,11 @@ async def process(cue, client):
     if cue.kind == "jpeg":
         binary(cue)
         line = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + cue.data}}]
-    if cue.source != "vi" or cue.kind == "jpeg":
+    pack = dialogue.profile(cue.game)
+    result = await dialogue.lookup(cue, line.strip(), pack) if isinstance(line, str) else None
+    if result:
+        line = result.text
+    elif cue.source != "vi" or cue.kind == "jpeg":
         res = await client.post("chat/completions", json={
             "model": os.getenv("HGH_MODEL", "local-model"), "max_tokens": 512,
             "messages": [{"role": "system", "content":
@@ -115,40 +140,63 @@ async def process(cue, client):
     if not isinstance(line, str) or not 1 <= len(line.strip()) <= 4096:
         raise ValueError()
     answer = {"seq": cue.seq, "text": line.strip()}
-    if cue.voice:
-        defaults = "Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh" if os.getenv("HGH_LOCAL_TTS") else ""
-        allowed = os.getenv("HGH_VOICES", defaults).split(",")
-        if cue.voice not in allowed:
+    speaker, line = (result.speaker, line) if result else dialogue.split(line)
+    if speaker:
+        answer.update(speaker=speaker, emotion=result.emotion if result else "neutral",
+                      text=f"{speaker}: {line}")
+    voice = pack.get("cast", {}).get(speaker, cue.voice) if cue.voice else None
+    tv.publish(cue.game, answer["text"])
+    if voice:
+        key = (cue.game, voice, cue.speed, line)
+        if key in clips:
+            clips.move_to_end(key)
+            answer.update(clips[key])
+            return answer
+        try:
+            await asyncio.wait_for(synthesize(voice, line, cue, client, answer), 0.8)
+            if "wav" in answer and len(answer["wav"]) <= 500000:
+                clips[key] = {k: answer[k] for k in ("wav", "provider_voice") if k in answer}
+                if len(clips) > 32:
+                    clips.popitem(last=False)
+        except TimeoutError:
             answer["fallback"] = "system"
-        elif os.getenv("HGH_LOCAL_TTS") in {"piper","vieneu"}:
-            try:
-                sound, selected = await asyncio.to_thread(providers.render,line,cue.voice,cue.speed)
-                if len(sound)>4000000 or sound[8:12]!=b"WAVE":
-                    raise ValueError()
-                answer["wav"] = base64.b64encode(sound).decode()
-                answer["provider_voice"] = selected
-            except Exception:
-                answer["fallback"] = "system"
-        else:
-            try:
-                params = {"model": os.getenv("TTS_MODEL", "vieneu-v3-turbo"), "voice": cue.voice,
-                          "input": line, "speed": cue.speed, "response_format": "wav"}
-                if os.getenv("TTS_BACKEND"):
-                    auth = {}
-                    if os.getenv("TTS_TOKEN"):
-                        auth["Authorization"] = "Bearer " + os.environ["TTS_TOKEN"]
-                    async with httpx.AsyncClient(base_url=os.environ["TTS_BACKEND"], headers=auth,
-                                                timeout=10, trust_env=False) as speech:
-                        res = await speech.post("audio/speech", json=params)
-                else:
-                    res = await client.post("audio/speech", json=params)
-                sound = res.raise_for_status().content
-                if not sound.startswith(b"RIFF") or sound[8:12] != b"WAVE" or len(sound) > 4000000:
-                    raise ValueError()
-                answer["wav"] = base64.b64encode(sound).decode()
-            except (httpx.HTTPError, ValueError):
-                answer["fallback"] = "system"
     return answer
+
+
+async def synthesize(voice, line, cue, client, answer):
+    defaults = "Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh" if os.getenv("HGH_LOCAL_TTS") else ""
+    allowed = os.getenv("HGH_VOICES", defaults).split(",")
+    if voice not in allowed:
+        answer["fallback"] = "system"
+    elif os.getenv("HGH_LOCAL_TTS") in {"piper","vieneu"}:
+        try:
+            sound, selected = await asyncio.to_thread(providers.render,line,voice,cue.speed)
+            if len(sound)>4000000 or sound[8:12]!=b"WAVE":
+                raise ValueError()
+            answer["wav"] = base64.b64encode(sound).decode()
+            answer["provider_voice"] = selected
+        except Exception:
+            answer["fallback"] = "system"
+    else:
+        try:
+            params = {"model": os.getenv("TTS_MODEL", "vieneu-v3-turbo"), "voice": voice,
+                      "input": line, "speed": cue.speed, "response_format": "wav"}
+            if os.getenv("TTS_BACKEND"):
+                auth = {}
+                if os.getenv("TTS_TOKEN"):
+                    auth["Authorization"] = "Bearer " + os.environ["TTS_TOKEN"]
+                async with httpx.AsyncClient(base_url=os.environ["TTS_BACKEND"], headers=auth,
+                                            timeout=10, trust_env=False) as speech:
+                    res = await speech.post("audio/speech", json=params)
+            else:
+                res = await client.post("audio/speech", json=params)
+            sound = res.raise_for_status().content
+            if not sound.startswith(b"RIFF") or sound[8:12] != b"WAVE" or len(sound) > 4000000:
+                raise ValueError()
+            answer["wav"] = base64.b64encode(sound).decode()
+        except (httpx.HTTPError, ValueError):
+            answer["fallback"] = "system"
+
 
 
 async def resolve(cue):

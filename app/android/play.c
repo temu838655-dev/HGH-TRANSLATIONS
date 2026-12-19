@@ -40,4 +40,16 @@ JNIEXPORT jint JNICALL PLAY(read)(JNIEnv *env,jclass c,jlong ptr,jint audio,jobj
 JNIEXPORT void JNICALL PLAY(input)(JNIEnv *env,jclass c,jlong ptr,jint mask,jint lx,jint ly,jint rx,jint ry,jint lt,jint rt){
     hgh_input((HGHPlay*)(intptr_t)ptr,mask,lx,ly,rx,ry,lt,rt);
 }
+JNIEXPORT jintArray JNICALL PLAY(recommend)(JNIEnv *env,jclass c,jlong ptr){
+    HGHProfile profile=hgh_recommend((HGHPlay*)(intptr_t)ptr);
+    jint values[]={profile.height,profile.fps,profile.kbps};
+    jintArray result=(*env)->NewIntArray(env,3);
+    if(result)(*env)->SetIntArrayRegion(env,result,0,3,values);
+    return result;
+}
 JNIEXPORT void JNICALL PLAY(close)(JNIEnv *env,jclass c,jlong ptr){hgh_close((HGHPlay*)(intptr_t)ptr);}
+
+#include "../controller.h"
+JNIEXPORT jint JNICALL PLAY(mapPad)(JNIEnv *env,jclass c,jint mask,jlong map,jboolean chords){
+    return pad_buttons(mask,(uint64_t)map,chords);
+}

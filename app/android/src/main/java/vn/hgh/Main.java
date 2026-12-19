@@ -1,5 +1,9 @@
 package vn.hgh;
 import android.app.Activity;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.widget.*;
 import android.view.*;
 import android.os.Bundle;
@@ -15,32 +19,78 @@ public class Main extends Activity {
  TextView result;
  TextToSpeech voice;
  boolean ready;
- LinearLayout box;
- TextView line(String s,int size,int color){
-  TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,6,0,6);box.addView(t);return t;
+ static final int MINT=0xff72f4d8, LILAC=0xffc3b7ff, MUTED=0xffc1c8df;
+ int dp(int amount){return Math.round(getResources().getDisplayMetrics().density*amount);}
+ GradientDrawable surface(int from,int to,int radius){
+  GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{from,to});
+  background.setCornerRadius(dp(radius));
+  return background;
  }
- Button action(String s){
-  Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xff071627);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff60ead1));return b;
+ TextView line(LinearLayout parent,String text,int size,int color){
+  TextView t=new TextView(this);
+  t.setText(text);t.setTextSize(size);t.setTextColor(color);
+  t.setPadding(0,dp(3),0,dp(3));
+  parent.addView(t);
+  return t;
+ }
+ Button action(String label,boolean primary){
+  Button button=new Button(this);
+  button.setText(label);button.setTextSize(15);button.setAllCaps(false);
+  button.setTypeface(Typeface.DEFAULT_BOLD);
+  button.setTextColor(primary?0xff0a1525:-1);
+  GradientDrawable fill=primary?surface(MINT,0xff7cd8ff,16):surface(0xff25304a,0xff20233c,16);
+  button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44ffffff),fill,null));
+  button.setPadding(dp(14),dp(10),dp(14),dp(10));button.setMinHeight(dp(48));
+  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+  params.topMargin=dp(9);
+  button.setLayoutParams(params);
+  return button;
  }
  public void onCreate(Bundle b){
   super.onCreate(b);
   ScrollView scroll=new ScrollView(this);
-  box=new LinearLayout(this);box.setOrientation(1);box.setPadding(56,32,56,36);scroll.setBackgroundColor(0xff091627);scroll.addView(box);setContentView(scroll);
-  line("HGH   /   TRANSLATIONS                                      LAN   •   01",14,0xff60ead1);
-  line("Tìm PlayStation",30,-1);
-  line("PS4  +  PS5     ·     Cùng mạng Wi-Fi     ·     Bản thử dò máy",16,0xffa9bcd1);
-  EditText ip=new EditText(this);ip.setSingleLine();ip.setHint("IPv4 của máy chơi game hoặc để trống để tự dò");box.addView(ip);
-  LinearLayout row=new LinearLayout(this);box.addView(row);
-  Button scan=action("Dò trong mạng"),say=action("Nghe thử tiếng Việt");row.addView(scan);row.addView(say);
-  result=line("Chưa dò máy",17,-1);
-  Button lab=action("Dịch phụ đề từ ảnh hoặc văn bản");
-  Button play=action("Ghép và chơi PS4 / PS5");
+  scroll.setBackground(surface(0xff101e32,0xff110f23,0));
+  if(android.os.Build.VERSION.SDK_INT>=35){
+   scroll.setOnApplyWindowInsetsListener((v,insets)->{
+    android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+    v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
+    return insets;
+   });
+  }
+  LinearLayout columns=new LinearLayout(this);
+  columns.setPadding(dp(20),dp(16),dp(20),dp(16));
+  scroll.addView(columns);setContentView(scroll);
+  LinearLayout network=new LinearLayout(this),box=new LinearLayout(this);
+  for(LinearLayout panel:new LinearLayout[]{network,box}){
+   panel.setOrientation(LinearLayout.VERTICAL);
+   panel.setPadding(dp(16),dp(14),dp(16),dp(14));
+   columns.addView(panel,new LinearLayout.LayoutParams(0,-2,1f));
+  }
+  network.setBackground(surface(0xff1c3b4a,0xff20233f,24));
+  line(network,"CONSOLE TRANSLATOR  &  REMOTE AI",11,MINT).setLetterSpacing(.09f);
+  line(network,"Tìm PlayStation",26,-1).setTypeface(Typeface.DEFAULT_BOLD);
+  line(network,"Kết nối điện thoại và máy chơi game cùng mạng Wi-Fi.",14,MUTED);
+  EditText ip=new EditText(this);
+  ip.setSingleLine();ip.setTextSize(15);ip.setHint("IPv4 hoặc để trống để tự dò");
+  ip.setHintTextColor(MUTED);ip.setMinHeight(dp(48));
+  ip.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));
+  network.addView(ip);
+  Button scan=action("Dò trong mạng",false),say=action("Nghe thử tiếng Việt",false);
+  network.addView(scan);
+  result=line(network,"Chưa dò máy",14,MINT);
+  result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  Button lab=action("Dịch phụ đề từ ảnh hoặc văn bản",false);
+  Button play=action("Ghép và chơi PS4 / PS5",true);
+  line(box,"CHƠI TỪ XA",12,MINT).setLetterSpacing(.12f);
   box.addView(play);
   play.setOnClickListener(v->startActivity(new android.content.Intent(this,Play.class).putExtra("host",ip.getText().toString().trim())));
+  Button xbox=action("Xbox · WebRTC qua Companion",false);box.addView(xbox);
+  TextView tools=line(box,"PHỤ ĐỀ & GIỌNG ĐỌC",12,LILAC);
+  tools.setLetterSpacing(.12f);tools.setPadding(0,dp(18),0,dp(3));
   box.addView(lab);
-  Button xbox=action("Xbox · WebRTC qua Companion");box.addView(xbox);
   xbox.setOnClickListener(v->startActivity(new android.content.Intent(this,Xbox.class)));
   lab.setOnClickListener(v->startActivity(new android.content.Intent().setClassName(this,"vn.hgh.Subtitles")));
+  box.addView(say);
   voice=new TextToSpeech(this,k->runOnUiThread(()->{if(k==0 && voice!=null)ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;}));
   say.setOnClickListener(v->{if(!ready || voice.speak("Chào mừng bạn đến với trò chơi",0,null,"preview")<0)result.setText("Giọng Việt chưa sẵn sàng");else result.setText("Chào mừng bạn đến với trò chơi");});
   scan.setOnClickListener(v->{

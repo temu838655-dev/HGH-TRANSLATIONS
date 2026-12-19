@@ -27,6 +27,15 @@ public class SmokeTest {
     onView(withTagValue(is((Object)"captions"))).check(matches(withText(containsString("Nam"))));
     onView(withText("Kết thúc")).perform(click());
  }
+ @Test public void cloudTranslationIsOptIn(){
+    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
+    String cloud="Dịch Gemini · gửi chữ OCR tới Companion và dịch vụ AI đã cấu hình";
+    String audio="Thay OCR bằng gửi âm thanh game tới Companion để dịch";
+    onView(withText(cloud)).check(matches(isNotChecked())).perform(scrollTo(),click());
+    onView(withText(audio)).check(matches(isNotChecked())).perform(scrollTo(),click());
+    onView(withText(cloud)).check(matches(isNotChecked()));
+    onView(withText(audio)).check(matches(isChecked()));
+ }
  @Test public void invalidAddress(){
     onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("999.0.0.1"),closeSoftKeyboard());
     onView(withText("Dò trong mạng")).perform(scrollTo(),click());

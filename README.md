@@ -1,4 +1,6 @@
-# HGH Translations
+# Console Translator & Remote AI
+
+Xem [bản triển khai, cấu hình Gemini và lộ trình](ARCHITECTURE-VI.md) cùng [phụ đề TV](companion-server/TV.md).
 
 Bản thử nghiệm Android và iOS cho PS4/PS5. Xem [quy trình build](.github/workflows/build.yml), [lõi Remote Play và giấy phép](REMOTE-PLAY.md), [Companion](companion-server/README.md) và [kiến trúc đích](DESIGN.md).
 

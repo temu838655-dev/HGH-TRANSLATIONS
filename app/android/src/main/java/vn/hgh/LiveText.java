@@ -23,6 +23,8 @@ final class LiveText implements Runnable {
     private final Translator translator;
     private final Bitmap bitmap=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
     private final Play activity;
+    private final Spoken cloud;
+    private final boolean bilingual;
     private TextToSpeech tts;
     private boolean closed,ready;
     private String previous="";
@@ -32,6 +34,8 @@ final class LiveText implements Runnable {
     LiveText(Play owner,SurfaceView surface,FrameLayout screen,int language,boolean speak,int band){
         this.band=band;
         activity=owner;view=surface;
+        cloud=owner.spoken;
+        bilingual=owner.bilingual.isChecked();
         overlay=new TextView(owner);
         overlay.setTag("captions");
         overlay.setTextColor(Color.WHITE);overlay.setTextSize(17);overlay.setGravity(Gravity.CENTER);
@@ -47,6 +51,7 @@ final class LiveText implements Runnable {
         if(speak)tts=new TextToSpeech(owner,result->ui.post(()->{
             if(closed||result!=0)return;
             ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+            tts.setSpeechRate(owner.voiceSpeed());
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 public void onStart(String id){if(!closed)activity.duck=true;}
                 public void onDone(String id){activity.duck=false;}
@@ -58,6 +63,7 @@ final class LiveText implements Runnable {
         else{
             String lang=new String[]{"","en","ja","zh","ko"}[language];
             translator=Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(lang).setTargetLanguage("vi").build());
+            if(cloud!=null){next();return;}
             overlay.setText("Đang tải mô hình dịch…");
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
@@ -85,12 +91,16 @@ final class LiveText implements Runnable {
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     signature=0;
-                    if(++misses>=2){previous="";overlay.setText("");}
+                    if(++misses==2){
+                        previous="";overlay.setText("");
+                        if(cloud!=null)cloud.submit(null,this);
+                    }
                     next();return;
                 }
                 misses=0;
                 if(line.equals(previous)){next();return;}
                 previous=line;
+                if(cloud!=null){cloud.submit(line,this);next();return;}
                 if(translator==null){show(line);return;}
                 translator.translate(line).addOnCompleteListener(t->{
                     if(closed)return;
@@ -99,8 +109,27 @@ final class LiveText implements Runnable {
             });
         },ui);}catch(IllegalArgumentException e){next();}
     }
+    void display(String text){
+        if(!closed)overlay.setText(bilingual&&!previous.equals(text)?previous+"\n"+text:text);
+    }
+    // On network failure, try an installed ML Kit model without downloading on 5G.
+    void local(String line,int id){
+        if(closed||id!=cloud.seq)return;
+        if(translator==null){
+            display(line);
+            if(cloud.preset!=null)activity.speakFallback(line);
+            return;
+        }
+        translator.translate(line).addOnCompleteListener(t->{
+            if(closed||id!=cloud.seq)return;
+            if(t.isSuccessful()){
+                display(t.getResult());
+                if(cloud.preset!=null)activity.speakFallback(t.getResult());
+            }else overlay.setText(line+"\nChưa có bản dịch ngoại tuyến");
+        });
+    }
     private void show(String text){
-        overlay.setText(text);
+        display(text);
         if(ready)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"live");
         next();
     }

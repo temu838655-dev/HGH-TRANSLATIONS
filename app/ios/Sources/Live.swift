@@ -10,47 +10,63 @@ import Translation
     @Published var text = ""
     @Published var pending = ""
     @Published var sendAudio = false
+    @Published var sendText = false
+    @Published var bilingual = false
+    @Published var game = "default"
+    var usesCompanion: Bool { sendText || sendAudio }
     @Published var server = ""
     @Published var token = ""
     @Published var selected = 0
+    @Published var speed = 1.0
     let names = ["Chỉ hiện lời thoại","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"]
     private var remote: AVAudioPlayer?
     private var request: Task<Void,Never>?
     private var buffer = [UInt8](repeating:0,count:128000)
     private var seq = 0
+    private var session: URLSession?
     var endpoint: URL? {
-        guard let base = URL(string: server), base.scheme == "https",base.host != nil,base.user == nil,
+        guard game.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil,
+              let base = URL(string: server), base.scheme == "https",base.host != nil,base.user == nil,
               token.count >= 24,source != "off" else { return nil }
         return URL(string:"/v1/cue",relativeTo:base)?.absoluteURL
     }
     func poll(_ ptr: OpaquePointer) {
-        guard sendAudio, let url = endpoint else { return }
         view?.duck = remote?.isPlaying == true || voice.isSpeaking
-        guard request == nil else { return }
+        guard sendAudio, request == nil else { return }
         let count = hgh_read(ptr,2,&buffer,128000)
-        guard count > 0 else { return }
+        guard count > 0, let url = endpoint else { return }
+        submit(url, data: Data(buffer.prefix(Int(count))).base64EncodedString(), audio: true)
+    }
+    private func submit(_ url: URL, data payload: String, audio: Bool) {
+        request?.cancel()
         seq += 1
         let id = seq
-        let clip = Data(buffer.prefix(Int(count)))
         let tag = epoch
+        if session == nil {
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+        }
+        guard let session else { return }
         request = Task {
-            defer { if tag == epoch { request = nil } }
-            let session = URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
-            defer { session.invalidateAndCancel() }
+            defer { if tag == epoch && id == seq { request = nil } }
             do {
-                var req = URLRequest(url:url,timeoutInterval:16)
+                if !audio { try await Task.sleep(nanoseconds: 90_000_000) }
+                try Task.checkCancellation()
+                var req = URLRequest(url: url, timeoutInterval: audio ? 16 : 5)
                 req.httpMethod = "POST"
                 req.setValue("application/json",forHTTPHeaderField:"Content-Type")
                 req.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
-                var body: [String:Any] = ["seq":id,"kind":"pcm","source":source == "zh-Hans" ? "zh" : source,"data":clip.base64EncodedString()]
+                var body: [String:Any] = ["seq":id, "kind":audio ? "pcm" : "text", "game":game, "speed":speed,
+                                          "source":source == "zh-Hans" ? "zh" : source, "data":payload]
                 if selected > 0 { body["voice"] = names[selected].components(separatedBy:" · ").last }
                 req.httpBody = try JSONSerialization.data(withJSONObject:body)
                 let (data,response) = try await session.data(for:req)
-                guard tag == epoch else { return }
+                guard tag == epoch, id == seq, !Task.isCancelled else { return }
                 guard (response as? HTTPURLResponse)?.statusCode == 200,data.count <= 5500000,
                       let result = try JSONSerialization.jsonObject(with:data) as? [String:Any],
                       result["seq"] as? Int == id,let line = result["text"] as? String else { throw URLError(.badServerResponse) }
-                text = line
+                text = caption(line)
                 voice.stopSpeaking(at:.immediate)
                 remote?.stop()
                 if selected > 0 {
@@ -62,10 +78,15 @@ import Translation
                         voice.speak(speech)
                     }
                 }
+                guard audio else { return }
                 DispatchQueue.main.asyncAfter(deadline:.now()+6) {
                     if self.epoch == tag && self.seq == id { self.text = "" }
                 }
-            } catch { if tag == epoch { text = "Companion không khả dụng · thử lại ở câu sau" } }
+            } catch {
+                guard tag == epoch, id == seq, !Task.isCancelled else { return }
+                if audio { text = "Companion không khả dụng · thử lại ở câu sau" }
+                else { translateLocally(payload) }
+            }
         }
     }
     private var last = 0.0
@@ -82,7 +103,7 @@ import Translation
         output.frameHandler = { [weak self] buffer in self?.frame(buffer) }
     }
     func frame(_ image: CVPixelBuffer) {
-        view?.duck = voice.isSpeaking
+        view?.duck = remote?.isPlaying == true || voice.isSpeaking
         let now = CACurrentMediaTime()
         guard !analyzing, now - last >= 0.32 else { return }
         last = now
@@ -108,17 +129,35 @@ import Translation
     func update(_ line: String) {
         if line.isEmpty {
             empty += 1
-            if empty >= 2 { text = ""; pending = ""; previous = "" }
+            if empty == 2 {
+                seq += 1
+                request?.cancel()
+                request = nil
+                text = ""; pending = ""; previous = ""
+            }
             return
         }
         empty = 0
         guard previous != line else { return }
         previous = line
+        pending = ""
+        text = ""
+        if sendText, let url = endpoint { submit(url, data: line, audio: false) }
+        else { translateLocally(line) }
+    }
+    private func translateLocally(_ line: String) {
         if source == "vi" { publish(line) } else { pending = line }
     }
+    private func caption(_ result: String) -> String {
+        if bilingual && !sendAudio && source != "vi" && previous != result {
+            return previous + "\n" + result
+        }
+        return result
+    }
     func publish(_ result: String) {
-        text = result
-        if speak, let vi = AVSpeechSynthesisVoice(language:"vi-VN") {
+        text = caption(result)
+        if (sendText ? selected > 0 : speak), let vi = AVSpeechSynthesisVoice(language:"vi-VN") {
+            remote?.stop()
             voice.stopSpeaking(at:.immediate)
             let utterance = AVSpeechUtterance(string:result)
             utterance.voice = vi
@@ -127,6 +166,8 @@ import Translation
     }
     func stop() {
         request?.cancel(); request = nil; remote?.stop(); remote = nil
+        session?.invalidateAndCancel(); session = nil
+        empty = 0
         epoch = UUID()
         view?.frameHandler = nil
         view?.duck = false

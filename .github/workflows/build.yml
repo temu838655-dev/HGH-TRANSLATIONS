@@ -47,6 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cc -Wall -Werror app/controller_test.c -o /tmp/controller && /tmp/controller
       - run: cc -Wall -Werror native-core/test.c -o /tmp/check && /tmp/check
       - uses: actions/download-artifact@v4
         with:

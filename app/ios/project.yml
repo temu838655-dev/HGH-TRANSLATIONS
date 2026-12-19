@@ -25,6 +25,8 @@ targets:
       - path: Sources/sample.h264
         buildPhase: resources
         optional: true
+      - path: ../../companion-server/catalog/games.json
+        buildPhase: resources
       - path: ../../native-core/ps.c
     dependencies:
       - framework: ../../native-core/vendor/ios/build/ChiakiCore.xcframework
@@ -37,6 +39,7 @@ targets:
     info:
       path: Info.plist
       properties:
+        CFBundleDisplayName: "Console Translator & Remote AI"
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: Dò PlayStation và máy dịch trong mạng nhà bạn.
         NSBonjourServices: ["_hgh-ai._tcp"]
