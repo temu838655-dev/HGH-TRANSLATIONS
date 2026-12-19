@@ -70,17 +70,19 @@ final class LiveText implements Runnable {
     public void run(){
         if(closed)return;
         if(view.getHeight()<10||!view.getHolder().getSurface().isValid()){next();return;}
-        int w=view.getWidth(),h=view.getHeight(),y=h*band/100;
-        overlay.setMaxWidth((int)(w*.68));
+        Rect bounds=view.getHolder().getSurfaceFrame();
+        int w=bounds.width(),h=bounds.height(),y=h*band/100;
+        overlay.setMaxWidth((int)(view.getWidth()*.68));
         try{PixelCopy.request(view,new Rect(w/12,y,w-w/12,Math.min(h,y+h/4)),bitmap,result->{
             if(closed)return;
-            if(result!=PixelCopy.SUCCESS){next();return;}
+            if(result!=PixelCopy.SUCCESS){overlay.setContentDescription("PixelCopy "+result);next();return;}
             long hash=17;
             for(int j=2;j<148;j+=5)for(int i=2;i<800;i+=6)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
             if(hash==signature){next();return;}signature=hash;
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 String line=task.isSuccessful()?task.getResult().getText().trim():"";
+                overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     signature=0;
                     if(++misses>=2){previous="";overlay.setText("");}

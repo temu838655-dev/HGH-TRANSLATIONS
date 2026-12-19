@@ -161,6 +161,7 @@ public class Play extends Activity {
         playing=true;form.setVisibility(View.GONE);
         screen=new FrameLayout(this);root.addView(screen);
         SurfaceView view=new SurfaceView(this);
+        view.getHolder().setFixedSize(h*16/9,h);
         view.getHolder().addCallback(new SurfaceHolder.Callback(){
             boolean launched;
             public void surfaceChanged(SurfaceHolder holder,int fmt,int w,int height){}
@@ -237,6 +238,18 @@ public class Play extends Activity {
                 }
                 int out;
                 while((out=codec.dequeueOutputBuffer(info,0))>=0)codec.releaseOutputBuffer(out,true);
+                if(out==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED){
+                    MediaFormat actual=codec.getOutputFormat();
+                    int width=actual.getInteger(MediaFormat.KEY_WIDTH),height=actual.getInteger(MediaFormat.KEY_HEIGHT);
+                    runOnUiThread(()->{
+                        if(generation.get()==ticket&&screen!=null){
+                            SurfaceView video=(SurfaceView)screen.getChildAt(0);
+                            video.getHolder().setFixedSize(width,height);
+                            int fit=Math.min(screen.getWidth(),screen.getHeight()*width/height);
+                            if(fit>0)video.setLayoutParams(new FrameLayout.LayoutParams(fit,fit*height/width,Gravity.CENTER));
+                        }
+                    });
+                }
                 Thread.sleep(2);
             }
         }catch(Exception ex){reason="Không mở được phiên hoặc bộ giải mã";}

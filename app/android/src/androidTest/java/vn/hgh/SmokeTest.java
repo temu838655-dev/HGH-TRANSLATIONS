@@ -15,13 +15,17 @@ public class SmokeTest {
  @Test public void videoAndOCR() throws Exception {
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
     onView(withText("Thử H.264 và Vietsub")).perform(scrollTo(),click());
-    for(int i=0;i<30;i++){
-        try{
-            onView(withTagValue(is((Object)"captions"))).check(matches(withText(containsString("Nam"))));
-            onView(withText("Kết thúc")).perform(click());
-            return;
-        }catch(AssertionError e){if(i==29)throw e;Thread.sleep(1000);}
+    for(int i=0;i<60;i++){
+        java.util.concurrent.atomic.AtomicBoolean seen=new java.util.concurrent.atomic.AtomicBoolean();
+        onView(withTagValue(is((Object)"captions"))).check((view,missing)->{
+            if(missing!=null)throw missing;
+            seen.set(((android.widget.TextView)view).getText().toString().contains("Nam"));
+        });
+        if(seen.get())break;
+        Thread.sleep(500);
     }
+    onView(withTagValue(is((Object)"captions"))).check(matches(withText(containsString("Nam"))));
+    onView(withText("Kết thúc")).perform(click());
  }
  @Test public void invalidAddress(){
     onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("999.0.0.1"),closeSoftKeyboard());
