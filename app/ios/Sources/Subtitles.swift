@@ -34,6 +34,7 @@ struct Subtitles: View {
                 }.pickerStyle(.menu).accessibilityIdentifier("sourceLanguage")
                 PhotosPicker("Chọn ảnh phụ đề", selection: $item, matching: .images)
                 TextField("Nhập hoặc sửa câu gốc", text: $source).focused($typing).onSubmit { typing = false }
+                    .accessibilityIdentifier("sourceText").autocorrectionDisabled().textInputAutocapitalization(.never)
                 Button("Dịch sang tiếng Việt") { local() }
                     .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if #available(iOS 18.0, *), let token = request {

@@ -12,7 +12,8 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
         picker.tap()
         app.buttons["Việt"].tap()
-        let field = app.textFields.firstMatch
+        let field = app.textFields["sourceText"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("Xin chao\n")
         app.buttons["Dịch sang tiếng Việt"].tap()

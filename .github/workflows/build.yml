@@ -50,7 +50,7 @@ jobs:
           path: app/android/build/reports/androidTests/
   ios:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: app/ios
@@ -61,7 +61,7 @@ jobs:
       - run: |
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,a in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in a if "iPhone" in d["name"]))')
           xcrun simctl boot "$id" || true
-          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=360,check=True)' "$id"
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=780,check=True)' "$id"
           xcrun simctl install "$id" out/Build/Products/Debug-iphonesimulator/HGH.app
           xcrun simctl launch "$id" vn.hgh.translations
           sleep 5

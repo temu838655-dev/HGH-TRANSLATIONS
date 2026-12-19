@@ -19,9 +19,9 @@ public class SmokeTest {
  }
  @Test public void vietnamesePassThrough(){
     onView(withText("Dịch phụ đề từ ảnh hoặc văn bản")).perform(scrollTo(),click());
-    onView(isAssignableFrom(android.widget.Spinner.class)).perform(scrollTo(),click());
+    onView(withTagValue(is((Object)"sourceLanguage"))).perform(scrollTo(),click());
     onData(is("Tiếng Việt")).perform(click());
-    onView(isAssignableFrom(android.widget.EditText.class)).perform(scrollTo(),replaceText("Xin chào"),closeSoftKeyboard());
+    onView(withTagValue(is((Object)"sourceText"))).perform(scrollTo(),replaceText("Xin chào"),closeSoftKeyboard());
     onView(withText("Dịch trên thiết bị")).perform(scrollTo(),click());
     onView(allOf(withText("Xin chào"),not(isAssignableFrom(android.widget.EditText.class)))).perform(scrollTo()).check(matches(isDisplayed()));
  }

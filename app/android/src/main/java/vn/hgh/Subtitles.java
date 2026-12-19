@@ -86,12 +86,13 @@ public class Subtitles extends Activity {
         title.setText("Dịch phụ đề   /   Tiếng Việt");
         title.setTextSize(25);title.setTextColor(0xff60ead1);panel.addView(title);
         language=new Spinner(this);
+        language.setTag("sourceLanguage");
         language.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
             new String[]{"Tiếng Anh","Tiếng Nhật","Tiếng Trung","Tiếng Hàn","Tiếng Việt"}));
         panel.addView(language);
         button("Chọn ảnh phụ đề",()->startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),42));
-        source=new EditText(this);source.setHint("Nhập hoặc sửa câu gốc");panel.addView(source);
+        source=new EditText(this);source.setTag("sourceText");source.setHint("Nhập hoặc sửa câu gốc");panel.addView(source);
         notice=new TextView(this);
         notice.setText("Lần đầu cần mạng để tải mô hình dịch.");
         panel.addView(notice);
