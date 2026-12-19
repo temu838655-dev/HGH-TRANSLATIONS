@@ -6,6 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          bash native-core/fixture.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-h264
+          path: sample.h264
   companion:
     runs-on: ubuntu-latest
     steps:
@@ -18,11 +29,16 @@ jobs:
           pip install -r requirements.txt
           python -m unittest -v
   android:
+    needs: fixture
     timeout-minutes: 18
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cc -Wall -Werror native-core/test.c -o /tmp/check && /tmp/check
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample-h264
+          path: app/android/src/main/assets
       - uses: actions/cache@v4
         id: androidcore
         with:
@@ -62,6 +78,7 @@ jobs:
           name: android-tests
           path: app/android/build/reports/androidTests/
   ios:
+    needs: fixture
     runs-on: macos-15
     timeout-minutes: 25
     defaults:
@@ -70,6 +87,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample-h264
+          path: app/ios/Sources
       - uses: actions/cache@v4
         id: applecore
         with:

@@ -10,3 +10,4 @@ local.properties
 __pycache__/
 .venv/
 native-core/vendor/
+sample.h264

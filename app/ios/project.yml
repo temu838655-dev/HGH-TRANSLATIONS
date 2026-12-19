@@ -19,7 +19,13 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
-    sources: [Sources, ../../native-core/ps.c]
+    sources:
+      - path: Sources
+        excludes: ["sample.h264"]
+      - path: Sources/sample.h264
+        buildPhase: resources
+        optional: true
+      - path: ../../native-core/ps.c
     dependencies:
       - framework: ../../native-core/vendor/ios/build/ChiakiCore.xcframework
         embed: false

@@ -34,12 +34,26 @@ private struct Monitor: UIViewRepresentable {
 
 @MainActor final class PSPlayer: NSObject, ObservableObject {
     let surface = HGHPlayback(frame: .zero)
+    let live = Live()
     @Published var message = "Bật Remote Play và chọn Liên kết thiết bị trên console."
     @Published var active = false
     @Published var busy = false
     var touch: Int32 = 0
     private var link: CADisplayLink?
     private var handle: OpaquePointer?
+    private var sample: Data?
+    func preview() {
+        guard let url = Bundle.main.url(forResource:"sample",withExtension:"h264"),
+              let frame = try? Data(contentsOf:url) else { message = "Thiếu mẫu H.264"; return }
+        sample = frame
+        live.source = "vi"
+        live.band = 0
+        live.attach(surface)
+        active = true
+        link = CADisplayLink(target:self,selector:#selector(tick))
+        link?.preferredFramesPerSecond = 15
+        link?.add(to:.main,forMode:.common)
+    }
     private var ticket = UUID()
     private var picture = [UInt8](repeating: 0, count: 2097152)
     private var pcm = [UInt8](repeating: 0, count: 23040)
@@ -80,6 +94,7 @@ private struct Monitor: UIViewRepresentable {
                     self.busy = false
                     guard let ptr else { self.message = "Không mở được phiên"; return }
                     self.handle = ptr
+                    self.live.attach(self.surface)
                     self.active = true
                     self.lastFrame = Date()
                     self.link = CADisplayLink(target: self, selector: #selector(self.tick))
@@ -89,6 +104,7 @@ private struct Monitor: UIViewRepresentable {
         }
     }
     @objc private func tick() {
+        if let sample { surface.showFrame(sample); return }
         guard let ptr = handle else { return }
         var mask = touch
         var lx: Int32 = 0, ly: Int32 = 0, rx: Int32 = 0, ry: Int32 = 0, lt: Int32 = 0, rt: Int32 = 0
@@ -121,6 +137,7 @@ private struct Monitor: UIViewRepresentable {
         if Date().timeIntervalSince(lastFrame) > 15 { stop(); message = "Không nhận được hình trong 15 giây" }
     }
     func stop() {
+        sample = nil
         ticket = UUID()
         link?.invalidate(); link = nil
         if let ptr = handle {
@@ -128,6 +145,7 @@ private struct Monitor: UIViewRepresentable {
             io.async { hgh_close(ptr) }
         }
         handle = nil
+        live.stop()
         surface.halt()
         touch = 0
         busy = false
@@ -168,6 +186,7 @@ struct PlayView: View {
             if player.active {
                 ZStack {
                     Monitor(surface: player.surface).ignoresSafeArea()
+                    LiveOutput(live: player.live)
                     VStack {
                         Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
                         Spacer()
@@ -181,6 +200,7 @@ struct PlayView: View {
             } else {
                 NavigationStack {
                     Form {
+                        Button("Thử H.264 và Vietsub") { player.preview() }
                         Text(player.message).foregroundColor(.mint)
                         TextField("IPv4", text: $ip).keyboardType(.decimalPad)
                         Picker("Console",selection:$ps5) { Text("PS5").tag(true); Text("PS4").tag(false) }.pickerStyle(.segmented)
@@ -190,6 +210,7 @@ struct PlayView: View {
                         Picker("Độ phân giải",selection:$quality) { ForEach([540,720,1080],id:\.self) { Text("\($0)p").tag($0) } }
                         Picker("FPS",selection:$fps) { Text("30").tag(30);Text("60").tag(60) }
                         TextField("Bitrate kb/s · tự động",text:$bitrate).keyboardType(.numberPad)
+                        LiveSettings(live: player.live)
                         Button("Bắt đầu chơi") { connect(false) }
                         Button("Quên máy đã ghép",role:.destructive) {
                             SecItemDelete(Vault.query((ps5 ? "PS5:" : "PS4:")+ip) as CFDictionary)
@@ -203,5 +224,25 @@ struct PlayView: View {
         }.preferredColorScheme(.dark)
         .onDisappear { player.stop() }
         .onChange(of: phase) { value in if value == .background { player.stop() } }
+    }
+}
+
+private struct LiveSettings: View {
+    @ObservedObject var live: Live
+    var body: some View {
+        Picker("Phụ đề trực tiếp",selection:$live.source) {
+            Text("Tắt").tag("off")
+            Text("Anh").tag("en")
+            Text("Nhật").tag("ja")
+            Text("Trung").tag("zh-Hans")
+            Text("Hàn").tag("ko")
+            Text("Việt").tag("vi")
+        }
+        Picker("Vùng chữ",selection:$live.band) {
+            Text("Dưới").tag(0)
+            Text("Giữa").tag(1)
+            Text("Trên").tag(2)
+        }
+        Toggle("Đọc phụ đề",isOn:$live.speak)
     }
 }

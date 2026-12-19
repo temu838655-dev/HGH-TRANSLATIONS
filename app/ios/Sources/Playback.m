@@ -1,10 +1,12 @@
 #import "Playback.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
+#import <VideoToolbox/VideoToolbox.h>
 
 @implementation HGHPlayback {
     NSData *_sps, *_pps;
     CMVideoFormatDescriptionRef _format;
+    VTDecompressionSessionRef _decode;
     AVAudioEngine *_engine;
     AVAudioPlayerNode *_node;
     AVAudioFormat *_pcm;
@@ -38,6 +40,7 @@
         buffer.floatChannelData[0][i]=src[i*2]/32768.f;
         buffer.floatChannelData[1][i]=src[i*2+1]/32768.f;
     }
+    _node.volume=self.duck ? 0.5f : 1.0f;
     _pending++;
     __weak HGHPlayback *weakSelf=self;
     [_node scheduleBuffer:buffer completionHandler:^{
@@ -76,6 +79,7 @@ static size_t nextNAL(const uint8_t *b,size_t len,size_t pos,size_t *prefix){
         }
     }
     if(changed && _sps && _pps){
+        if(_decode){VTDecompressionSessionInvalidate(_decode);CFRelease(_decode);_decode=NULL;}
         const uint8_t *params[]={_sps.bytes,_pps.bytes};
         size_t sizes[]={_sps.length,_pps.length};
         if(_format){CFRelease(_format);_format=NULL;}
@@ -93,16 +97,53 @@ static size_t nextNAL(const uint8_t *b,size_t len,size_t pos,size_t *prefix){
         !CMSampleBufferCreateReady(NULL,block,_format,1,0,NULL,1,&size,&sample)){
         CFArrayRef list=CMSampleBufferGetSampleAttachmentsArray(sample,true);
         if(list)CFDictionarySetValue((CFMutableDictionaryRef)CFArrayGetValueAtIndex(list,0),kCMSampleAttachmentKey_DisplayImmediately,kCFBooleanTrue);
-        [layer enqueueSampleBuffer:sample];
+        if(self.frameHandler && !_decode){
+            NSDictionary *opts=@{(NSString *)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+                                 (NSString *)kCVPixelBufferIOSurfacePropertiesKey:@{}};
+            VTDecompressionSessionCreate(NULL,_format,NULL,(__bridge CFDictionaryRef)opts,NULL,&_decode);
+        }
+        if(_decode && self.frameHandler){
+            __weak HGHPlayback *weakSelf=self;
+            VTDecompressionSessionDecodeFrameWithOutputHandler(_decode,sample,kVTDecodeFrame_EnableAsynchronousDecompression,NULL,
+                ^(OSStatus status,VTDecodeInfoFlags flags,CVImageBufferRef image,CMTime pts,CMTime duration){
+                    if(status||!image)return;
+                    CVPixelBufferRetain(image);
+                    dispatch_async(dispatch_get_main_queue(),^{
+                        HGHPlayback *owner=weakSelf;
+                        if(owner && owner.frameHandler){
+                            owner.frameHandler(image);
+                            [owner presentImage:image];
+                        }
+                        CVPixelBufferRelease(image);
+                    });
+                });
+        }else [layer enqueueSampleBuffer:sample];
         CFRelease(sample);
     }
     CFRelease(block);
 }
+- (void)presentImage:(CVPixelBufferRef)image {
+    AVSampleBufferDisplayLayer *layer=(AVSampleBufferDisplayLayer *)self.layer;
+    if(!layer.readyForMoreMediaData)return;
+    CMVideoFormatDescriptionRef format=NULL;
+    if(CMVideoFormatDescriptionCreateForImageBuffer(NULL,image,&format))return;
+    CMSampleTimingInfo time={kCMTimeInvalid,CMClockGetTime(CMClockGetHostTimeClock()),kCMTimeInvalid};
+    CMSampleBufferRef buf=NULL;
+    if(!CMSampleBufferCreateReadyWithImageBuffer(NULL,image,format,&time,&buf)){
+        CFArrayRef list=CMSampleBufferGetSampleAttachmentsArray(buf,true);
+        if(list)CFDictionarySetValue((CFMutableDictionaryRef)CFArrayGetValueAtIndex(list,0),kCMSampleAttachmentKey_DisplayImmediately,kCFBooleanTrue);
+        [layer enqueueSampleBuffer:buf];
+        CFRelease(buf);
+    }
+    CFRelease(format);
+}
 - (void)halt {
+    self.frameHandler=nil;
+    if(_decode){VTDecompressionSessionInvalidate(_decode);CFRelease(_decode);_decode=NULL;}
     [_node stop];[_engine stop];_engine=nil;_node=nil;_pending=0;
     [(AVSampleBufferDisplayLayer *)self.layer flushAndRemoveImage];
     if(_format){CFRelease(_format);_format=NULL;}
     _sps=nil;_pps=nil;
 }
-- (void)dealloc {if(_format)CFRelease(_format);}
+- (void)dealloc {if(_format)CFRelease(_format);if(_decode)CFRelease(_decode);}
 @end

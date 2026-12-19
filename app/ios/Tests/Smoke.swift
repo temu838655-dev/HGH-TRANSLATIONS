@@ -1,6 +1,21 @@
 import XCTest
 
 final class Smoke: XCTestCase {
+    func testVideoAndOCR() {
+        let app = XCUIApplication()
+        app.launch()
+        let play = app.buttons["Ghép và chơi PS4 / PS5"]
+        XCTAssertTrue(play.waitForExistence(timeout:20))
+        if !play.isHittable { app.swipeUp() }
+        play.tap()
+        let demo = app.buttons["Thử H.264 và Vietsub"]
+        XCTAssertTrue(demo.waitForExistence(timeout:10))
+        demo.tap()
+        let caption = app.staticTexts["captions"]
+        XCTAssertTrue(caption.waitForExistence(timeout:30))
+        XCTAssertTrue(caption.label.contains("Nam"))
+        app.buttons["Kết thúc"].tap()
+    }
     func testVietnamese() {
         let app = XCUIApplication()
         app.launch()

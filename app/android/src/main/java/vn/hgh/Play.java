@@ -30,6 +30,10 @@ public class Play extends Activity {
     LinearLayout fields;
     EditText host,account,pin,bitrate;
     Spinner model,quality;
+    Spinner language,band;
+    CheckBox voice;
+    LiveText live;
+    volatile boolean duck;
     TextView status;
     FrameLayout root,screen;
     Button start,pairButton;
@@ -60,7 +64,15 @@ public class Play extends Activity {
         pairButton.setOnClickListener(v->connect(true));
         quality=pick("720p 30","720p 60","540p 30","540p 60","1080p 30","1080p 60");
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
+        language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
+        band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
+        voice=new CheckBox(this);voice.setText("Đọc phụ đề bằng giọng hệ thống");fields.addView(voice);
         start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->connect(false));
+        Button demo=button("Thử H.264 và Vietsub");fields.addView(demo);
+        demo.setOnClickListener(v->{
+            language.setSelection(5);band.setSelection(0);
+            showVideo(generation.incrementAndGet(),"",false,new byte[0],720,30,0);
+        });
         Button forget=button("Quên máy đã ghép");fields.addView(forget);
         forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
     }
@@ -132,6 +144,7 @@ public class Play extends Activity {
             public void surfaceDestroyed(SurfaceHolder holder){if(ticket==generation.get())stopPlay();}
         });
         screen.addView(view);
+        if(language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen,language.getSelectedItemPosition(),voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         String[] labels={"×","○","□","△","←","→","↑","↓","L1","R1","L3","R3","☰","Share","Pad","PS"};
         for(int i=0;i<16;i++){
             final int index=i;
@@ -157,8 +170,18 @@ public class Play extends Activity {
         String reason="Phiên đã kết thúc";
         try{
             if(ticket!=generation.get())return;
-            ptr=open(ip,ps5,key,h,fps,rate);Arrays.fill(key,(byte)0);
-            if(ptr==0)throw new IllegalStateException();
+            byte[] sample=null;
+            if(ip.isEmpty()){
+                try(java.io.InputStream in=getAssets().open("sample.h264")){
+                    java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+                    byte[] chunk=new byte[8192];int len;
+                    while((len=in.read(chunk))>0)data.write(chunk,0,len);
+                    sample=data.toByteArray();
+                }
+            }else{
+                ptr=open(ip,ps5,key,h,fps,rate);Arrays.fill(key,(byte)0);
+                if(ptr==0)throw new IllegalStateException();
+            }
             MediaFormat fmt=MediaFormat.createVideoFormat("video/avc",h*16/9,h);
             fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,2097152);
             codec=MediaCodec.createDecoderByType("video/avc");codec.configure(fmt,surface,null,0);codec.start();
@@ -166,18 +189,22 @@ public class Play extends Activity {
             track.play();
             ByteBuffer pcm=ByteBuffer.allocateDirect(23040);
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-            long last=0,frame=System.nanoTime();int slot=-1;
+            long last=0,frame=System.nanoTime();int slot=-1;boolean quiet=false;
             while(ticket==generation.get()){
                 long now=System.nanoTime();
+                if(quiet!=duck){quiet=duck;track.setVolume(quiet?.5f:1f);}
                 if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
-                if(now-last>=8000000){input(ptr,buttons|touch|hat,lx,ly,rx,ry,lt,rt);last=now;}
-                pcm.clear();int n=read(ptr,true,pcm);
+                if(ptr!=0 && now-last>=8000000){input(ptr,buttons|touch|hat,lx,ly,rx,ry,lt,rt);last=now;}
+                pcm.clear();int n=ptr==0?0:read(ptr,true,pcm);
                 if(n<0)break;
                 if(n>0)track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);
                 if(slot<0)slot=codec.dequeueInputBuffer(0);
                 if(slot>=0){
                     ByteBuffer buf=codec.getInputBuffer(slot);buf.clear();
-                    n=read(ptr,false,buf);if(n<0)break;
+                    if(sample==null)n=read(ptr,false,buf);
+                    else if(now-frame>=33333333){buf.put(sample);n=sample.length;}
+                    else n=0;
+                    if(n<0)break;
                     if(n>0){codec.queueInputBuffer(slot,0,n,now/1000,0);slot=-1;frame=now;}
                 }
                 int out;
@@ -194,6 +221,7 @@ public class Play extends Activity {
     }
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
     void stopPlay(){
+        if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         if(screen!=null){root.removeView(screen);screen=null;}form.setVisibility(View.VISIBLE);
         start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
