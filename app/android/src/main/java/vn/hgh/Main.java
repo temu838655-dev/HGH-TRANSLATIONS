@@ -33,6 +33,9 @@ public class Main extends Activity {
   LinearLayout row=new LinearLayout(this);box.addView(row);
   Button scan=action("Dò trong mạng"),say=action("Nghe thử tiếng Việt");row.addView(scan);row.addView(say);
   result=line("Chưa dò máy",17,-1);
+  Button lab=action("Dịch phụ đề từ ảnh hoặc văn bản");
+  box.addView(lab);
+  lab.setOnClickListener(v->startActivity(new android.content.Intent().setClassName(this,"vn.hgh.Subtitles")));
   voice=new TextToSpeech(this,k->runOnUiThread(()->{if(k==0 && voice!=null)ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;}));
   say.setOnClickListener(v->{if(!ready || voice.speak("Chào mừng bạn đến với trò chơi",0,null,"preview")<0)result.setText("Giọng Việt chưa sẵn sàng");else result.setText("Chào mừng bạn đến với trò chơi");});
   scan.setOnClickListener(v->{

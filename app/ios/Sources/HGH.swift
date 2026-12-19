@@ -50,6 +50,7 @@ func discover(_ host: String) -> String {
     var body: some Scene { WindowGroup { Home() } }
 }
 struct Home: View {
+    @State private var showTranslation = false
     @State private var ip = ""
     @State private var result = "Chưa dò máy"
     @State private var busy = false
@@ -82,6 +83,9 @@ struct Home: View {
                         Button("Tay cầm") { result = GCController.controllers().first?.vendorName ?? "Chưa kết nối tay cầm" }
                     }.buttonStyle(.borderedProminent).tint(.mint).foregroundColor(.black)
                     Text(result)
+                    Button("Dịch phụ đề từ ảnh hoặc văn bản") { showTranslation = true }
+                        .foregroundColor(.mint)
+                        .sheet(isPresented: $showTranslation) { Subtitles() }
                 }.padding(24)
             }.scrollDismissesKeyboard(.immediately)
         }.preferredColorScheme(.dark)

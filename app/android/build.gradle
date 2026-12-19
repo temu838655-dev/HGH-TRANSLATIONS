@@ -1,4 +1,11 @@
 plugins { id 'com.android.application' version '8.7.3' }
+dependencies {
+ implementation 'com.google.mlkit:translate:17.0.3'
+ implementation 'com.google.mlkit:text-recognition:16.0.1'
+ for (script in ['japanese','chinese','korean']) {
+  implementation "com.google.mlkit:text-recognition-${script}:16.0.1"
+ }
+}
 android {
  namespace 'vn.hgh'
  compileSdk 35

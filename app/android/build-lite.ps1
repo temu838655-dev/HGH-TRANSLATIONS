@@ -6,6 +6,7 @@ $env:Path="$env:JAVA_HOME\bin;$bt;$env:Path"
 function Assert-BuildStep { if($LASTEXITCODE -ne 0){throw "SDK error $LASTEXITCODE"} }
 New-Item -Type Directory -Force build/lite/classes | Out-Null
 $src=Get-Content src/main/java/vn/hgh/Main.java -Raw -Encoding UTF8
+$src=$src.Remove($src.IndexOf('  Button lab='),$src.IndexOf('  voice=new')-$src.IndexOf('  Button lab='))
 $start=$src.IndexOf(' static {')
 $end=$src.IndexOf(' TextView result')
 $lite=@'
@@ -19,6 +20,7 @@ $lite=@'
 [IO.File]::WriteAllText("$PSScriptRoot/build/lite/Main.java",$src.Remove($start,$end-$start).Insert($start,$lite))
 [xml]$m=Get-Content src/main/AndroidManifest.xml -Raw
 $m.manifest.SetAttribute("package","vn.hgh.translations")
+$null=$m.manifest.application.RemoveChild($m.manifest.application.activity[0])
 $m.manifest.application.activity.SetAttribute("name","http://schemas.android.com/apk/res/android","vn.hgh.Main")
 $m.Save("$PSScriptRoot/build/lite/AndroidManifest.xml")
 Set-Location build/lite
