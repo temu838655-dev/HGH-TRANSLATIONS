@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' version '8.7.3' }
 dependencies {
+ androidTestImplementation 'androidx.test:runner:1.6.2'
+ androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+ androidTestImplementation 'androidx.test.ext:junit:1.2.1'
  implementation 'com.google.mlkit:translate:17.0.3'
  implementation 'com.google.mlkit:text-recognition:16.0.1'
  for (script in ['japanese','chinese','korean']) {
@@ -10,6 +13,7 @@ android {
  namespace 'vn.hgh'
  compileSdk 35
  defaultConfig {
+  testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   applicationId 'vn.hgh.translations'
   minSdk 26
   targetSdk 35
