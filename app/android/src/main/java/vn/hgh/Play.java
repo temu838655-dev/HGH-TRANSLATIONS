@@ -1,0 +1,219 @@
+package vn.hgh;
+
+import android.app.Activity;
+import android.content.Context;
+import android.media.*;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import android.util.Base64;
+import android.security.keystore.*;
+import java.nio.ByteBuffer;
+import java.security.KeyStore;
+import javax.crypto.*;
+import javax.crypto.spec.GCMParameterSpec;
+import java.util.Arrays;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class Play extends Activity {
+    static { System.loadLibrary("hgh"); }
+    static native byte[] pair(String host,boolean ps5,byte[] account,int pin);
+    static native long open(String host,boolean ps5,byte[] keys,int height,int fps,int bitrate);
+    static native int read(long ptr,boolean audio,ByteBuffer data);
+    static native void input(long ptr,int buttons,int lx,int ly,int rx,int ry,int lt,int rt);
+    static native void close(long ptr);
+    final ExecutorService worker=Executors.newSingleThreadExecutor();
+    final AtomicInteger generation=new AtomicInteger();
+    volatile int buttons,touch,lx,ly,rx,ry,lt,rt,hat;
+    ScrollView form;
+    LinearLayout fields;
+    EditText host,account,pin,bitrate;
+    Spinner model,quality;
+    TextView status;
+    FrameLayout root,screen;
+    Button start,pairButton;
+    volatile boolean playing;
+    static final int[] keys={96,97,99,100,21,22,19,20,102,103,106,107,108,109,110,1100};
+    EditText field(String hint){
+        EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);e.setSaveEnabled(false);fields.addView(e);return e;
+    }
+    Spinner pick(String... names){
+        Spinner v=new Spinner(this);
+        v.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));fields.addView(v);return v;
+    }
+    Button button(String label){
+        Button v=new Button(this);v.setText(label);v.setAllCaps(false);return v;
+    }
+    protected void onCreate(Bundle b){
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        root=new FrameLayout(this);root.setBackgroundColor(0xff091627);setContentView(root);
+        form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(64,60,64,80);fields.setOrientation(1);form.addView(fields);
+        status=new TextView(this);status.setTextSize(18);status.setTextColor(0xff60ead1);fields.addView(status);
+        status.setText("Remote Play   /   Bật Remote Play trên console, chọn Liên kết thiết bị.");
+        host=field("IPv4 của PlayStation");host.setText(getIntent().getStringExtra("host"));
+        model=pick("PS5","PS4");
+        account=field("PSN Account ID · Base64 8 byte");
+        pin=field("Mã liên kết 8 số");pin.setInputType(18);
+        pairButton=button("Ghép và lưu trên máy");fields.addView(pairButton);
+        pairButton.setOnClickListener(v->connect(true));
+        quality=pick("720p 30","720p 60","540p 30","540p 60","1080p 30","1080p 60");
+        bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
+        start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->connect(false));
+        Button forget=button("Quên máy đã ghép");fields.addView(forget);
+        forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
+    }
+    String tag(){return model.getSelectedItem()+":"+host.getText().toString().trim();}
+    byte[] storage(String name,byte[] save)throws Exception{
+        KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
+        if(!store.containsAlias("hgh.ps")){
+            KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");
+            g.init(new KeyGenParameterSpec.Builder("hgh.ps",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());g.generateKey();
+        }
+        java.security.Key key=store.getKey("hgh.ps",null);
+        Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+        android.content.SharedPreferences prefs=getSharedPreferences("ps",0);
+        if(save!=null){
+            c.init(Cipher.ENCRYPT_MODE,key);c.updateAAD(name.getBytes("UTF-8"));
+            byte[] enc=c.doFinal(save);
+            byte[] data=ByteBuffer.allocate(12+enc.length).put(c.getIV()).put(enc).array();
+            if(!prefs.edit().putString(name,Base64.encodeToString(data,Base64.NO_WRAP)).commit())throw new java.io.IOException();
+            return null;
+        }
+        byte[] data=Base64.decode(prefs.getString(name,""),Base64.DEFAULT);
+        if(data.length!=60)return null;
+        c.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,data,0,12));c.updateAAD(name.getBytes("UTF-8"));
+        return c.doFinal(data,12,data.length-12);
+    }
+    void connect(boolean pairing){
+        String ip=host.getText().toString().trim(),name=tag();
+        if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()||ip.contains(":")){status.setText("Nhập IPv4 hợp lệ");return;}
+        boolean ps5=model.getSelectedItemPosition()==0;
+        int mode=quality.getSelectedItemPosition();
+        int h=new int[]{720,540,1080}[mode/2],fps=mode%2==0?30:60;
+        int rate;
+        try{rate=bitrate.length()==0?0:Integer.parseInt(bitrate.getText().toString());if(rate!=0&&(rate<1000||rate>50000))throw new NumberFormatException();}
+        catch(Exception e){status.setText("Bitrate từ 1000 đến 50000");return;}
+        String code=pin.getText().toString(),id=account.getText().toString().trim();
+        if(pairing&&!code.matches("[0-9]{8}")){status.setText("Mã liên kết cần 8 số");return;}
+        pin.setText("");start.setEnabled(false);pairButton.setEnabled(false);
+        int ticket=generation.incrementAndGet();
+        status.setText(pairing?"Đang ghép…":"Đang mở phiên…");
+        worker.execute(()->{
+            try{
+                if(pairing){
+                    byte[] user=Base64.decode(id,Base64.DEFAULT);
+                    if(user.length!=8){finishPlay(ticket,"Account ID cần đúng 8 byte");return;}
+                    byte[] registered=pair(ip,ps5,user,Integer.parseInt(code));
+                    if(registered==null){finishPlay(ticket,"Ghép thất bại. Kiểm tra mã, tài khoản và IP.");return;}
+                    if(ticket==generation.get())storage(name,registered);
+                    Arrays.fill(registered,(byte)0);finishPlay(ticket,"Đã ghép. Chọn chất lượng và bắt đầu.");return;
+                }
+                byte[] data=storage(name,null);
+                if(data==null){finishPlay(ticket,"Hãy ghép console trước");return;}
+                runOnUiThread(()->{if(ticket==generation.get())showVideo(ticket,ip,ps5,data,h,fps,rate);});
+            }catch(Exception ex){finishPlay(ticket,"Kiểm tra Account ID và thông tin ghép máy");}
+        });
+    }
+    void showVideo(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate){
+        playing=true;form.setVisibility(View.GONE);
+        screen=new FrameLayout(this);root.addView(screen);
+        SurfaceView view=new SurfaceView(this);
+        view.getHolder().addCallback(new SurfaceHolder.Callback(){
+            boolean launched;
+            public void surfaceChanged(SurfaceHolder holder,int fmt,int w,int height){}
+            public void surfaceCreated(SurfaceHolder holder){
+                if(launched)return;launched=true;
+                Surface surface=holder.getSurface();
+                worker.execute(()->stream(ticket,ip,ps5,key,h,fps,rate,surface));
+            }
+            public void surfaceDestroyed(SurfaceHolder holder){if(ticket==generation.get())stopPlay();}
+        });
+        screen.addView(view);
+        String[] labels={"×","○","□","△","←","→","↑","↓","L1","R1","L3","R3","☰","Share","Pad","PS"};
+        for(int i=0;i<16;i++){
+            final int index=i;
+            Button b=button(labels[i]);b.setAlpha(.65f);b.setTextSize(12);b.setPadding(0,0,0,0);
+            boolean left=i>=4&&i<=7||i==8||i==10||i==13||i==14;
+            int pos=i<8?i%4:i<12?4+(i-8)/2:i==12||i==13?6:7;
+            int d=(int)(46*getResources().getDisplayMetrics().density);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(d,d,(left?Gravity.LEFT:Gravity.RIGHT)|Gravity.BOTTOM);
+            lp.bottomMargin=(pos/2)*d+12;if(left)lp.leftMargin=12+(pos%2)*d;else lp.rightMargin=12+(pos%2)*d;
+            screen.addView(b,lp);
+            b.setOnTouchListener((v,e)->{
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:touch|=1<<index;v.performHapticFeedback(1);break;
+                    case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:touch&=~(1<<index);break;
+                }return true;
+            });
+        }
+        Button back=button("Kết thúc");back.setAlpha(.7f);back.setOnClickListener(v->stopPlay());
+        screen.addView(back,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+    }
+    void stream(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate,Surface surface){
+        MediaCodec codec=null;AudioTrack track=null;long ptr=0;
+        String reason="Phiên đã kết thúc";
+        try{
+            if(ticket!=generation.get())return;
+            ptr=open(ip,ps5,key,h,fps,rate);Arrays.fill(key,(byte)0);
+            if(ptr==0)throw new IllegalStateException();
+            MediaFormat fmt=MediaFormat.createVideoFormat("video/avc",h*16/9,h);
+            fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,2097152);
+            codec=MediaCodec.createDecoderByType("video/avc");codec.configure(fmt,surface,null,0);codec.start();
+            track=new AudioTrack(AudioManager.STREAM_MUSIC,48000,12,2,Math.max(16384,AudioTrack.getMinBufferSize(48000,12,2)),AudioTrack.MODE_STREAM);
+            track.play();
+            ByteBuffer pcm=ByteBuffer.allocateDirect(23040);
+            MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+            long last=0,frame=System.nanoTime();int slot=-1;
+            while(ticket==generation.get()){
+                long now=System.nanoTime();
+                if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
+                if(now-last>=8000000){input(ptr,buttons|touch|hat,lx,ly,rx,ry,lt,rt);last=now;}
+                pcm.clear();int n=read(ptr,true,pcm);
+                if(n<0)break;
+                if(n>0)track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);
+                if(slot<0)slot=codec.dequeueInputBuffer(0);
+                if(slot>=0){
+                    ByteBuffer buf=codec.getInputBuffer(slot);buf.clear();
+                    n=read(ptr,false,buf);if(n<0)break;
+                    if(n>0){codec.queueInputBuffer(slot,0,n,now/1000,0);slot=-1;frame=now;}
+                }
+                int out;
+                while((out=codec.dequeueOutputBuffer(info,0))>=0)codec.releaseOutputBuffer(out,true);
+                Thread.sleep(2);
+            }
+        }catch(Exception ex){reason="Không mở được phiên hoặc bộ giải mã";}
+        finally{
+            if(ptr!=0){input(ptr,0,0,0,0,0,0,0);close(ptr);}
+            if(codec!=null)codec.release();
+            if(track!=null)track.release();
+            finishPlay(ticket,reason);
+        }
+    }
+    void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
+    void stopPlay(){
+        generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
+        if(screen!=null){root.removeView(screen);screen=null;}form.setVisibility(View.VISIBLE);
+        start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
+    }
+    public boolean dispatchKeyEvent(KeyEvent e){
+        if(playing&&(e.isFromSource(InputDevice.SOURCE_GAMEPAD)||e.isFromSource(InputDevice.SOURCE_DPAD))){
+            for(int i=0;i<keys.length;i++)if(e.getKeyCode()==keys[i]){
+                if(e.getAction()==0)buttons|=1<<i;else buttons&=~(1<<i);return true;
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+    int axis(MotionEvent e,int a){float v=e.getAxisValue(a);return Math.abs(v)<.09?0:(int)(v*32767);}
+    public boolean onGenericMotionEvent(MotionEvent e){
+        if(!playing||!e.isFromSource(InputDevice.SOURCE_JOYSTICK))return super.onGenericMotionEvent(e);
+        lx=axis(e,0);ly=axis(e,1);rx=axis(e,11);ry=axis(e,14);
+        lt=(int)(255*e.getAxisValue(17));rt=(int)(255*e.getAxisValue(18));
+        int x=axis(e,15),y=axis(e,16);hat=(x<0?16:x>0?32:0)|(y<0?64:y>0?128:0);return true;
+    }
+    public void onBackPressed(){if(playing)stopPlay();else super.onBackPressed();}
+    protected void onStop(){super.onStop();stopPlay();}
+    protected void onDestroy(){generation.incrementAndGet();worker.shutdown();super.onDestroy();}
+}

@@ -34,6 +34,9 @@ public class Main extends Activity {
   Button scan=action("Dò trong mạng"),say=action("Nghe thử tiếng Việt");row.addView(scan);row.addView(say);
   result=line("Chưa dò máy",17,-1);
   Button lab=action("Dịch phụ đề từ ảnh hoặc văn bản");
+  Button play=action("Ghép và chơi PS4 / PS5");
+  box.addView(play);
+  play.setOnClickListener(v->startActivity(new android.content.Intent(this,Play.class).putExtra("host",ip.getText().toString().trim())));
   box.addView(lab);
   lab.setOnClickListener(v->startActivity(new android.content.Intent().setClassName(this,"vn.hgh.Subtitles")));
   voice=new TextToSpeech(this,k->runOnUiThread(()->{if(k==0 && voice!=null)ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;}));

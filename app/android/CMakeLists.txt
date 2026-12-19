@@ -1,3 +1,7 @@
 cmake_minimum_required(VERSION 3.18)
 project(hgh C)
-add_library(hgh SHARED bridge.c)
+set(DEPS "${CMAKE_CURRENT_SOURCE_DIR}/../../native-core/vendor/${ANDROID_ABI}")
+add_library(hgh SHARED bridge.c play.c ../../native-core/ps.c)
+target_include_directories(hgh PRIVATE "${DEPS}/include")
+target_link_libraries(hgh PRIVATE "${DEPS}/lib/libchiaki.a" "${DEPS}/lib/libopus.a" "${DEPS}/lib/libcrypto.a" log android m dl)
+target_link_options(hgh PRIVATE "-Wl,-z,max-page-size=16384")

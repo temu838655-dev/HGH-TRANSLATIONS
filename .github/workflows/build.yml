@@ -23,6 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cc -Wall -Werror native-core/test.c -o /tmp/check && /tmp/check
+      - uses: actions/cache@v4
+        id: androidcore
+        with:
+          key: ps-android-${{ hashFiles('native-core/deps.sh') }}
+          path: |
+            native-core/vendor/ios/build/ChiakiCore.xcframework
+            native-core/vendor/*/lib/*.a
+            native-core/vendor/*/include
+      - if: steps.androidcore.outputs.cache-hit != 'true'
+        run: bash native-core/deps.sh android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -60,6 +70,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
+      - uses: actions/cache@v4
+        id: applecore
+        with:
+          key: ps-ios-${{ hashFiles('native-core/deps.sh') }}
+          path: |
+            native-core/vendor/ios/build/ChiakiCore.xcframework
+            native-core/vendor/*/lib/*.a
+            native-core/vendor/*/include
+      - if: steps.applecore.outputs.cache-hit != 'true'
+        working-directory: .
+        run: bash native-core/deps.sh ios
       - run: xcodegen generate && xcodebuild -project HGH.xcodeproj -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
       - run: |
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,a in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in a if "iPhone" in d["name"]))')

@@ -15,8 +15,15 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
-    sources: [Sources]
+    sources: [Sources, ../../native-core/ps.c]
+    dependencies:
+      - framework: ../../native-core/vendor/ios/build/ChiakiCore.xcframework
+        embed: false
     settings:
+      HEADER_SEARCH_PATHS:
+        - "$(inherited)"
+        - "$(SRCROOT)/../../native-core/vendor/ios/build/ChiakiCore.xcframework/ios-arm64/Headers"
+      OTHER_LDFLAGS: "$(inherited) -framework Security -framework SystemConfiguration"
       PRODUCT_BUNDLE_IDENTIFIER: vn.hgh.translations
       SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridge.h
       SWIFT_VERSION: "5.0"
