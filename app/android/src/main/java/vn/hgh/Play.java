@@ -27,6 +27,43 @@ public class Play extends Activity {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final AtomicInteger generation=new AtomicInteger();
     volatile int buttons,touch,lx,ly,rx,ry,lt,rt,hat;
+    volatile int slx,sly,srx,sry,tl,tr;
+    void addAnalog(boolean left){
+        int d=(int)(82*getResources().getDisplayMetrics().density);
+        View stick=new View(this){
+            float dx,dy;
+            final android.graphics.Paint paint=new android.graphics.Paint(1);
+            protected void onDraw(android.graphics.Canvas c){
+                float radius=getWidth()/2f;
+                paint.setColor(0x55324150);c.drawCircle(radius,radius,radius,paint);
+                paint.setColor(0xaa60ead1);c.drawCircle(radius+dx*radius*.65f,radius+dy*radius*.65f,radius*.32f,paint);
+            }
+            public boolean onTouchEvent(MotionEvent e){
+                int a=e.getActionMasked();
+                if(a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_UP)dx=dy=0;
+                else{
+                    dx=e.getX()*2/getWidth()-1;dy=e.getY()*2/getHeight()-1;
+                    float distance=(float)Math.max(1,Math.hypot(dx,dy));dx/=distance;dy/=distance;
+                }
+                if(left){slx=(int)(dx*32767);sly=(int)(dy*32767);}
+                else{srx=(int)(dx*32767);sry=(int)(dy*32767);}
+                invalidate();return true;
+            }
+        };
+        stick.setContentDescription(left?"Cần trái":"Cần phải");
+        int edge=left?Gravity.LEFT:Gravity.RIGHT;
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(d,d,edge|Gravity.BOTTOM);
+        if(left)lp.leftMargin=d*5/4;else lp.rightMargin=d*5/4;
+        lp.bottomMargin=12;screen.addView(stick,lp);
+        Button trigger=button(left?"L2":"R2");trigger.setAlpha(.65f);
+        trigger.setOnTouchListener((v,e)->{
+            int a=e.getActionMasked(),level=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL?0:255;
+            if(left)tl=level;else tr=level;
+            return true;
+        });
+        FrameLayout.LayoutParams spec=new FrameLayout.LayoutParams(d,d/2,edge|Gravity.TOP);
+        spec.topMargin=16;screen.addView(trigger,spec);
+    }
     ScrollView form;
     LinearLayout fields;
     EditText host,account,pin,bitrate;
@@ -216,6 +253,7 @@ public class Play extends Activity {
                 }return true;
             });
         }
+        addAnalog(true);addAnalog(false);
         Button back=button("Kết thúc");back.setAlpha(.7f);back.setOnClickListener(v->stopPlay());
         screen.addView(back,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
     }
@@ -248,7 +286,10 @@ public class Play extends Activity {
                 long now=System.nanoTime();
                 if(quiet!=duck){quiet=duck;track.setVolume(quiet?.5f:1f);}
                 if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
-                if(ptr!=0 && now-last>=8000000){input(ptr,buttons|touch|hat,lx,ly,rx,ry,lt,rt);last=now;}
+                if(ptr!=0 && now-last>=8000000){
+                    input(ptr,buttons|touch|hat,slx!=0?slx:lx,sly!=0?sly:ly,srx!=0?srx:rx,sry!=0?sry:ry,Math.max(tl,lt),Math.max(tr,rt));
+                    last=now;
+                }
                 pcm.clear();int n=ptr==0?0:read(ptr,1,pcm);
                 if(n<0)break;
                 if(n>0)track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);
@@ -303,6 +344,7 @@ public class Play extends Activity {
         if(fallback!=null){fallback.shutdown();fallback=null;ttsReady=false;}
         if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
+        slx=sly=srx=sry=tl=tr=0;
         if(screen!=null){root.removeView(screen);screen=null;}form.setVisibility(View.VISIBLE);
         start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
     }

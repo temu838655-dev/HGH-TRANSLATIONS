@@ -39,6 +39,8 @@ private struct Monitor: UIViewRepresentable {
     @Published var active = false
     @Published var busy = false
     var touch: Int32 = 0
+    var leftStick = CGPoint.zero
+    var rightStick = CGPoint.zero
     private var link: CADisplayLink?
     private var handle: OpaquePointer?
     private var sample: Data?
@@ -151,7 +153,11 @@ private struct Monitor: UIViewRepresentable {
             lt = Int32(g.leftTrigger.value * 255)
             rt = Int32(g.rightTrigger.value * 255)
         }
-        hgh_input(ptr,mask,lx,ly,rx,ry,lt,rt)
+        if leftStick != .zero { lx = Int32(leftStick.x*32767); ly = Int32(leftStick.y*32767) }
+        if rightStick != .zero { rx = Int32(rightStick.x*32767); ry = Int32(rightStick.y*32767) }
+        if touch & 65536 != 0 { lt = 255 }
+        if touch & 131072 != 0 { rt = 255 }
+        hgh_input(ptr,mask & 65535,lx,ly,rx,ry,lt,rt)
         live.poll(ptr)
         for _ in 0..<6 {
             let n = hgh_read(ptr,1,&pcm,23040)
@@ -181,6 +187,7 @@ private struct Monitor: UIViewRepresentable {
         live.stop()
         surface.halt()
         touch = 0
+        leftStick = .zero; rightStick = .zero
         busy = false
         active = false
         message = "Đã kết thúc phiên"
@@ -227,11 +234,19 @@ struct PlayView: View {
                     Monitor(surface: player.surface).ignoresSafeArea()
                     LiveOutput(live: player.live)
                     VStack {
-                        Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
+                        HStack {
+                            trigger("L2",16)
+                            Spacer()
+                            Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
+                            Spacer()
+                            trigger("R2",17)
+                        }
                         Spacer()
                         HStack {
                             pad(["L1","L3","↑","↓","←","→","PS","Pad"],[8,10,6,7,4,5,15,14])
+                            AnalogStick { player.leftStick = $0 }
                             Spacer()
+                            AnalogStick { player.rightStick = $0 }
                             pad(["R1","R3","△","□","×","○","☰","Share"],[9,11,3,2,0,1,12,13])
                         }
                     }
@@ -267,6 +282,25 @@ struct PlayView: View {
         }.preferredColorScheme(.dark)
         .onDisappear { player.stop() }
         .onChange(of: phase) { value in if value == .background { player.stop() } }
+    }
+    func trigger(_ label:String,_ bit:Int) -> some View {
+        Text(label).frame(width:70,height:40).background(.black.opacity(0.5),in:Capsule())
+            .gesture(DragGesture(minimumDistance:0).onChanged { _ in player.touch |= 1 << bit }
+                .onEnded { _ in player.touch &= ~(1 << bit) })
+    }
+}
+
+private struct AnalogStick: View {
+    let update: (CGPoint) -> Void
+    @State private var point = CGPoint.zero
+    var body: some View {
+        Circle().fill(.black.opacity(0.35)).frame(width:82,height:82)
+            .overlay(Circle().fill(.mint.opacity(0.75)).frame(width:28,height:28).offset(x:point.x*26,y:point.y*26))
+            .gesture(DragGesture(minimumDistance:0).onChanged { e in
+                let x = e.location.x-41, y = e.location.y-41
+                let length = max(41,hypot(x,y))
+                point = CGPoint(x:x/length,y:y/length); update(point)
+            }.onEnded { _ in point = .zero; update(.zero) })
     }
 }
 

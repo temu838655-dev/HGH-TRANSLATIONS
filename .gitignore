@@ -11,3 +11,4 @@ __pycache__/
 .venv/
 native-core/vendor/
 sample.h264
+app/ios/device/

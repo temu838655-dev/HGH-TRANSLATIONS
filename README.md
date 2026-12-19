@@ -1,13 +1,29 @@
 # HGH Translations
-Ứng dụng Android và iOS thử nghiệm. Dò PlayStation trong LAN, chọn ảnh hoặc nhập câu, nhận dạng chữ, dịch sang tiếng Việt rồi đọc bằng giọng hệ thống hoặc qua Companion với sáu lựa chọn Bắc, Trung, Nam. Chưa ghép console, chưa truyền game, chưa hỗ trợ Xbox, WAN hoặc dịch trực tiếp từ video. DESIGN.md mô tả lộ trình. Companion chạy riêng, xem companion-server/README.md.
 
-## Android
-Gradle 8.9, JDK 17, SDK 35, NDK và CMake. Chạy gradle -p app/android assembleDebug và gradle -p app/android connectedDebugAndroidTest với giả lập. ML Kit cần tải model dịch lần đầu. APK Lite chỉ dò mạng và nghe thử, xem app/android/build-lite.ps1. Không chia sẻ khóa debug.
+Bản thử nghiệm Android và iOS cho PS4/PS5. Xem [quy trình build](.github/workflows/build.yml), [lõi Remote Play và giấy phép](REMOTE-PLAY.md), [Companion](companion-server/README.md) và [kiến trúc đích](DESIGN.md).
 
-## iOS
-Dùng Xcode 16 trở lên và XcodeGen trong app/ios. Chạy xcodegen generate và mở HGH.xcodeproj. Cần Team và provisioning để cài lên iPhone. Dịch cần iOS 18 và cặp ngôn ngữ được hệ thống hỗ trợ. Ưu tiên IP thủ công khi chưa có quyền multicast.
+## Thử trước khi ghép máy
+Mở **Ghép và chơi PS4 / PS5 → Thử H.264 và Vietsub**. Ứng dụng lặp khung H.264 có chữ “Xin chào Việt Nam”. Chữ trên lớp phụ đề do OCR tạo từ khung hình. Chọn **Kết thúc** để quay lại. Mẫu không dùng mạng, không kiểm tra khả năng ghép hoặc độ trễ chơi game.
 
-## Kiểm tra
-Để dùng máy chủ, nhập địa chỉ HTTPS và mã truy cập trong màn hình dịch. Chỉ nút Gửi câu tới Companion gửi văn bản. Lỗi kết nối sẽ kích hoạt dịch cục bộ nếu có hỗ trợ. Ảnh và âm thanh chưa được gửi từ ứng dụng.
+## Chơi PlayStation
+1. Bật Remote Play trên console của bạn. Trong cùng LAN, dò IP ở màn hình chính hoặc nhập IPv4 thủ công. Trên iPhone dùng IP thủ công nếu thiết bị không cho broadcast.
+2. Trong màn hình chơi, chọn PS4 hoặc PS5. Nhập PSN Account ID dạng Base64 của 8 byte và PIN 8 chữ số do console hiển thị khi liên kết. Không nhập mật khẩu PSN. Khóa ghép lưu theo loại máy và IP trong Keychain hoặc được mã hóa bằng khóa Android Keystore. Dùng IP cố định trong LAN. Quên máy trước khi chuyển IP này cho console khác.
+3. Bắt đầu tại 720p30 H.264, sau đó thử 540p, 1080p hoặc 60 fps nếu console hỗ trợ. Bitrate có thể để trống. Dùng tay cầm Bluetooth hoặc nút ảo. Kết thúc phiên trước khi rời ứng dụng. Đánh thức cần bật chế độ chờ có kết nối mạng.
+4. Qua mạng khác, ưu tiên VPN riêng có định tuyến đến LAN. Nhập địa chỉ dự phòng của chính console đã ghép nếu cần. Khi mất phiên, app thử lại sau 1, 2, 4, 8 giây theo vòng LAN, WAN/DDNS, VPN, bỏ địa chỉ trống. Không có tự cài VPN, UPnP, PSN relay hoặc TURN cho PS. Không cần mở cổng nếu đã định tuyến qua VPN.
 
-Nhập IPv4 hoặc bấm Dò trong mạng. Đối chiếu IP và trạng thái với console thật. Phản hồi UDP chưa xác thực. Chọn ngôn ngữ trước khi mở ảnh, kiểm tra câu OCR rồi bấm dịch. Tiếng Việt được chuyển thẳng sang màn hình đọc. Giọng phụ thuộc thiết bị. GitHub Actions lưu APK debug và bản iOS Simulator, không phải IPA đã ký.
+## Dịch trực tiếp
+- Chọn ngôn ngữ và vùng trên, giữa hoặc dưới trước khi kết nối. Android dùng ML Kit. iOS dùng Vision và cần iOS 18 trở lên cùng gói ngôn ngữ tương thích để dịch. Tải model bằng màn hình dịch ảnh trước khi chơi. Chữ Việt được giữ nguyên. Giọng hệ thống tùy thiết bị.
+- Chế độ dịch âm thanh là tùy chọn riêng thay OCR. Khi bật, các đoạn PCM game được gửi qua HTTPS đến Companion bạn chỉ định, không thu micro. Cần backend ASR, dịch và tùy chọn dịch vụ tổng hợp giọng. Sáu lựa chọn giọng được mô tả trong tài liệu máy chủ. Bộ tách câu theo âm lượng có thể lấy cả tiếng nhạc hoặc hiệu ứng.
+- Thử ảnh tĩnh và văn bản ở màn hình chính. Có thể dùng API Companion hoặc dịch trên thiết bị.
+
+## Xbox
+Trình phát thử nghiệm dùng WebRTC trong WebView. Cần Companion, bản web đã build và gateway có quyền Xbox Home Streaming. Hiện chưa có đăng nhập Microsoft hoặc cấp XSTS tích hợp. Chưa kiểm thử Xbox thật. Xem [giao diện gateway](app/xbox/README.md).
+
+## Build
+- Chạy lệnh từ thư mục gốc. Trước tiên chạy bash native-core/deps.sh android trên Linux hoặc bash native-core/deps.sh ios trên Mac ARM64. Các revision được khóa trong script. Quy trình CI dựng bộ thư viện và cache theo nội dung script.
+- Tạo mẫu bằng bash native-core/fixture.sh trên Ubuntu có FFmpeg và fonts-dejavu-core. Chép sample.h264 vào app/android/src/main/assets/ và app/ios/Sources/. Bản CI đã làm sẵn.
+- Android cần JDK 17, Gradle 8.9, SDK 35 và NDK. Chạy gradle -p app/android assembleDebug và gradle -p app/android connectedDebugAndroidTest. APK debug trên CI dùng khóa tạm, có thể không cài đè được bản khác chữ ký. Gỡ cài đặt sẽ mất dữ liệu ghép. Bản Lite cũ chỉ để thử dò máy.
+- iOS dùng Xcode 16.4+, XcodeGen và Apple Silicon. Chạy xcodegen generate trong app/ios. Chọn Team, provisioning và bundle ID phù hợp để cài thiết bị. Bản Simulator và .app chưa ký không phải IPA cài trực tiếp.
+- Mỗi lần push lên main, xem kết quả và tải tệp ở mục Artifacts trong GitHub Actions. Cần đăng nhập GitHub.
+
+Các bài thử giả lập không đại diện cho thử nghiệm console thật, mạng di động hay xác nhận chất lượng giọng của nhà cung cấp.
