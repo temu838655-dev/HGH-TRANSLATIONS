@@ -38,6 +38,8 @@ public class Main extends Activity {
   box.addView(play);
   play.setOnClickListener(v->startActivity(new android.content.Intent(this,Play.class).putExtra("host",ip.getText().toString().trim())));
   box.addView(lab);
+  Button xbox=action("Xbox · WebRTC qua Companion");box.addView(xbox);
+  xbox.setOnClickListener(v->startActivity(new android.content.Intent(this,Xbox.class)));
   lab.setOnClickListener(v->startActivity(new android.content.Intent().setClassName(this,"vn.hgh.Subtitles")));
   voice=new TextToSpeech(this,k->runOnUiThread(()->{if(k==0 && voice!=null)ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;}));
   say.setOnClickListener(v->{if(!ready || voice.speak("Chào mừng bạn đến với trò chơi",0,null,"preview")<0)result.setText("Giọng Việt chưa sẵn sàng");else result.setText("Chào mừng bạn đến với trò chơi");});

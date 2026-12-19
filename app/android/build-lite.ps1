@@ -22,6 +22,7 @@ $lite=@'
 $m.manifest.SetAttribute("package","vn.hgh.translations")
 $null=$m.manifest.application.RemoveChild($m.manifest.application.activity[0])
 $null=$m.manifest.application.RemoveChild($m.manifest.application.activity[0])
+$null=$m.manifest.application.RemoveChild($m.manifest.application.activity[0])
 $m.manifest.application.activity.SetAttribute("name","http://schemas.android.com/apk/res/android","vn.hgh.Main")
 $m.Save("$PSScriptRoot/build/lite/AndroidManifest.xml")
 Set-Location build/lite

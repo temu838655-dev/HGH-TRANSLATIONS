@@ -51,6 +51,7 @@ func discover(_ host: String) -> String {
 }
 struct Home: View {
     @State private var showPlay = false
+    @State private var showXbox = false
     @State private var showTranslation = false
     @State private var ip = ""
     @State private var result = "Chưa dò máy"
@@ -89,6 +90,8 @@ struct Home: View {
                         .sheet(isPresented: $showTranslation) { Subtitles() }
                     Button("Ghép và chơi PS4 / PS5") { showPlay = true }
                         .fullScreenCover(isPresented: $showPlay) { PlayView(ip: ip) }
+                    Button("Xbox · WebRTC qua Companion") { showXbox = true }
+                        .fullScreenCover(isPresented: $showXbox) { XboxView() }
                 }.padding(24)
             }.scrollDismissesKeyboard(.immediately)
         }.preferredColorScheme(.dark)

@@ -6,6 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
+  xbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test app/xbox/test.mjs
+      - run: bash app/xbox/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: |
+            app/xbox/build/index.html
+            app/xbox/build/xbox.js
+            app/xbox/build/NOTICE.txt
   fixture:
     runs-on: ubuntu-latest
     steps:

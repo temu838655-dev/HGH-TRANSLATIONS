@@ -11,9 +11,46 @@ from typing import Literal
 import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header
 from pydantic import BaseModel, Field, ValidationError
+from pathlib import Path
+from fastapi.responses import FileResponse
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 slots = asyncio.Semaphore(2)
+
+
+@app.get("/xbox/{asset}")
+async def player_asset(asset: str):
+    if asset not in {"index.html", "xbox.js", "NOTICE.txt"}:
+        raise HTTPException(404)
+    file = Path(__file__).resolve().parent.parent / "app" / "xbox" / "build" / asset
+    if not file.is_file():
+        raise HTTPException(503, "Build app/xbox first")
+    return FileResponse(file, headers={"Referrer-Policy":"no-referrer","X-Frame-Options":"DENY",
+        "Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'"})
+
+
+@app.post("/v1/xbox/{action}")
+async def xbox(action: str, payload: dict, authorization: str | None = Header(None)):
+    if not authorized(authorization):
+        raise HTTPException(401)
+    if action not in {"consoles", "start", "sdp", "ice", "chat", "keepalive", "stop"}:
+        raise HTTPException(404)
+    base = os.getenv("XBOX_SIGNALING_URL", "")
+    if not base.startswith(("https://", "http://127.0.0.1:")):
+        raise HTTPException(503, "Xbox service not configured")
+    headers = {}
+    if os.getenv("XBOX_GATEWAY_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["XBOX_GATEWAY_TOKEN"]
+    try:
+        async with httpx.AsyncClient(base_url=base,headers=headers,trust_env=False,timeout=60) as client:
+            response = await client.post(action,json=payload)
+            data = response.raise_for_status().json()
+            fields = {"consoles":"results","start":"id","sdp":"sdp","chat":"sdp","ice":"candidates"}
+            if action == "consoles":
+                return {"results":[{k: h[k] for k in ("serverId","deviceName","consoleType")} for h in data["results"]]}
+            return {fields[action]:data[fields[action]]} if action in fields else {"ok":True}
+    except (KeyError,TypeError,ValueError,httpx.HTTPError):
+        raise HTTPException(502,"Xbox gateway unavailable")
 
 
 class Cue(BaseModel):

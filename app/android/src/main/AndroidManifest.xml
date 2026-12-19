@@ -6,6 +6,7 @@
  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
  <application android:label="HGH Translations" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
  <activity android:name=".Subtitles" android:exported="false"/>
+ <activity android:name=".Xbox" android:screenOrientation="sensorLandscape" android:exported="false"/>
  <activity android:name=".Play" android:screenOrientation="sensorLandscape" android:exported="false"/>
  <activity android:name=".Main" android:screenOrientation="sensorLandscape" android:exported="true">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
