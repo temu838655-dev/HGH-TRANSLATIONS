@@ -20,9 +20,6 @@ targets:
       - framework: ../../native-core/vendor/ios/build/ChiakiCore.xcframework
         embed: false
     settings:
-      HEADER_SEARCH_PATHS:
-        - "$(inherited)"
-        - "$(SRCROOT)/../../native-core/vendor/ios/build/ChiakiCore.xcframework/ios-arm64/Headers"
       OTHER_LDFLAGS: "$(inherited) -framework Security -framework SystemConfiguration"
       PRODUCT_BUNDLE_IDENTIFIER: vn.hgh.translations
       SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridge.h

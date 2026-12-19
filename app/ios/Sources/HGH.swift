@@ -50,6 +50,7 @@ func discover(_ host: String) -> String {
     var body: some Scene { WindowGroup { Home() } }
 }
 struct Home: View {
+    @State private var showPlay = false
     @State private var showTranslation = false
     @State private var ip = ""
     @State private var result = "Chưa dò máy"
@@ -86,6 +87,8 @@ struct Home: View {
                     Button("Dịch phụ đề từ ảnh hoặc văn bản") { showTranslation = true }
                         .foregroundColor(.mint)
                         .sheet(isPresented: $showTranslation) { Subtitles() }
+                    Button("Ghép và chơi PS4 / PS5") { showPlay = true }
+                        .fullScreenCover(isPresented: $showPlay) { PlayView(ip: ip) }
                 }.padding(24)
             }.scrollDismissesKeyboard(.immediately)
         }.preferredColorScheme(.dark)
