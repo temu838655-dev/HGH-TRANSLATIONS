@@ -1,4 +1,5 @@
 #include "ps.h"
+#include "vad.h"
 #include <chiaki/session.h>
 #include <chiaki/opusdecoder.h>
 #include <chiaki/discovery.h>
@@ -51,7 +52,9 @@ struct HGHPlay {
     ChiakiSession session;
     ChiakiOpusDecoder decoder;
     pthread_mutex_t lock;
-    Queue video,audio;
+    Queue video,audio,voice;
+    HGHVoice detector;
+    atomic_int detect;
     atomic_int ended;
     int channels;
 };
@@ -83,6 +86,10 @@ static void settings(uint32_t channels,uint32_t rate,void *user){
 static void audio(int16_t *data,size_t samples,void *user){
     HGHPlay *p=user;
     if(p->channels==2 && samples<=5760)push(p,&p->audio,data,samples*4);
+    if(p->channels==2 && atomic_load(&p->detect)){
+        int size=hgh_voice_feed(&p->detector,data,(unsigned)samples);
+        if(size)push(p,&p->voice,p->detector.samples,size);
+    }
 }
 static void event(ChiakiEvent *e,void *user){
     HGHPlay *p=user;
@@ -94,6 +101,8 @@ HGHPlay *hgh_open(const char *host,int ps5,const uint8_t *key,int height,int fps
     HGHPlay *p=calloc(1,sizeof(*p));
     if(!p)return NULL;
     atomic_init(&p->ended,0);
+    atomic_init(&p->detect,0);
+    p->voice.limit=1;
     p->video.limit=6;p->audio.limit=16;
     pthread_mutex_init(&p->lock,NULL);
     ChiakiConnectInfo info={0};
@@ -126,7 +135,8 @@ fail:
 }
 int hgh_read(HGHPlay *p,int sound,uint8_t *out,int capacity){
     if(!p||!out||capacity<=0||atomic_load(&p->ended))return -1;
-    Queue *q=sound?&p->audio:&p->video;
+    if(sound==2)atomic_store(&p->detect,1);
+    Queue *q=sound==2?&p->voice:sound?&p->audio:&p->video;
     pthread_mutex_lock(&p->lock);
     int n=0;
     if(q->count){
@@ -152,6 +162,7 @@ void hgh_close(HGHPlay *p){
     chiaki_session_fini(&p->session);
     chiaki_opus_decoder_fini(&p->decoder);
     while(p->audio.count)pop(&p->audio);
+    while(p->voice.count)pop(&p->voice);
     while(p->video.count)pop(&p->video);
     pthread_mutex_destroy(&p->lock);
     free(p);

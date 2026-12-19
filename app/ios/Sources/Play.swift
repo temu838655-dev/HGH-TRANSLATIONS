@@ -46,6 +46,7 @@ private struct Monitor: UIViewRepresentable {
         guard let url = Bundle.main.url(forResource:"sample",withExtension:"h264"),
               let frame = try? Data(contentsOf:url) else { message = "Thiếu mẫu H.264"; return }
         sample = frame
+        live.sendAudio = false
         live.source = "vi"
         live.band = 0
         live.attach(surface)
@@ -109,6 +110,7 @@ private struct Monitor: UIViewRepresentable {
                 }
             }
         } else {
+            if live.sendAudio && live.endpoint == nil { message = "Chọn ngôn ngữ, HTTPS và mã Companion"; return }
             guard let data = Vault.read(name), data.count == 32 else { message = "Hãy ghép máy trước"; return }
             let hosts = [ip] + routes.filter { !$0.isEmpty }
             guard hosts.allSatisfy({ $0.count <= 253 && $0.range(of:"^[a-zA-Z0-9.-]+$", options:.regularExpression) != nil }) else { message = "Địa chỉ phải là IPv4 hoặc tên miền"; return }
@@ -150,6 +152,7 @@ private struct Monitor: UIViewRepresentable {
             rt = Int32(g.rightTrigger.value * 255)
         }
         hgh_input(ptr,mask,lx,ly,rx,ry,lt,rt)
+        live.poll(ptr)
         for _ in 0..<6 {
             let n = hgh_read(ptr,1,&pcm,23040)
             if n < 0 { disconnected(); return }
@@ -284,5 +287,13 @@ private struct LiveSettings: View {
             Text("Trên").tag(2)
         }
         Toggle("Đọc phụ đề",isOn:$live.speak)
+        Toggle("Thay OCR bằng gửi âm thanh game đến Companion",isOn:$live.sendAudio)
+        if live.sendAudio {
+            TextField("https://máy-chủ-companion",text:$live.server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("Mã Companion",text:$live.token)
+            Picker("Giọng máy chủ",selection:$live.selected) {
+                ForEach(live.names.indices,id:\.self) { i in Text(live.names[i]).tag(i) }
+            }
+        }
     }
 }

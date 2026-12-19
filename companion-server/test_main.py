@@ -49,6 +49,29 @@ class Tests(unittest.TestCase):
         res = self.api.post("/v1/cue", headers=self.headers, json=dict(self.cue, kind="pcm", data="AQ=="))
         self.assertEqual(res.status_code, 422)
 
+    def test_game_audio(self):
+        import base64, json
+        def endpoint(req):
+            if req.url.path.endswith("/transcriptions"):
+                wav = req.content[req.content.index(b"RIFF"):]
+                self.assertEqual(int.from_bytes(wav[24:28],"little"),16000)
+                self.assertEqual(int.from_bytes(wav[22:24],"little"),1)
+                self.assertEqual(int.from_bytes(wav[34:36],"little"),16)
+                return httpx.Response(200,json={"text":"Look out!"})
+            self.assertEqual(json.loads(req.content)["messages"][-1]["content"],"Look out!")
+            return httpx.Response(200,json={"choices":[{"message":{"content":"Cẩn thận!"}}]})
+        async def run():
+            async with httpx.AsyncClient(base_url="http://localhost/v1/",transport=httpx.MockTransport(endpoint)) as client:
+                answer=await process(Cue(seq=9,kind="pcm",data=base64.b64encode(bytes(32000)).decode()),client)
+                self.assertEqual(answer,{"seq":9,"text":"Cẩn thận!"})
+        asyncio.run(run())
+
+    @patch.dict(os.environ, XBOX_SIGNALING_URL="")
+    def test_xbox_access(self):
+        self.assertEqual(self.api.post("/v1/xbox/consoles",json={}).status_code,401)
+        self.assertEqual(self.api.post("/v1/xbox/consoles",json={},headers=self.headers).status_code,503)
+        self.assertEqual(self.api.post("/v1/xbox/unknown",json={},headers=self.headers).status_code,404)
+
     def test_translate(self):
         def backend(request):
             self.assertEqual(request.url.path, "/v1/chat/completions")

@@ -34,7 +34,7 @@ JNIEXPORT jlong JNICALL PLAY(open)(JNIEnv *env,jclass c,jstring host,jboolean ps
     (*env)->ReleaseStringUTFChars(env,host,address);
     return (jlong)(intptr_t)p;
 }
-JNIEXPORT jint JNICALL PLAY(read)(JNIEnv *env,jclass c,jlong ptr,jboolean audio,jobject out){
+JNIEXPORT jint JNICALL PLAY(read)(JNIEnv *env,jclass c,jlong ptr,jint audio,jobject out){
     return hgh_read((HGHPlay*)(intptr_t)ptr,audio,(*env)->GetDirectBufferAddress(env,out),(*env)->GetDirectBufferCapacity(env,out));
 }
 JNIEXPORT void JNICALL PLAY(input)(JNIEnv *env,jclass c,jlong ptr,jint mask,jint lx,jint ly,jint rx,jint ry,jint lt,jint rt){

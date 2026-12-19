@@ -9,6 +9,65 @@ import Translation
     @Published var speak = false
     @Published var text = ""
     @Published var pending = ""
+    @Published var sendAudio = false
+    @Published var server = ""
+    @Published var token = ""
+    @Published var selected = 0
+    let names = ["Chỉ hiện lời thoại","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"]
+    private var remote: AVAudioPlayer?
+    private var request: Task<Void,Never>?
+    private var buffer = [UInt8](repeating:0,count:128000)
+    private var seq = 0
+    var endpoint: URL? {
+        guard let base = URL(string: server), base.scheme == "https",base.host != nil,base.user == nil,
+              token.count >= 24,source != "off" else { return nil }
+        return URL(string:"/v1/cue",relativeTo:base)?.absoluteURL
+    }
+    func poll(_ ptr: OpaquePointer) {
+        guard sendAudio, let url = endpoint else { return }
+        view?.duck = remote?.isPlaying == true || voice.isSpeaking
+        guard request == nil else { return }
+        let count = hgh_read(ptr,2,&buffer,128000)
+        guard count > 0 else { return }
+        seq += 1
+        let id = seq
+        let clip = Data(buffer.prefix(Int(count)))
+        let tag = epoch
+        request = Task {
+            defer { if tag == epoch { request = nil } }
+            let session = URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
+            defer { session.invalidateAndCancel() }
+            do {
+                var req = URLRequest(url:url,timeoutInterval:16)
+                req.httpMethod = "POST"
+                req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+                req.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
+                var body: [String:Any] = ["seq":id,"kind":"pcm","source":source == "zh-Hans" ? "zh" : source,"data":clip.base64EncodedString()]
+                if selected > 0 { body["voice"] = names[selected].components(separatedBy:" · ").last }
+                req.httpBody = try JSONSerialization.data(withJSONObject:body)
+                let (data,response) = try await session.data(for:req)
+                guard tag == epoch else { return }
+                guard (response as? HTTPURLResponse)?.statusCode == 200,data.count <= 5500000,
+                      let result = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+                      result["seq"] as? Int == id,let line = result["text"] as? String else { throw URLError(.badServerResponse) }
+                text = line
+                voice.stopSpeaking(at:.immediate)
+                remote?.stop()
+                if selected > 0 {
+                    if let wav = result["wav"] as? String,let bytes = Data(base64Encoded:wav),
+                       let audio = try? AVAudioPlayer(data:bytes),audio.play() { remote = audio }
+                    else if let vi = AVSpeechSynthesisVoice(language:"vi-VN") {
+                        let speech = AVSpeechUtterance(string:line)
+                        speech.voice = vi
+                        voice.speak(speech)
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline:.now()+6) {
+                    if self.epoch == tag && self.seq == id { self.text = "" }
+                }
+            } catch { if tag == epoch { text = "Companion không khả dụng · thử lại ở câu sau" } }
+        }
+    }
     private var last = 0.0
     private var analyzing = false
     private var previous = ""
@@ -19,6 +78,7 @@ import Translation
     func attach(_ output: HGHPlayback) {
         guard source != "off" else { return }
         view = output
+        if sendAudio { return }
         output.frameHandler = { [weak self] buffer in self?.frame(buffer) }
     }
     func frame(_ image: CVPixelBuffer) {
@@ -66,6 +126,7 @@ import Translation
         }
     }
     func stop() {
+        request?.cancel(); request = nil; remote?.stop(); remote = nil
         epoch = UUID()
         view?.frameHandler = nil
         view?.duck = false
