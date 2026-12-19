@@ -198,6 +198,6 @@ struct LiveOutput: View {
                     .accessibilityIdentifier("captions")
                     .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
             }
-        }.padding(.horizontal,115).padding(.bottom,10).allowsHitTesting(false)
+        }.padding(.bottom,10).allowsHitTesting(false)
     }
 }

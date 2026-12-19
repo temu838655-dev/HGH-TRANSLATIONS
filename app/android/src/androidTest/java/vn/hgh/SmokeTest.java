@@ -12,7 +12,20 @@ import static org.hamcrest.Matchers.*;
 
 public class SmokeTest {
  @Rule public ActivityScenarioRule<Main> start=new ActivityScenarioRule<>(Main.class);
+ private void awaitLayout(boolean portrait) throws InterruptedException {
+    for(int i=0;i<50;i++){
+        java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
+        onView(isRoot()).check((view,missing)->{
+            if(missing!=null)throw missing;
+            ready.set(portrait ? view.getHeight()>view.getWidth() : view.getWidth()>view.getHeight());
+        });
+        if(ready.get())return;
+        Thread.sleep(200);
+    }
+    org.junit.Assert.fail("Expected portrait="+portrait);
+ }
  @Test public void videoAndOCR() throws Exception {
+    awaitLayout(true);
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
     onView(withText("Thử H.264 và Vietsub")).perform(scrollTo(),click());
     for(int i=0;i<60;i++){
@@ -25,7 +38,11 @@ public class SmokeTest {
         Thread.sleep(500);
     }
     onView(withTagValue(is((Object)"captions"))).check(matches(withText(containsString("Nam"))));
+    awaitLayout(false);
+    onView(withContentDescription("rotateGameplay")).perform(click());
+    awaitLayout(true);
     onView(withText("Kết thúc")).perform(click());
+    awaitLayout(true);
  }
  @Test public void cloudTranslationIsOptIn(){
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());

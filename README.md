@@ -29,3 +29,9 @@ Trình phát thử nghiệm dùng WebRTC trong WebView. Cần Companion, bản w
 - Mỗi lần push lên main, xem kết quả và tải tệp ở mục Artifacts trong GitHub Actions. Cần đăng nhập GitHub.
 
 Các bài thử giả lập không đại diện cho thử nghiệm console thật, mạng di động hay xác nhận chất lượng giọng của nhà cung cấp.
+
+## Chọn game và chiều màn hình
+
+Điện thoại mở theo chiều dọc. Trong phần ghép PS, mở **Kho game** và chọn hệ máy, tìm tên rồi chọn trò chơi để gắn mã game với phiên dịch và cấu hình tay cầm. Tên game được lưu trong chỉ mục ngoại tuyến. Mở trò chơi thiếu hồ sơ khi đã cấu hình Companion có thể gửi tên và hệ máy đến Gemini có Google Search, có thể phát sinh phí. Danh mục có cả game chưa phát hành. Xem [nguồn và giấy phép](companion-server/SOURCES.md).
+
+Chọn chiều màn hình trước khi chơi hoặc đổi hướng ngay trong trình phát PS. Chế độ dọc giữ tỷ lệ video nên hình game sẽ nhỏ hơn. Thử bằng mẫu H.264 để kiểm tra nút đổi hướng và phụ đề mà không cần ghép console. Khi kết thúc, ứng dụng trở về màn hình dọc.

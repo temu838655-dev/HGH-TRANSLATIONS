@@ -58,13 +58,15 @@ public class Main extends Activity {
    });
   }
   LinearLayout columns=new LinearLayout(this);
+  boolean wide=getResources().getConfiguration().screenWidthDp>=680;
+  columns.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
   columns.setPadding(dp(20),dp(16),dp(20),dp(16));
   scroll.addView(columns);setContentView(scroll);
   LinearLayout network=new LinearLayout(this),box=new LinearLayout(this);
   for(LinearLayout panel:new LinearLayout[]{network,box}){
    panel.setOrientation(LinearLayout.VERTICAL);
    panel.setPadding(dp(16),dp(14),dp(16),dp(14));
-   columns.addView(panel,new LinearLayout.LayoutParams(0,-2,1f));
+   columns.addView(panel,wide?new LinearLayout.LayoutParams(0,-2,1f):new LinearLayout.LayoutParams(-1,-2));
   }
   network.setBackground(surface(0xff1c3b4a,0xff20233f,24));
   line(network,"CONSOLE TRANSLATOR  &  REMOTE AI",11,MINT).setLetterSpacing(.09f);

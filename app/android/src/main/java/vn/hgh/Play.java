@@ -1,6 +1,7 @@
 package vn.hgh;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.content.Context;
 import android.media.*;
 import android.os.Bundle;
@@ -31,8 +32,7 @@ public class Play extends Activity {
     final AtomicInteger generation=new AtomicInteger();
     volatile int buttons,touch,lx,ly,rx,ry,lt,rt,hat;
     volatile int slx,sly,srx,sry,tl,tr;
-    void addAnalog(boolean left){
-        int d=(int)(82*getResources().getDisplayMetrics().density);
+    void addAnalog(boolean left,FrameLayout controls){
         View stick=new View(this){
             float dx,dy;
             final android.graphics.Paint paint=new android.graphics.Paint(1);
@@ -55,23 +55,22 @@ public class Play extends Activity {
         };
         stick.setContentDescription(left?"Cần trái":"Cần phải");
         int edge=left?Gravity.LEFT:Gravity.RIGHT;
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(d,d,edge|Gravity.BOTTOM);
-        if(left)lp.leftMargin=d*5/4;else lp.rightMargin=d*5/4;
-        lp.bottomMargin=12;screen.addView(stick,lp);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(0,0,edge|Gravity.BOTTOM);
+        lp.bottomMargin=12;controls.addView(stick,lp);
         Button trigger=button(left?"L2":"R2");trigger.setAlpha(.65f);
         trigger.setOnTouchListener((v,e)->{
             int a=e.getActionMasked(),level=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL?0:255;
             if(left)tl=level;else tr=level;
             return true;
         });
-        FrameLayout.LayoutParams spec=new FrameLayout.LayoutParams(d,d/2,edge|Gravity.TOP);
-        spec.topMargin=16;screen.addView(trigger,spec);
+        FrameLayout.LayoutParams spec=new FrameLayout.LayoutParams(0,0,edge|Gravity.TOP);
+        spec.topMargin=16;controls.addView(trigger,spec);
     }
     ScrollView form;
     LinearLayout fields;
     EditText host,account,pin,bitrate;
     EditText wan,mesh;
-    CheckBox reconnect;
+    CheckBox reconnect,portrait;
     int attempt;
     Spinner model,quality;
     Spinner language,band;
@@ -88,7 +87,8 @@ public class Play extends Activity {
         if(ttsReady&&fallback!=null)fallback.speak(line,0,null,"vi");
     }
     TextView status;
-    FrameLayout root,screen;
+    FrameLayout root;
+    GameScreen screen;
     Button start,pairButton;
     volatile boolean playing;
     static final int[] keys={96,97,99,100,21,22,19,20,102,103,106,107,108,109,-1,KeyEvent.KEYCODE_BUTTON_MODE};
@@ -102,10 +102,73 @@ public class Play extends Activity {
     Button button(String label){
         Button v=new Button(this);v.setText(label);v.setAllCaps(false);return v;
     }
+    static void safeArea(View view){
+        if(android.os.Build.VERSION.SDK_INT>=35){
+            view.setOnApplyWindowInsetsListener((v,insets)->{
+                android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
+                return insets;
+            });
+        }
+    }
+    final class GameScreen extends FrameLayout {
+        final FrameLayout videoArea=new FrameLayout(Play.this);
+        final FrameLayout controls=new FrameLayout(Play.this);
+        final SurfaceView video=new SurfaceView(Play.this);
+        int videoWidth,videoHeight;
+        GameScreen(int width,int height){
+            super(Play.this);
+            addView(videoArea);
+            addView(controls,new FrameLayout.LayoutParams(-1,-1,Gravity.BOTTOM));
+            videoArea.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+            videoSize(width,height);
+        }
+        void videoSize(int width,int height){
+            if(width<=0||height<=0)return;
+            videoWidth=width;videoHeight=height;
+            video.getHolder().setFixedSize(width,height);
+            requestLayout();
+        }
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            int w=MeasureSpec.getSize(widthSpec),h=MeasureSpec.getSize(heightSpec);
+            float density=getResources().getDisplayMetrics().density;
+            boolean tall=h>w;
+            int padHeight=tall?(controls.getVisibility()==GONE?0:Math.min((int)(280*density),h*45/100)):h;
+            int top=tall?(int)(48*density):0;
+            int area=Math.max(1,tall?h-padHeight-top:h);
+            LayoutParams panel=(LayoutParams)videoArea.getLayoutParams();
+            panel.height=area;panel.topMargin=top;
+            controls.getLayoutParams().height=padHeight;
+            int fit=Math.max(1,Math.min(w,area*videoWidth/videoHeight));
+            video.getLayoutParams().width=fit;
+            video.getLayoutParams().height=Math.max(1,fit*videoHeight/videoWidth);
+            // Fit two button columns and a stick on each side, even on narrow phones.
+            int key=Math.max(1,Math.min((int)(46*density),Math.min((w-24)/8,(padHeight-28)/5)));
+            for(int i=0;i<controls.getChildCount();i++){
+                LayoutParams spec=(LayoutParams)controls.getChildAt(i).getLayoutParams();
+                boolean left=(spec.gravity&Gravity.HORIZONTAL_GRAVITY_MASK)==Gravity.LEFT;
+                if(i<16){
+                    int pos=i<8?i%4:i<12?4+(i-8)/2:i==12||i==13?6:7;
+                    spec.width=spec.height=key;
+                    spec.bottomMargin=pos/2*key+12;
+                    if(left)spec.leftMargin=12+(pos%2)*key;else spec.rightMargin=12+(pos%2)*key;
+                }else if(i%2==0){
+                    spec.width=spec.height=key*2;
+                    if(left)spec.leftMargin=12+key*2;else spec.rightMargin=12+key*2;
+                }else{
+                    spec.width=key*2;spec.height=key;
+                }
+            }
+            super.onMeasure(widthSpec,heightSpec);
+        }
+    }
+    void applyOrientation(){
+        setRequestedOrientation(portrait.isChecked()?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
     protected void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        root=new FrameLayout(this);root.setBackgroundColor(0xff091627);setContentView(root);
+        root=new FrameLayout(this);root.setBackgroundColor(0xff091627);safeArea(root);setContentView(root);
         form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(64,60,64,80);fields.setOrientation(1);form.addView(fields);
         status=new TextView(this);status.setTextSize(18);status.setTextColor(0xff60ead1);fields.addView(status);
         status.setText("Remote Play   /   Bật Remote Play trên console, chọn Liên kết thiết bị.");
@@ -130,6 +193,7 @@ public class Play extends Activity {
         wan=field("WAN / DDNS của console đã ghép (tùy chọn)");
         mesh=field("Địa chỉ qua VPN riêng (tùy chọn)");
         reconnect=new CheckBox(this);reconnect.setText("Thử nối lại qua LAN → WAN → VPN");reconnect.setChecked(true);fields.addView(reconnect);
+        portrait=new CheckBox(this);portrait.setText("Chơi màn hình dọc");fields.addView(portrait);
         quality=pick("720p 30","720p 60","540p 30","540p 60","1080p 30","1080p 60");
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
         language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
@@ -238,10 +302,11 @@ public class Play extends Activity {
     }
     void showVideo(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate){
         pad=new PadSettings(this);
+        getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
         playing=true;form.setVisibility(View.GONE);
-        screen=new FrameLayout(this);root.addView(screen);
-        SurfaceView view=new SurfaceView(this);
-        view.getHolder().setFixedSize(h*16/9,h);
+        applyOrientation();
+        screen=new GameScreen(h*16/9,h);
+        SurfaceView view=screen.video;
         view.getHolder().addCallback(new SurfaceHolder.Callback(){
             boolean launched;
             public void surfaceChanged(SurfaceHolder holder,int fmt,int w,int height){}
@@ -252,12 +317,12 @@ public class Play extends Activity {
             }
             public void surfaceDestroyed(SurfaceHolder holder){if(ticket==generation.get())stopPlay();}
         });
-        screen.addView(view);
+        root.addView(screen);
         if(!ip.isEmpty()&&(stt.isChecked()||cloud.isChecked())){
             try{
                 String lang=new String[]{"","en","ja","zh","ko","vi"}[language.getSelectedItemPosition()];
                 String preset=speaker.getSelectedItemPosition()==0?null:speaker.getSelectedItem().toString().split(" · ")[1];
-                spoken=new Spoken(this,screen,companion.getText().toString(),token.getText().toString(),lang,preset,gameId(),cloud.isChecked());
+                spoken=new Spoken(this,screen.videoArea,companion.getText().toString(),token.getText().toString(),lang,preset,gameId(),cloud.isChecked());
                 fallback=new android.speech.tts.TextToSpeech(this,r->runOnUiThread(()->{
                     if(ticket!=generation.get()||fallback==null||r!=0)return;
                     ttsReady=fallback.setLanguage(java.util.Locale.forLanguageTag("vi-VN"))>=0;
@@ -272,18 +337,15 @@ public class Play extends Activity {
                 }));
             }catch(Exception e){finishPlay(ticket,"Kiểm tra cấu hình Companion");return;}
         }
-        if((spoken==null||spoken.textMode)&&language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen,language.getSelectedItemPosition(),spoken==null&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
-        int firstPad=screen.getChildCount();
+        if((spoken==null||spoken.textMode)&&language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen.videoArea,language.getSelectedItemPosition(),spoken==null&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
+        FrameLayout controls=screen.controls;
         String[] labels={"×","○","□","△","←","→","↑","↓","L1","R1","L3","R3","☰","Share","Pad","PS"};
         for(int i=0;i<16;i++){
             final int index=i;
             Button b=button(labels[i]);b.setAlpha(.65f);b.setTextSize(12);b.setPadding(0,0,0,0);
             boolean left=i>=4&&i<=7||i==8||i==10||i==13||i==14;
-            int pos=i<8?i%4:i<12?4+(i-8)/2:i==12||i==13?6:7;
-            int d=(int)(46*getResources().getDisplayMetrics().density);
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(d,d,(left?Gravity.LEFT:Gravity.RIGHT)|Gravity.BOTTOM);
-            lp.bottomMargin=(pos/2)*d+12;if(left)lp.leftMargin=12+(pos%2)*d;else lp.rightMargin=12+(pos%2)*d;
-            screen.addView(b,lp);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(0,0,(left?Gravity.LEFT:Gravity.RIGHT)|Gravity.BOTTOM);
+            controls.addView(b,lp);
             b.setOnTouchListener((v,e)->{
                 switch(e.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:touch|=1<<index;v.performHapticFeedback(1);break;
@@ -291,18 +353,24 @@ public class Play extends Activity {
                 }return true;
             });
         }
-        addAnalog(true);addAnalog(false);
+        addAnalog(true,controls);addAnalog(false,controls);
         Button back=button("Kết thúc");back.setAlpha(.7f);back.setOnClickListener(v->stopPlay());
-        int endPad=screen.getChildCount();
+        Button rotate=button("↻");
+        rotate.setPadding(0,0,0,0);rotate.setTextSize(22);
+        rotate.setContentDescription("rotateGameplay");
+        rotate.setOnClickListener(v->{
+            portrait.toggle();
+            applyOrientation();
+        });
         Button toggle=button("Ẩn nút");toggle.setAlpha(.7f);
         toggle.setOnClickListener(v->{
-            boolean hide=screen.getChildAt(firstPad).getVisibility()==View.VISIBLE;
-            for(int i=firstPad;i<endPad;i++)screen.getChildAt(i).setVisibility(hide?View.GONE:View.VISIBLE);
+            boolean hide=controls.getVisibility()==View.VISIBLE;
+            controls.setVisibility(hide?View.GONE:View.VISIBLE);
             if(hide)touch=slx=sly=srx=sry=tl=tr=0;
             toggle.setText(hide?"Hiện nút":"Ẩn nút");
         });
         LinearLayout toolbar=new LinearLayout(this);
-        toolbar.addView(toggle);toolbar.addView(back);
+        toolbar.addView(toggle);toolbar.addView(rotate,new LinearLayout.LayoutParams((int)(48*getResources().getDisplayMetrics().density),-2));toolbar.addView(back);
         screen.addView(toolbar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
     }
     void stream(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate,Surface surface){
@@ -359,10 +427,7 @@ public class Play extends Activity {
                     int width=actual.getInteger(MediaFormat.KEY_WIDTH),height=actual.getInteger(MediaFormat.KEY_HEIGHT);
                     runOnUiThread(()->{
                         if(generation.get()==ticket&&screen!=null){
-                            SurfaceView video=(SurfaceView)screen.getChildAt(0);
-                            video.getHolder().setFixedSize(width,height);
-                            int fit=Math.min(screen.getWidth(),screen.getHeight()*width/height);
-                            if(fit>0)video.setLayoutParams(new FrameLayout.LayoutParams(fit,fit*height/width,Gravity.CENTER));
+                            screen.videoSize(width,height);
                         }
                     });
                 }
@@ -394,7 +459,7 @@ public class Play extends Activity {
         if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         slx=sly=srx=sry=tl=tr=0;
-        if(screen!=null){root.removeView(screen);screen=null;}form.setVisibility(View.VISIBLE);
+        if(screen!=null){root.removeView(screen);screen=null;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);}form.setVisibility(View.VISIBLE);
         start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
     }
     public boolean dispatchKeyEvent(KeyEvent e){

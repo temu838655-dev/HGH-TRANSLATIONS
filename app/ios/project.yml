@@ -47,7 +47,8 @@ targets:
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: Dò PlayStation và máy dịch trong mạng nhà bạn.
         NSBonjourServices: ["_hgh-ai._tcp"]
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
 schemes:
   HGH:
     build:

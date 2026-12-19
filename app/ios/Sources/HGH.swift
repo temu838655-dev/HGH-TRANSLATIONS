@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVFoundation
 import GameController
 import Darwin
@@ -46,10 +47,62 @@ func discover(_ host: String) -> String {
     return found.isEmpty ? "Không tìm thấy máy. Thử nhập IPv4." : found.sorted().joined(separator: "\n")
 }
 
+@MainActor final class DisplayPolicy: NSObject, UIApplicationDelegate {
+    private static var allowed: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.allowed
+    }
+
+    static func apply(landscape: Bool) {
+        let target: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
+        guard allowed != target else { return }
+        allowed = target
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+            where scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+            for window in scene.windows where window.isKeyWindow {
+                var controller = window.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: target))
+        }
+    }
+}
+
+struct GameOrientation: View {
+    @Binding var landscape: Bool
+    var body: some View {
+        Picker("Khi chơi", selection: $landscape) {
+            Text("Chơi dọc").tag(false)
+            Text("Chơi ngang").tag(true)
+        }.pickerStyle(.segmented)
+    }
+}
+
+struct GameRotationButton: View {
+    @Binding var landscape: Bool
+    var body: some View {
+        Button {
+            landscape.toggle()
+            DisplayPolicy.apply(landscape: landscape)
+        } label: {
+            Image(systemName: "arrow.triangle.2.circlepath").frame(minWidth: 28, minHeight: 30)
+        }
+        .accessibilityLabel(landscape ? "Chuyển sang dọc" : "Chuyển sang ngang")
+        .accessibilityIdentifier("rotateGameplay")
+    }
+}
+
 @main struct HGH: App {
+    @UIApplicationDelegateAdaptor(DisplayPolicy.self) private var displayPolicy
     var body: some Scene { WindowGroup { Home() } }
 }
 struct Home: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showPlay = false
     @State private var showXbox = false
     @State private var showTranslation = false
@@ -124,7 +177,10 @@ struct Home: View {
 
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 22) {
+            let layout = sizeClass == .compact
+                ? AnyLayout(VStackLayout(spacing: 16))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 22))
+            layout {
                 network.frame(maxWidth: .infinity)
                 controls.frame(maxWidth: .infinity)
             }

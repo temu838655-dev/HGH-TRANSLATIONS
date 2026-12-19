@@ -1,9 +1,18 @@
 import XCTest
 
 final class Smoke: XCTestCase {
+    private func expectLayout(_ app: XCUIApplication, portrait: Bool) {
+        let matches = NSPredicate { _,_ in
+            let frame = app.windows.firstMatch.frame
+            return portrait ? frame.height > frame.width : frame.width > frame.height
+        }
+        let ready = XCTNSPredicateExpectation(predicate: matches, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
+    }
     func testVideoAndOCR() {
         let app = XCUIApplication()
         app.launch()
+        expectLayout(app, portrait: true)
         let play = app.buttons["Ghép và chơi PS4 / PS5"]
         XCTAssertTrue(play.waitForExistence(timeout:20))
         if !play.isHittable { app.swipeUp() }
@@ -14,7 +23,11 @@ final class Smoke: XCTestCase {
         let caption = app.staticTexts["captions"]
         XCTAssertTrue(caption.waitForExistence(timeout:30))
         XCTAssertTrue(caption.label.contains("Nam"))
+        expectLayout(app, portrait: true)
+        app.buttons["rotateGameplay"].tap()
+        expectLayout(app, portrait: false)
         app.buttons["Kết thúc"].tap()
+        expectLayout(app, portrait: true)
     }
     func testLocalCatalog() {
         let app = XCUIApplication()

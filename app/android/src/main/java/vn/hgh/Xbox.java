@@ -1,5 +1,6 @@
 package vn.hgh;
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.webkit.*;
 import android.widget.*;
@@ -14,6 +15,7 @@ public class Xbox extends Activity {
         TextView label=new TextView(this);label.setText("Xbox WebRTC · cần máy chủ Companion đã cấu hình dịch vụ Xbox của bạn");label.setTextSize(18);
         container.addView(label);
         EditText host=new EditText(this);host.setHint("https://địa-chỉ-companion");host.setSingleLine(true);container.addView(host);
+        CheckBox portrait=new CheckBox(this);portrait.setText("Chơi Xbox màn hình dọc");container.addView(portrait);
         Button start=new Button(this);start.setText("Mở trình phát Xbox");container.addView(start);setContentView(container);
         start.setOnClickListener(v->{
             Uri base=Uri.parse(host.getText().toString().trim());
@@ -31,6 +33,8 @@ public class Xbox extends Activity {
                     if(req.isForMainFrame())Toast.makeText(Xbox.this,"Không mở được Companion",Toast.LENGTH_LONG).show();
                 }
             });
+            setRequestedOrientation(portrait.isChecked()?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            Play.safeArea(browser);
             setContentView(browser);browser.loadUrl(uri.toString());
         });
     }

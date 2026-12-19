@@ -26,17 +26,23 @@ private struct XboxWeb: UIViewRepresentable {
 }
 struct XboxView: View {
     @Environment(\.dismiss) var dismiss
+    @State private var landscape = false
     @State private var address = ""
     @State private var url: URL?
     @State private var error = ""
     var body: some View {
         NavigationStack {
             Group {
-                if let url { XboxWeb(url:url) }
+                if let url {
+                    XboxWeb(url:url)
+                        .onAppear { DisplayPolicy.apply(landscape: landscape) }
+                        .onDisappear { DisplayPolicy.apply(landscape: false) }
+                }
                 else {
                     Form {
                         Text("Cần Companion đã cấu hình dịch vụ Xbox của bạn.")
                         TextField("https://địa-chỉ-companion",text:$address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        GameOrientation(landscape: $landscape)
                         Button("Mở trình phát Xbox") {
                             guard let base = URL(string:address),base.scheme == "https",base.host != nil,base.user == nil else { error = "Cần HTTPS";return }
                             url = URL(string:"/xbox/index.html",relativeTo:base)?.absoluteURL
@@ -44,7 +50,12 @@ struct XboxView: View {
                         Text(error)
                     }
                 }
-            }.navigationTitle("Xbox WebRTC").navigationBarTitleDisplayMode(.inline).toolbar { Button("Đóng") { dismiss() } }
+            }.navigationTitle("Xbox WebRTC").navigationBarTitleDisplayMode(.inline).toolbar {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    if url != nil { GameRotationButton(landscape: $landscape) }
+                    Button("Đóng") { dismiss() }
+                }
+            }
         }
     }
 }

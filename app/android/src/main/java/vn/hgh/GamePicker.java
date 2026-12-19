@@ -59,7 +59,8 @@ final class GamePicker {
         controls.addView(query,new LinearLayout.LayoutParams(0,-2,1));
         offline=owner.button("Tìm trên máy");
         offline.setOnClickListener(v->local());
-        controls.addView(offline);
+        LinearLayout actions=new LinearLayout(owner);
+        actions.addView(offline,new LinearLayout.LayoutParams(0,-2,1));
         search=owner.button("Tìm online");
         search.setOnClickListener(v->{
             if(owner.token.length()<24||!owner.companion.getText().toString().trim().startsWith("https://")){
@@ -70,8 +71,9 @@ final class GamePicker {
             system=PLATFORMS[platform.getSelectedItemPosition()];
             online(1);
         });
-        controls.addView(search);
+        actions.addView(search,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(controls);
+        body.addView(actions);
         LinearLayout navigation=new LinearLayout(owner);
         previous=owner.button("‹ Trước");
         previous.setOnClickListener(v->go(page-1));

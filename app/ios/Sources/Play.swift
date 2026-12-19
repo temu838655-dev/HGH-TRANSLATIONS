@@ -217,6 +217,7 @@ struct PlayView: View {
     @State private var quality = 720
     @State private var fps = 30
     @State private var showPad = true
+    @State private var landscape = false
     @State private var bitrate = ""
     @State private var wan = ""
     @State private var mesh = ""
@@ -241,40 +242,82 @@ struct PlayView: View {
             }
         }.frame(width: 110)
     }
-    var body: some View {
-        Group {
-            if player.active {
+    private func releasePad() {
+        player.touch = 0
+        player.leftStick = .zero
+        player.rightStick = .zero
+    }
+
+    private var playToolbar: some View {
+        HStack(spacing: 8) {
+            GameRotationButton(landscape: $landscape)
+            Button(showPad ? "Ẩn nút" : "Hiện nút") {
+                showPad.toggle()
+                releasePad()
+            }
+            Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
+        }.buttonStyle(.bordered).font(.subheadline)
+    }
+
+    private func controls(portrait: Bool) -> some View {
+        let left = pad(["L1","L3","↑","↓","←","→","PS","Pad"],[8,10,6,7,4,5,15,14])
+        let right = pad(["R1","R3","△","□","×","○","☰","Share"],[9,11,3,2,0,1,12,13])
+        return HStack {
+            if portrait {
+                VStack { trigger("L2",16); left; AnalogStick { player.leftStick = $0 } }
+                Spacer()
+                VStack { trigger("R2",17); right; AnalogStick { player.rightStick = $0 } }
+            } else {
+                left
+                AnalogStick { player.leftStick = $0 }
+                Spacer()
+                AnalogStick { player.rightStick = $0 }
+                right
+            }
+        }.padding(.horizontal, portrait ? 22 : 4)
+    }
+
+    private var gameplay: some View {
+        GeometryReader { proxy in
+            let portrait = proxy.size.height > proxy.size.width
+            let availableHeight = showPad ? max(100, proxy.size.height - 404) : proxy.size.height
+            let videoHeight = portrait ? min(proxy.size.width * 9 / 16, availableHeight) : proxy.size.height
+            ZStack(alignment: portrait && showPad ? .top : .center) {
                 ZStack {
-                    Monitor(surface: player.surface).ignoresSafeArea()
-                    LiveOutput(live: player.live)
-                    VStack {
-                        HStack {
-                            if showPad { trigger("L2",16) }
-                            Spacer()
-                            Button(showPad ? "Ẩn nút" : "Hiện nút") {
-                                showPad.toggle()
-                                player.touch = 0
-                                player.leftStick = .zero
-                                player.rightStick = .zero
-                            }.buttonStyle(.bordered)
-                            Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
-                            Spacer()
-                            if showPad { trigger("R2",17) }
-                        }
-                        Spacer()
-                        if showPad { HStack {
-                            pad(["L1","L3","↑","↓","←","→","PS","Pad"],[8,10,6,7,4,5,15,14])
-                            AnalogStick { player.leftStick = $0 }
-                            Spacer()
-                            AnalogStick { player.rightStick = $0 }
-                            pad(["R1","R3","△","□","×","○","☰","Share"],[9,11,3,2,0,1,12,13])
-                        } }
-                    }
+                    Monitor(surface: player.surface)
+                    LiveOutput(live: player.live).padding(.horizontal, portrait || !showPad ? 8 : 115)
                 }
+                .frame(width: proxy.size.width, height: videoHeight)
+                VStack(spacing: 4) {
+                    if portrait && showPad { Color.clear.frame(height: videoHeight).allowsHitTesting(false) }
+                    HStack {
+                        if !portrait && showPad { trigger("L2",16) }
+                        Spacer()
+                        playToolbar
+                        Spacer()
+                        if !portrait && showPad { trigger("R2",17) }
+                    }
+                    Spacer(minLength: 0)
+                    if showPad { controls(portrait: portrait) }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .onChange(of: portrait) { _ in releasePad() }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .onAppear { DisplayPolicy.apply(landscape: landscape) }
+        .onDisappear { DisplayPolicy.apply(landscape: false) }
+    }
+
+    var body: some View {
+        ZStack {
+            if player.active {
+                gameplay
             } else {
                 NavigationStack {
                     Form {
-                        Button("Thử H.264 và Vietsub") { player.preview() }
+                        Button("Thử H.264 và Vietsub") { landscape = false; player.preview() }
+                        GameOrientation(landscape: $landscape)
                         Text(player.message).foregroundColor(.mint)
                         TextField("IPv4", text: $ip).keyboardType(.decimalPad)
                         Picker("Console",selection:$ps5) { Text("PS5").tag(true); Text("PS4").tag(false) }.pickerStyle(.segmented)
