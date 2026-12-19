@@ -75,11 +75,19 @@ async def process(cue, client):
             answer["fallback"] = "system"
         else:
             try:
-                res = await client.post("audio/speech", json={
-                    "model": os.getenv("TTS_MODEL", "tts-1"), "voice": cue.voice,
-                    "input": line, "speed": cue.speed, "response_format": "wav"})
+                params = {"model": os.getenv("TTS_MODEL", "vieneu-v3-turbo"), "voice": cue.voice,
+                          "input": line, "speed": cue.speed, "response_format": "wav"}
+                if os.getenv("TTS_BACKEND"):
+                    auth = {}
+                    if os.getenv("TTS_TOKEN"):
+                        auth["Authorization"] = "Bearer " + os.environ["TTS_TOKEN"]
+                    async with httpx.AsyncClient(base_url=os.environ["TTS_BACKEND"], headers=auth,
+                                                timeout=10, trust_env=False) as speech:
+                        res = await speech.post("audio/speech", json=params)
+                else:
+                    res = await client.post("audio/speech", json=params)
                 sound = res.raise_for_status().content
-                if not sound.startswith(b"RIFF") or len(sound) > 4000000:
+                if not sound.startswith(b"RIFF") or sound[8:12] != b"WAVE" or len(sound) > 4000000:
                     raise ValueError()
                 answer["wav"] = base64.b64encode(sound).decode()
             except (httpx.HTTPError, ValueError):

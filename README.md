@@ -1,5 +1,5 @@
 # HGH Translations
-Ứng dụng Android và iOS thử nghiệm. Dò PlayStation trong LAN, chọn ảnh hoặc nhập câu, nhận dạng chữ, dịch sang tiếng Việt rồi đọc bằng giọng hệ thống. Chưa ghép console, chưa truyền game, chưa hỗ trợ Xbox, WAN, dịch trực tiếp từ video hoặc giọng AI ba miền. DESIGN.md mô tả lộ trình. Companion chạy riêng, xem companion-server/README.md.
+Ứng dụng Android và iOS thử nghiệm. Dò PlayStation trong LAN, chọn ảnh hoặc nhập câu, nhận dạng chữ, dịch sang tiếng Việt rồi đọc bằng giọng hệ thống hoặc qua Companion với sáu lựa chọn Bắc, Trung, Nam. Chưa ghép console, chưa truyền game, chưa hỗ trợ Xbox, WAN hoặc dịch trực tiếp từ video. DESIGN.md mô tả lộ trình. Companion chạy riêng, xem companion-server/README.md.
 
 ## Android
 Gradle 8.9, JDK 17, SDK 35, NDK và CMake. Chạy gradle -p app/android assembleDebug và gradle -p app/android connectedDebugAndroidTest với giả lập. ML Kit cần tải model dịch lần đầu. APK Lite chỉ dò mạng và nghe thử, xem app/android/build-lite.ps1. Không chia sẻ khóa debug.

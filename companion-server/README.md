@@ -1,4 +1,6 @@
 # HGH Companion
+Để dùng sáu giọng trong app, đặt HGH_VOICES bằng `Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh`. Cấu hình TTS_BACKEND là URL gốc có /v1/ của dịch vụ giọng nói tương thích OpenAI và TTS_TOKEN nếu cần. TTS_MODEL mặc định vieneu-v3-turbo. Đối chiếu [danh mục giọng](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) với phiên bản đã cài. Máy chủ không tự tải model. Chọn Tiếng Việt và gửi một câu mẫu để nghe thử.
+
 Python 3.12. Trong thư mục này chạy pip install -r requirements.txt rồi python -m unittest -v. Đặt HGH_TOKEN là chuỗi bí mật ngẫu nhiên tối thiểu 24 ký tự. Chạy python -m uvicorn main:app --host 127.0.0.1 --port 8787 --ws-max-size 750000. Đặt proxy HTTPS/WSS giới hạn request 750 KB phía trước khi dùng từ điện thoại. Không mở trực tiếp cổng HTTP ra Internet.
 
 POST /v1/cue hoặc WebSocket /v1/session, header Authorization Bearer theo chuẩn HTTP. Mỗi message là JSON chứa seq tăng dần, source (vi, en, ja, ko, zh), kind (text, jpeg, pcm), data (văn bản hoặc base64), voice và speed tùy chọn. PCM mono signed 16 bit LE 16 kHz tối đa 10 giây. Trả seq, text và tùy chọn wav base64 hoặc fallback system. Thử không cần model bằng {"seq":1,"source":"vi","data":"Xin chào"}.

@@ -8,6 +8,25 @@ from main import app, Cue, process
 
 
 class Tests(unittest.TestCase):
+    @patch.dict(os.environ, HGH_VOICES="Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh", TTS_BACKEND="")
+    def test_regions(self):
+        import base64, io, wave, json
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setparams((1, 2, 48000, 0, "NONE", ""))
+            wav.writeframes(bytes(960))
+        names = []
+        def endpoint(req):
+            names.append(json.loads(req.content)["voice"])
+            return httpx.Response(200, content=buf.getvalue())
+        async def run():
+            async with httpx.AsyncClient(base_url="http://localhost/v1/", transport=httpx.MockTransport(endpoint)) as client:
+                for name in os.environ["HGH_VOICES"].split(","):
+                    result = await process(Cue(**self.cue, voice=name), client)
+                    self.assertEqual(base64.b64decode(result["wav"]), buf.getvalue())
+            self.assertEqual(names, os.environ["HGH_VOICES"].split(","))
+        asyncio.run(run())
+
     def setUp(self):
         env = patch.dict(os.environ, HGH_TOKEN="t" * 32)
         env.start()

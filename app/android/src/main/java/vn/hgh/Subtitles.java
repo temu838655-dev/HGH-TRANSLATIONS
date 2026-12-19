@@ -22,6 +22,45 @@ import com.google.mlkit.common.model.DownloadConditions;
 public class Subtitles extends Activity {
     final String[] codes={"en","ja","zh","ko","vi"};
     Spinner language;
+    Spinner region,gender;
+    android.media.MediaPlayer player;
+    final String[][] voices={{"Minh Quân","Mai Anh"},{"Quang Sơn","Ngọc Trân"},{"Adam","Kim Thanh"}};
+    void stopAudio(){
+        if(player!=null){player.release();player=null;}
+        if(voice!=null)voice.stop();
+    }
+    Spinner choices(String... labels){
+        Spinner picker=new Spinner(this);
+        picker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));
+        panel.addView(picker);
+        return picker;
+    }
+    void playClip(String wav,String text){
+        stopAudio();
+        try{
+            byte[] data=android.util.Base64.decode(wav,android.util.Base64.DEFAULT);
+            player=new android.media.MediaPlayer();
+            player.setDataSource(new android.media.MediaDataSource(){
+                public long getSize(){return data.length;}
+                public void close(){}
+                public int readAt(long pos,byte[] out,int offset,int count){
+                    if(pos<0||pos>=data.length)return -1;
+                    int n=Math.min(count,data.length-(int)pos);
+                    System.arraycopy(data,(int)pos,out,offset,n);
+                    return n;
+                }
+            });
+            player.setOnPreparedListener(p->p.start());
+            player.setOnErrorListener((p,w,e)->{systemRead(text);return true;});
+            player.prepareAsync();
+        }catch(Exception e){systemRead(text);}
+    }
+    void systemRead(String text){
+        stopAudio();
+        notice.setText("Dùng giọng hệ thống");
+        if(!ready||voice.speak(text,0,null,"fallback")<0)notice.setText("Giọng hệ thống chưa sẵn sàng");
+    }
+    SeekBar rate;
     EditText source;
     EditText endpoint,token;
     TextView output,notice;
@@ -67,9 +106,11 @@ public class Subtitles extends Activity {
         token.setSaveEnabled(false);
         token.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         panel.addView(token);
+        region=choices("Chỉ dịch","Bắc","Trung","Nam");
+        gender=choices("Giọng nam","Giọng nữ");
         button("Gửi câu tới Companion",this::remote);
         output=new TextView(this);output.setTextSize(22);output.setTextIsSelectable(true);panel.addView(output);
-        SeekBar rate=new SeekBar(this);rate.setMax(100);rate.setProgress(50);panel.addView(rate);
+        rate=new SeekBar(this);rate.setMax(100);rate.setProgress(50);panel.addView(rate);
         voice=new TextToSpeech(this,k->runOnUiThread(()->{
             if(k==0 && voice!=null)ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
         }));
@@ -79,7 +120,7 @@ public class Subtitles extends Activity {
             voice.setSpeechRate(.5f+rate.getProgress()/100f);
             if(voice.speak(output.getText(),TextToSpeech.QUEUE_FLUSH,null,"vi")<0)notice.setText("Không phát được âm thanh");
         });
-        button("Dừng đọc",()->voice.stop());
+        button("Dừng đọc",()->{generation++;stopAudio();});
     }
     TextRecognizer reader(int id){
         switch(id){
@@ -114,11 +155,14 @@ public class Subtitles extends Activity {
         String key=token.getText().toString();
         String line=source.getText().toString().trim();
         int selected=language.getSelectedItemPosition();
+        int area=region.getSelectedItemPosition();
+        String preset=area==0?null:voices[area-1][gender.getSelectedItemPosition()];
+        double speed=.5+rate.getProgress()/100.0;
         if(!host.startsWith("https://")||key.length()<24||line.isEmpty()){
             notice.setText("Cần địa chỉ HTTPS, mã truy cập và câu gốc");return;
         }
         int ticket=++generation;
-        output.setText("");voice.stop();notice.setText("Đang gửi văn bản…");
+        output.setText("");stopAudio();notice.setText("Đang gửi văn bản…");
         new Thread(()->{
             HttpsURLConnection conn=null;
             try{
@@ -130,7 +174,7 @@ public class Subtitles extends Activity {
                 conn.setDoOutput(true);conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type","application/json");
                 conn.setRequestProperty("Authorization","Bearer "+key);
-                byte[] bytes=new JSONObject().put("seq",ticket).put("data",line)
+                byte[] bytes=new JSONObject().put("seq",ticket).put("data",line).put("voice",preset).put("speed",speed)
                     .put("source",codes[selected]).toString().getBytes(StandardCharsets.UTF_8);
                 try(java.io.OutputStream stream=conn.getOutputStream()){stream.write(bytes);}
                 if(conn.getResponseCode()!=200)throw new java.io.IOException();
@@ -138,7 +182,7 @@ public class Subtitles extends Activity {
                 try(java.io.InputStream in=conn.getInputStream()){
                     byte[] chunk=new byte[4096];int n;
                     while((n=in.read(chunk))!=-1){
-                        if(body.size()+n>65536)throw new java.io.IOException();
+                        if(body.size()+n>5500000)throw new java.io.IOException();
                         body.write(chunk,0,n);
                     }
                 }
@@ -151,6 +195,9 @@ public class Subtitles extends Activity {
                         notice.setText("Câu đã thay đổi. Hãy dịch lại.");return;
                     }
                     output.setText(text);notice.setText("Bản dịch từ Companion");
+                    if(preset!=null){
+                        if(res.has("wav"))playClip(res.optString("wav"),text);else systemRead(text);
+                    }
                 });
             }catch(Exception e){runOnUiThread(()->{
                 if(ticket==generation){translate();notice.setText("Companion không khả dụng · chuyển sang máy");}
@@ -161,7 +208,7 @@ public class Subtitles extends Activity {
         int ticket=++generation;
         String line=source.getText().toString().trim();
         String from=codes[language.getSelectedItemPosition()];
-        output.setText("");voice.stop();
+        output.setText("");stopAudio();
         if(line.isEmpty()){notice.setText("Chưa có câu gốc");return;}
         if(from.equals("vi")){output.setText(line);notice.setText("Phụ đề tiếng Việt");return;}
         notice.setText("Đang chuẩn bị mô hình và dịch…");
@@ -175,5 +222,5 @@ public class Subtitles extends Activity {
                 else notice.setText("Không dịch được. Kiểm tra mạng và dung lượng máy.");
             });
     }
-    protected void onDestroy(){generation++;if(voice!=null)voice.shutdown();super.onDestroy();}
+    protected void onDestroy(){generation++;stopAudio();if(voice!=null)voice.shutdown();super.onDestroy();}
 }

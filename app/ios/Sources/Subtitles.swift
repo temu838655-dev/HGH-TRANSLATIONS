@@ -16,6 +16,10 @@ struct Subtitles: View {
     @State private var server = ""
     @State private var token = ""
     @State private var remoteID: UUID?
+    @State private var region = 0
+    @State private var gender = 0
+    @State private var player: AVAudioPlayer?
+    private let voices = [["Minh Quân", "Mai Anh"], ["Quang Sơn", "Ngọc Trân"], ["Adam", "Kim Thanh"]]
     @FocusState private var typing: Bool
     @Environment(\.dismiss) var dismiss
     var body: some View {
@@ -58,16 +62,29 @@ struct Subtitles: View {
                     speaker.stopSpeaking(at: .immediate)
                     speaker.speak(speech)
                 }.disabled(target.isEmpty)
-                Button("Dừng đọc") { speaker.stopSpeaking(at: .immediate) }
+                Button("Dừng đọc") { remoteID = nil; player?.stop(); speaker.stopSpeaking(at: .immediate) }
                 DisclosureGroup("Companion tùy chọn") {
                     TextField("https://máy-chủ", text: $server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Mã truy cập trong phiên", text: $token)
+                    Picker("Giọng đọc", selection: $region) {
+                        Text("Chỉ dịch").tag(0)
+                        Text("Bắc").tag(1)
+                        Text("Trung").tag(2)
+                        Text("Nam").tag(3)
+                    }
+                    if region > 0 {
+                        Picker("Giới tính", selection: $gender) {
+                            Text("Nam").tag(0)
+                            Text("Nữ").tag(1)
+                        }
+                        Text(voices[region-1][gender])
+                    }
                     Button("Gửi câu tới Companion") { Task { await remote() } }
                 }
             }.navigationTitle("Dịch phụ đề").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Đóng") { dismiss() } }
         }
-        .onDisappear { speaker.stopSpeaking(at: .immediate) }
+        .onDisappear { remoteID = nil; player?.stop(); speaker.stopSpeaking(at: .immediate) }
         .onChange(of: source) { _ in remoteID = nil; request = nil; target = ""; message = "" }
         .onChange(of: language) { _ in remoteID = nil; request = nil; target = ""; message = "" }
         .task(id: item) {
@@ -94,6 +111,7 @@ struct Subtitles: View {
     }
     private func local() {
         typing = false
+        player?.stop()
         remoteID = nil
         speaker.stopSpeaking(at: .immediate)
         target = ""
@@ -113,6 +131,9 @@ struct Subtitles: View {
             return
         }
         let id = UUID()
+        player?.stop()
+        speaker.stopSpeaking(at: .immediate)
+        let preset = region > 0 ? voices[region-1][gender] : nil
         remoteID = id
         request = nil
         target = ""
@@ -124,14 +145,28 @@ struct Subtitles: View {
             req.httpMethod = "POST"
             req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: ["seq": 1, "data": source, "source": language == "zh-Hans" ? "zh" : language])
+            var payload: [String: Any] = ["seq": 1, "data": source, "source": language == "zh-Hans" ? "zh" : language, "speed": rate * 2]
+            if let preset { payload["voice"] = preset }
+            req.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, response) = try await session.data(for: req)
             guard remoteID == id else { return }
-            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 65536,
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 5500000,
                   let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   obj["seq"] as? Int == 1, let text = obj["text"] as? String, !text.isEmpty else { throw URLError(.badServerResponse) }
             target = text
             message = "Bản dịch từ Companion"
+            if preset != nil {
+                if let encoded = obj["wav"] as? String, let bytes = Data(base64Encoded: encoded),
+                   let clip = try? AVAudioPlayer(data: bytes), clip.play() {
+                    player = clip
+                } else if let voice = AVSpeechSynthesisVoice(language: "vi-VN") {
+                    let speech = AVSpeechUtterance(string: text)
+                    speech.voice = voice
+                    speech.rate = Float(rate)
+                    speaker.speak(speech)
+                    message = "Dùng giọng hệ thống"
+                } else { message = "Thiếu giọng Việt" }
+            }
         } catch {
             if remoteID == id { local() }
         }
