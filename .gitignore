@@ -9,3 +9,4 @@ local.properties
 .env
 __pycache__/
 .venv/
+native-core/vendor/

@@ -1,0 +1,29 @@
+name: Remote Play dependencies
+on:
+  push:
+    paths: ['native-core/deps.sh', '.github/workflows/core.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: android
+          - os: macos-15
+            platform: ios
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash native-core/deps.sh ${{ matrix.platform }}
+      - uses: actions/cache/save@v4
+        with:
+          key: ps-${{ matrix.platform }}-${{ hashFiles('native-core/deps.sh') }}
+          path: |
+            native-core/vendor/ios/build/ChiakiCore.xcframework
+            native-core/vendor/*/lib/*.a
+            native-core/vendor/*/include

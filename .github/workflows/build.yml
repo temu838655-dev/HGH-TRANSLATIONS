@@ -1,5 +1,8 @@
 name: Mobile
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['native-core/deps.sh', '.github/workflows/core.yml', '.gitignore']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
