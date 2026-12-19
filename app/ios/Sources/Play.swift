@@ -59,6 +59,31 @@ private struct Monitor: UIViewRepresentable {
     private var pcm = [UInt8](repeating: 0, count: 23040)
     private var lastFrame = Date()
     private let io = DispatchQueue(label: "vn.hgh.play")
+    var routes: [String] = []
+    var autoRetry = true
+    private var attempt = 0
+    private var retry: (() -> Void)?
+    func wake(ip: String, ps5: Bool) {
+        guard let key = Vault.read((ps5 ? "PS5:" : "PS4:") + ip),key.count == 32 else { message = "Hãy ghép máy trước"; return }
+        io.async {
+            let ok = hgh_wake(ip, ps5 ? 1 : 0, Array(key))
+            DispatchQueue.main.async { self.message = ok == 1 ? "Đã gửi lệnh đánh thức" : "Không gửi được lệnh" }
+        }
+    }
+    func resetRoute() { attempt = 0; retry = nil }
+    private func disconnected() {
+        let resume = retry
+        stop()
+        guard let resume, autoRetry, attempt < 4 else { return }
+        let seconds = 1 << attempt
+        attempt += 1
+        let id = ticket
+        busy = true
+        message = "Nối lại sau \(seconds) giây…"
+        DispatchQueue.main.asyncAfter(deadline:.now() + .seconds(seconds)) {
+            if self.ticket == id { self.busy = false; resume() }
+        }
+    }
     func begin(ip: String, ps5: Bool, account: String, pin: String, pairing: Bool, height: Int, fps: Int, kbps: Int) {
         var addr = in_addr()
         guard inet_pton(AF_INET, ip, &addr) == 1 else { message = "Nhập IPv4 hợp lệ"; return }
@@ -85,14 +110,18 @@ private struct Monitor: UIViewRepresentable {
             }
         } else {
             guard let data = Vault.read(name), data.count == 32 else { message = "Hãy ghép máy trước"; return }
+            let hosts = [ip] + routes.filter { !$0.isEmpty }
+            guard hosts.allSatisfy({ $0.count <= 253 && $0.range(of:"^[a-zA-Z0-9.-]+$", options:.regularExpression) != nil }) else { message = "Địa chỉ phải là IPv4 hoặc tên miền"; return }
+            let route = hosts[attempt % hosts.count]
+            retry = { [weak self] in self?.begin(ip:ip,ps5:ps5,account:"",pin:"",pairing:false,height:height,fps:fps,kbps:kbps) }
             busy = true
             message = "Đang mở phiên…"
             io.async {
-                let ptr = hgh_open(ip, model, Array(data), Int32(height), Int32(fps), Int32(kbps))
+                let ptr = hgh_open(route, model, Array(data), Int32(height), Int32(fps), Int32(kbps))
                 DispatchQueue.main.async {
                     guard self.ticket == id else { self.io.async { hgh_close(ptr) }; return }
                     self.busy = false
-                    guard let ptr else { self.message = "Không mở được phiên"; return }
+                    guard let ptr else { self.disconnected(); return }
                     self.handle = ptr
                     self.live.attach(self.surface)
                     self.active = true
@@ -123,20 +152,21 @@ private struct Monitor: UIViewRepresentable {
         hgh_input(ptr,mask,lx,ly,rx,ry,lt,rt)
         for _ in 0..<6 {
             let n = hgh_read(ptr,1,&pcm,23040)
-            if n < 0 { stop(); return }
+            if n < 0 { disconnected(); return }
             if n == 0 { break }
             surface.playPCM(Data(pcm.prefix(Int(n))))
         }
         for _ in 0..<3 {
             let n = hgh_read(ptr,0,&picture,2097152)
-            if n < 0 { stop(); return }
+            if n < 0 { disconnected(); return }
             if n == 0 { break }
             lastFrame = Date()
             surface.showFrame(Data(picture.prefix(Int(n))))
         }
-        if Date().timeIntervalSince(lastFrame) > 15 { stop(); message = "Không nhận được hình trong 15 giây" }
+        if Date().timeIntervalSince(lastFrame) > 15 { disconnected() }
     }
     func stop() {
+        retry = nil
         sample = nil
         ticket = UUID()
         link?.invalidate(); link = nil
@@ -165,7 +195,13 @@ struct PlayView: View {
     @State private var quality = 720
     @State private var fps = 30
     @State private var bitrate = ""
+    @State private var wan = ""
+    @State private var mesh = ""
+    @State private var autoRetry = true
     func connect(_ pairing: Bool) {
+        player.resetRoute()
+        player.routes = [wan,mesh]
+        player.autoRetry = autoRetry
         player.begin(ip: ip, ps5: ps5, account: account, pin: code, pairing: pairing,
                      height: quality, fps: fps, kbps: bitrate.isEmpty ? 0 : Int(bitrate) ?? -1)
         code = ""
@@ -207,6 +243,10 @@ struct PlayView: View {
                         TextField("PSN Account ID · Base64", text:$account).textInputAutocapitalization(.never).autocorrectionDisabled()
                         SecureField("Mã liên kết 8 số",text:$code).keyboardType(.numberPad)
                         Button("Ghép và lưu vào Keychain") { connect(true) }
+                        Button("Đánh thức qua LAN") { player.wake(ip:ip,ps5:ps5) }
+                        TextField("WAN / DDNS của console đã ghép",text:$wan).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Địa chỉ qua VPN riêng",text:$mesh).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Toggle("Nối lại qua LAN → WAN → VPN",isOn:$autoRetry)
                         Picker("Độ phân giải",selection:$quality) { ForEach([540,720,1080],id:\.self) { Text("\($0)p").tag($0) } }
                         Picker("FPS",selection:$fps) { Text("30").tag(30);Text("60").tag(60) }
                         TextField("Bitrate kb/s · tự động",text:$bitrate).keyboardType(.numberPad)

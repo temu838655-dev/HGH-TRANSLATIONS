@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Play extends Activity {
     static { System.loadLibrary("hgh"); }
     static native byte[] pair(String host,boolean ps5,byte[] account,int pin);
+    static native boolean wake(String host,boolean ps5,byte[] keys);
     static native long open(String host,boolean ps5,byte[] keys,int height,int fps,int bitrate);
     static native int read(long ptr,boolean audio,ByteBuffer data);
     static native void input(long ptr,int buttons,int lx,int ly,int rx,int ry,int lt,int rt);
@@ -29,6 +30,9 @@ public class Play extends Activity {
     ScrollView form;
     LinearLayout fields;
     EditText host,account,pin,bitrate;
+    EditText wan,mesh;
+    CheckBox reconnect;
+    int attempt;
     Spinner model,quality;
     Spinner language,band;
     CheckBox voice;
@@ -62,12 +66,28 @@ public class Play extends Activity {
         pin=field("Mã liên kết 8 số");pin.setInputType(18);
         pairButton=button("Ghép và lưu trên máy");fields.addView(pairButton);
         pairButton.setOnClickListener(v->connect(true));
+        Button wakeButton=button("Đánh thức qua LAN");fields.addView(wakeButton);
+        wakeButton.setOnClickListener(v->{
+            String ip=host.getText().toString().trim(),key=tag();
+            boolean five=model.getSelectedItemPosition()==0;
+            worker.execute(()->{
+                try{
+                    byte[] data=storage(key,null);
+                    boolean ok=data!=null&&wake(ip,five,data);
+                    runOnUiThread(()->status.setText(ok?"Đã gửi lệnh đánh thức":"Cần ghép máy và bật đánh thức từ mạng"));
+                }catch(Exception e){runOnUiThread(()->status.setText("Không gửi được lệnh"));}
+            });
+        });
+        wan=field("WAN / DDNS của console đã ghép (tùy chọn)");
+        mesh=field("Địa chỉ qua VPN riêng (tùy chọn)");
+        reconnect=new CheckBox(this);reconnect.setText("Thử nối lại qua LAN → WAN → VPN");reconnect.setChecked(true);fields.addView(reconnect);
         quality=pick("720p 30","720p 60","540p 30","540p 60","1080p 30","1080p 60");
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
         language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         voice=new CheckBox(this);voice.setText("Đọc phụ đề bằng giọng hệ thống");fields.addView(voice);
-        start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->connect(false));
+        start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->{attempt=0;connect(false);});
+        Button cancel=button("Dừng kết nối");fields.addView(cancel);cancel.setOnClickListener(v->stopPlay());
         Button demo=button("Thử H.264 và Vietsub");fields.addView(demo);
         demo.setOnClickListener(v->{
             language.setSelection(5);band.setSelection(0);
@@ -103,6 +123,14 @@ public class Play extends Activity {
         String ip=host.getText().toString().trim(),name=tag();
         if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()||ip.contains(":")){status.setText("Nhập IPv4 hợp lệ");return;}
         boolean ps5=model.getSelectedItemPosition()==0;
+        java.util.List<String> hosts=new java.util.ArrayList<>();hosts.add(ip);
+        for(EditText entry:new EditText[]{wan,mesh}){
+            String s=entry.getText().toString().trim();
+            if(s.isEmpty()||pairing)continue;
+            if(s.length()>253||!s.matches("[a-zA-Z0-9.-]+")){status.setText("Địa chỉ phải là tên miền hoặc IPv4");return;}
+            hosts.add(s);
+        }
+        String route=hosts.get(attempt%hosts.size());
         int mode=quality.getSelectedItemPosition();
         int h=new int[]{720,540,1080}[mode/2],fps=mode%2==0?30:60;
         int rate;
@@ -125,7 +153,7 @@ public class Play extends Activity {
                 }
                 byte[] data=storage(name,null);
                 if(data==null){finishPlay(ticket,"Hãy ghép console trước");return;}
-                runOnUiThread(()->{if(ticket==generation.get())showVideo(ticket,ip,ps5,data,h,fps,rate);});
+                runOnUiThread(()->{if(ticket==generation.get())showVideo(ticket,route,ps5,data,h,fps,rate);});
             }catch(Exception ex){finishPlay(ticket,"Kiểm tra Account ID và thông tin ghép máy");}
         });
     }
@@ -216,7 +244,17 @@ public class Play extends Activity {
             if(ptr!=0){input(ptr,0,0,0,0,0,0,0);close(ptr);}
             if(codec!=null)codec.release();
             if(track!=null)track.release();
-            finishPlay(ticket,reason);
+            String failure=reason;
+            runOnUiThread(()->{
+                if(ticket!=generation.get())return;
+                stopPlay();
+                if(!ip.isEmpty()&&reconnect.isChecked()&&attempt<4){
+                    int wait=1000<<attempt++;
+                    int token=generation.get();
+                    status.setText(failure+" · nối lại sau "+wait/1000+" giây");
+                    root.postDelayed(()->{if(token==generation.get())connect(false);},wait);
+                }else status.setText(failure);
+            });
         }
     }
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}

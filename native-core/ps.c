@@ -1,6 +1,7 @@
 #include "ps.h"
 #include <chiaki/session.h>
 #include <chiaki/opusdecoder.h>
+#include <chiaki/discovery.h>
 #include <pthread.h>
 #include <string.h>
 #include <stdlib.h>
@@ -14,6 +15,15 @@ static void initialize(void){
     chiaki_log_init(&logger,0,NULL,NULL);
 }
 typedef struct { uint8_t *out; int ok; } Pair;
+int hgh_wake(const char *host,int ps5,const uint8_t *key){
+    pthread_once(&once,initialize);
+    if(startup || !host || !*host || !key)return 0;
+    char value[17]={0}, *end=NULL;
+    memcpy(value,key,16);
+    uint64_t credential=strtoull(value,&end,16);
+    if(end==value || *end || !credential)return 0;
+    return chiaki_discovery_wakeup(&logger,NULL,host,credential,ps5)==CHIAKI_ERR_SUCCESS;
+}
 static void paired(ChiakiRegistEvent *event,void *opaque){
     Pair *ctx=opaque;
     if(event->type!=CHIAKI_REGIST_EVENT_TYPE_FINISHED_SUCCESS || !event->registered_host)return;

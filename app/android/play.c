@@ -1,6 +1,16 @@
 #include <jni.h>
 #include "../../native-core/ps.h"
 #define PLAY(name) Java_vn_hgh_Play_##name
+JNIEXPORT jboolean JNICALL PLAY(wake)(JNIEnv *env,jclass c,jstring host,jboolean ps5,jbyteArray key){
+    if(!key||(*env)->GetArrayLength(env,key)!=32)return JNI_FALSE;
+    uint8_t bytes[32];
+    (*env)->GetByteArrayRegion(env,key,0,32,(jbyte*)bytes);
+    const char *address=(*env)->GetStringUTFChars(env,host,NULL);
+    if(!address)return JNI_FALSE;
+    int ok=hgh_wake(address,ps5,bytes);
+    (*env)->ReleaseStringUTFChars(env,host,address);
+    return ok;
+}
 JNIEXPORT jbyteArray JNICALL PLAY(pair)(JNIEnv *env,jclass c,jstring host,jboolean ps5,jbyteArray id,jint pin){
     if(!id||(*env)->GetArrayLength(env,id)!=8)return NULL;
     uint8_t user[8],result[32];
