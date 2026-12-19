@@ -1,4 +1,12 @@
 # HGH Companion
+## Xử lý trên CPU
+Tạo môi trường ảo Python 3.11 rồi cài requirements.txt. Các model có thể cần tải dữ liệu trong lần đầu, nên chạy thử trước khi chơi.
+
+- VieNeu v3 Turbo dùng `pip install -r requirements-vieneu.txt` và `HGH_LOCAL_TTS=vieneu`. Chạy `python check_voice.py` để tạo sáu tệp WAV. Bản này dùng tốc độ mặc định của VieNeu.
+- Piper dùng `pip install piper-tts soundfile numpy`, `python -m piper.download_voices vi_VN-vais1000-medium`, đặt HGH_PIPER là đường dẫn tuyệt đối tới file onnx và HGH_LOCAL_TTS=piper. Khi dùng VieNeu, đặt thêm HGH_PIPER để dự phòng. Voice [VAIS 1000](https://huggingface.co/rhasspy/piper-voices/blob/main/vi/vi_VN/vais1000/medium/MODEL_CARD) sử dụng dữ liệu CC BY 4.0. Piper là một giọng dự phòng duy nhất.
+- Nhận dạng tiếng nói cục bộ trên máy chủ bằng `pip install faster-whisper` và `HGH_WHISPER=small` hoặc đường dẫn model. Server chạy CPU int8. Nếu không đặt biến này, âm thanh sẽ chuyển tới endpoint ASR của HGH_BACKEND. Việc dịch ngôn ngữ vẫn cần endpoint chat/completions. Không bật máy chủ bên ngoài khi bạn cần giữ dữ liệu trong LAN.
+
+## Dịch vụ HTTP
 Để dùng sáu giọng trong app, đặt HGH_VOICES bằng `Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh`. Cấu hình TTS_BACKEND là URL gốc có /v1/ của dịch vụ giọng nói tương thích OpenAI và TTS_TOKEN nếu cần. TTS_MODEL mặc định vieneu-v3-turbo. Đối chiếu [danh mục giọng](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo) với phiên bản đã cài. Máy chủ không tự tải model. Chọn Tiếng Việt và gửi một câu mẫu để nghe thử.
 
 Python 3.12. Trong thư mục này chạy pip install -r requirements.txt rồi python -m unittest -v. Đặt HGH_TOKEN là chuỗi bí mật ngẫu nhiên tối thiểu 24 ký tự. Chạy python -m uvicorn main:app --host 127.0.0.1 --port 8787 --ws-max-size 750000. Đặt proxy HTTPS/WSS giới hạn request 750 KB phía trước khi dùng từ điện thoại. Không mở trực tiếp cổng HTTP ra Internet.

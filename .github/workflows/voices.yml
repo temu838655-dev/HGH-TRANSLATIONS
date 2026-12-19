@@ -33,7 +33,7 @@ jobs:
           python -m piper.download_voices vi_VN-vais1000-medium
           echo "HGH_PIPER=$PWD/vi_VN-vais1000-medium.onnx" >> "$GITHUB_ENV"
       - if: matrix.engine == 'vieneu'
-        run: pip install vieneu soundfile numpy
+        run: pip install -r requirements-vieneu.txt
       - run: python check_voice.py
       - uses: actions/upload-artifact@v4
         with:
