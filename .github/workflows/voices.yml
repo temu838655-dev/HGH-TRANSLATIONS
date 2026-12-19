@@ -1,0 +1,42 @@
+name: Offline Vietnamese speech
+on:
+  workflow_dispatch:
+  push:
+    paths: ['companion-server/providers.py','companion-server/check_voice.py','.github/workflows/voices.yml']
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [piper, vieneu]
+    env:
+      HGH_LOCAL_TTS: ${{ matrix.engine }}
+      HF_HUB_DISABLE_XET: 1
+      OMP_NUM_THREADS: 3
+    defaults:
+      run:
+        working-directory: companion-server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - if: matrix.engine == 'piper'
+        run: |
+          pip install piper-tts soundfile numpy
+          python -m piper.download_voices vi_VN-vais1000-medium
+          echo "HGH_PIPER=$PWD/vi_VN-vais1000-medium.onnx" >> "$GITHUB_ENV"
+      - if: matrix.engine == 'vieneu'
+        run: pip install vieneu soundfile numpy
+      - run: python check_voice.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: speech-${{ matrix.engine }}
+          path: companion-server/voice-check/*.wav
+          if-no-files-found: error

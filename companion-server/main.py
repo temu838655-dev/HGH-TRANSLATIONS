@@ -9,6 +9,7 @@ import wave
 from typing import Literal
 
 import httpx
+import providers
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header
 from pydantic import BaseModel, Field, ValidationError
 from pathlib import Path
@@ -88,10 +89,18 @@ async def process(cue, client):
         with wave.open(buf, "wb") as w:
             w.setparams((1, 2, 16000, 0, "NONE", ""))
             w.writeframes(binary(cue))
-        res = await client.post("audio/transcriptions", data={
-            "model": os.getenv("ASR_MODEL", "whisper-1"), "language": cue.source},
-            files={"file": ("speech.wav", buf.getvalue(), "audio/wav")})
-        line = res.raise_for_status().json()["text"]
+        if os.getenv("HGH_WHISPER"):
+            try:
+                line = await asyncio.to_thread(providers.transcribe,buf.getvalue(),cue.source)
+            except Exception as exc:
+                raise HTTPException(503,"Local speech model unavailable") from exc
+        else:
+            res = await client.post("audio/transcriptions", data={
+                "model": os.getenv("ASR_MODEL", "whisper-1"), "language": cue.source},
+                files={"file": ("speech.wav", buf.getvalue(), "audio/wav")})
+            line = res.raise_for_status().json()["text"]
+        if not isinstance(line,str) or not line.strip():
+            raise ValueError()
     if cue.kind == "jpeg":
         binary(cue)
         line = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + cue.data}}]
@@ -107,9 +116,19 @@ async def process(cue, client):
         raise ValueError()
     answer = {"seq": cue.seq, "text": line.strip()}
     if cue.voice:
-        allowed = os.getenv("HGH_VOICES", "").split(",")
+        defaults = "Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh" if os.getenv("HGH_LOCAL_TTS") else ""
+        allowed = os.getenv("HGH_VOICES", defaults).split(",")
         if cue.voice not in allowed:
             answer["fallback"] = "system"
+        elif os.getenv("HGH_LOCAL_TTS") in {"piper","vieneu"}:
+            try:
+                sound, selected = await asyncio.to_thread(providers.render,line,cue.voice,cue.speed)
+                if len(sound)>4000000 or sound[8:12]!=b"WAVE":
+                    raise ValueError()
+                answer["wav"] = base64.b64encode(sound).decode()
+                answer["provider_voice"] = selected
+            except Exception:
+                answer["fallback"] = "system"
         else:
             try:
                 params = {"model": os.getenv("TTS_MODEL", "vieneu-v3-turbo"), "voice": cue.voice,
