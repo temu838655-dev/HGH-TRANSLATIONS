@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+ namespace 'vn.hgh'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'vn.hgh.translations'
+  minSdk 26
+  targetSdk 35
+  versionCode 1
+  versionName '0.1'
+ }
+ externalNativeBuild { cmake { path file('CMakeLists.txt') } }
+}

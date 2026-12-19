@@ -1,0 +1,9 @@
+**/build/
+**/.gradle/
+**/.cxx/
+**/out/
+*.jks
+*.keystore
+local.properties
+*.mobileprovision
+.env
