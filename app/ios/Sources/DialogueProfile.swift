@@ -1,0 +1,130 @@
+import AVFoundation
+import SwiftUI
+
+enum DialogueStyle: String, CaseIterable {
+    case natural, literal, concise, cinematic, casual, formal, fantasy, military, humorous, custom
+
+    var label: String {
+        switch self {
+        case .natural: return "Tự nhiên"
+        case .literal: return "Sát nghĩa"
+        case .concise: return "Ngắn gọn"
+        case .cinematic: return "Điện ảnh"
+        case .casual: return "Đời thường"
+        case .formal: return "Trang trọng"
+        case .fantasy: return "Kỳ ảo"
+        case .military: return "Quân sự"
+        case .humorous: return "Hài hước"
+        case .custom: return "Tùy chỉnh"
+        }
+    }
+
+    var guidance: String {
+        switch self {
+        case .natural: return "Dùng tiếng Việt tự nhiên, xưng hô theo mối quan hệ của nhân vật."
+        case .literal: return "Bám sát nghĩa gốc, giữ các chi tiết và thuật ngữ chuyên môn."
+        case .concise: return "Ưu tiên câu ngắn, đọc nhanh nhưng giữ đủ mục tiêu và điều kiện nhiệm vụ."
+        case .cinematic: return "Giữ nhịp thoại giàu cảm xúc, ngắt câu như phụ đề phim."
+        case .casual: return "Dùng cách nói gần gũi trong giao tiếp hằng ngày, phù hợp lứa tuổi."
+        case .formal: return "Dùng từ lịch sự và chính xác, chú ý chức danh, vai vế."
+        case .fantasy: return "Dùng lối kể sử thi và từ Hán Việt vừa phải cho phép thuật, tước vị và truyền thuyết."
+        case .military: return "Dùng khẩu lệnh dứt khoát, giữ nguyên mật danh, tọa độ và cấp bậc."
+        case .humorous: return "Giữ lối chơi chữ và giọng trêu đùa của bản gốc. Tôn trọng cảnh nghiêm túc."
+        case .custom: return "Mô tả cách xưng hô, giọng văn hoặc thuật ngữ riêng cho trò chơi."
+        }
+    }
+
+    static func customText(_ game: String) -> String {
+        let value = UserDefaults.standard.string(forKey:"hgh.customPrompt." + game) ?? ""
+        return value.trimmingCharacters(in:.whitespacesAndNewlines)
+    }
+    static func instruction(_ game: String) -> String {
+        let style = Self(rawValue:GameProfiles.style(game)) ?? .natural
+        guard style == .custom else { return style.guidance }
+        let text = customText(game)
+        return text.isEmpty ? Self.natural.guidance : text
+    }
+}
+
+struct CharacterTimbre: Codable {
+    var identifier = ""
+    var pitch = 1.0
+
+    static func all(_ game: String) -> [String:Self] {
+        guard let data = UserDefaults.standard.data(forKey:"hgh.timbre."+game),
+              let cast = try? JSONDecoder().decode([String:Self].self,from:data) else { return [:] }
+        return cast
+    }
+
+    static func save(_ cast: [String:Self], game: String) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(cast),forKey:"hgh.timbre."+game)
+    }
+
+    var voice: AVSpeechSynthesisVoice? {
+        if !identifier.isEmpty, let chosen = AVSpeechSynthesisVoice(identifier:identifier),
+           chosen.language.hasPrefix("vi") { return chosen }
+        return AVSpeechSynthesisVoice(language:"vi-VN")
+    }
+
+    // An on-device translator may have translated the label or omitted it entirely.
+    static func dialogue(_ translation:String, source:String, game:String) -> (String,Self) {
+        let names = GameProfiles.cast(game).keys
+        func parse(_ text:String) -> (label:String, body:String)? {
+            guard let sep = text.range(of:#"^.{1,48}?(?:[:：]|\s+[-–—]\s+)\s*"#,options:.regularExpression) else { return nil }
+            let label = text[sep].trimmingCharacters(in:CharacterSet(charactersIn:" :：-–—[]\t\n"))
+            let body = text[sep.upperBound...].trimmingCharacters(in:.whitespacesAndNewlines)
+            return body.isEmpty ? nil : (label,body)
+        }
+        let result = parse(translation)
+        let original = parse(source)
+        for label in [result?.label, original?.label].compactMap({ $0 }) {
+            if let speaker = names.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }) {
+                return (result?.body ?? translation, all(game)[speaker] ?? Self())
+            }
+        }
+        return (translation, Self())
+    }
+}
+
+struct CharacterEditor: View {
+    let name:String
+    let choices:[String]
+    @Binding var serverVoice:String
+    @Binding var local:CharacterTimbre
+    @State private var player = AVSpeechSynthesizer()
+    @State private var failed = false
+    @AppStorage("hgh.speed") private var speed = 1.0
+    private let installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
+
+    var body: some View {
+        Form {
+            Section("ViNeu qua Companion") {
+                Picker("Giọng máy chủ",selection:$serverVoice) {
+                    ForEach(choices,id:\.self) { label in
+                        Text(label).tag(label.components(separatedBy:" · ").last ?? "")
+                    }
+                }
+            }
+            Section("Dịch máy và Gemini trực tiếp") {
+                Picker("Giọng trên thiết bị",selection:$local.identifier) {
+                    Text("Mặc định").tag("")
+                    ForEach(installed,id:\.identifier) { option in Text(option.name).tag(option.identifier) }
+                }
+                Text(String(format:"Cao độ · %.0f%%",local.pitch*100))
+                Slider(value:$local.pitch,in:0.7...1.4,step:0.05)
+                Button("Nghe thử giọng trên thiết bị") {
+                    guard let voice = local.voice else { failed = true; return }
+                    failed = false
+                    player.stopSpeaking(at:.immediate)
+                    let line = AVSpeechUtterance(string:"Tôi là " + name + ". Hãy đi cùng tôi!")
+                    line.voice = voice
+                    line.pitchMultiplier = Float(local.pitch)
+                    line.rate = Float(speed) * AVSpeechUtteranceDefaultSpeechRate
+                    player.speak(line)
+                }
+                if failed { Text("Chưa có giọng đọc tiếng Việt.").foregroundStyle(.secondary) }
+            }
+        }.navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+          .onDisappear { player.stopSpeaking(at:.immediate) }
+    }
+}

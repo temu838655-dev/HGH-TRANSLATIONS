@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://hgh.vn/captions" version="1.0.0" viewmodes="maximized">
+  <tizen:application id="HGHTVplay1.Captions" package="HGHTVplay1" required_version="3.0"/>
+  <content src="index.html"/>
+  <name>HGH-TRAÁNLATOR TV</name>
+  <icon src="icon.png"/>
+  <access origin="*" subdomains="true"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.window"/>
+</widget>

@@ -232,6 +232,8 @@ struct PlayView: View {
                      height: quality, fps: fps, kbps: bitrate.isEmpty ? 0 : Int(bitrate) ?? -1)
         code = ""
     }
+    @State private var editingScan = false
+    @State private var draft = CGRect.zero
     @State private var showCaptions = true
     @State private var zoom = false
     @State private var dim = false
@@ -256,7 +258,14 @@ struct PlayView: View {
 
     private var tools: some View {
         GoldPlayBar(player:player,live:player.live,landscape:$landscape,showPad:$showPad,
-                    showCaptions:$showCaptions,zoom:$zoom,dim:$dim,muted:$muted,release:releasePad)
+                    showCaptions:$showCaptions,zoom:$zoom,dim:$dim,muted:$muted,release:releasePad,
+                    editScan: {
+                        releasePad()
+                        draft = player.live.scanArea
+                        player.live.editingScan = true
+                        player.live.resetScan()
+                        editingScan = true
+                    })
             .frame(maxWidth:430)
     }
 
@@ -298,11 +307,33 @@ struct PlayView: View {
         }
     }
 
+    private var scanEditor: some View {
+        VStack(spacing:4) {
+            Monitor(surface:player.surface)
+                .overlay { ScanEditor(draft:$draft,live:player.live) }
+            HStack {
+                Button("Hủy") { finishScan(false) }.buttonStyle(.bordered)
+                Spacer()
+                Text("Kéo khung để di chuyển, kéo góc vàng để đổi cỡ.")
+                    .font(.caption).multilineTextAlignment(.center)
+                Spacer()
+                Button("Xong") { finishScan(true) }.buttonStyle(.borderedProminent)
+            }.padding(.horizontal,8)
+        }
+    }
+
+    private func finishScan(_ save: Bool) {
+        if save { player.live.confirmScan(draft) }
+        player.live.editingScan = false
+        editingScan = false
+    }
+
     private var gameplay: some View {
         GeometryReader { proxy in
             let portrait = proxy.size.height > proxy.size.width
             Group {
-                if portrait { upright(proxy.size) }
+                if editingScan { scanEditor }
+                else if portrait { upright(proxy.size) }
                 else { sideways }
             }
             .onChange(of:portrait) { _ in releasePad() }
@@ -314,7 +345,7 @@ struct PlayView: View {
             showCaptions = true
             DisplayPolicy.apply(landscape:landscape)
         }
-        .onDisappear { releasePad(); DisplayPolicy.apply(landscape:false) }
+        .onDisappear { finishScan(false); releasePad(); DisplayPolicy.apply(landscape:false) }
     }
 
     var body: some View {
@@ -373,6 +404,7 @@ private struct LiveSettings: View {
             Text("Trên").tag(2)
             Text("Toàn màn hình").tag(3)
             Text("Menu").tag(4)
+            Text("Tùy chỉnh").tag(5)
         }
         Toggle("Thay OCR bằng gửi âm thanh game đến Companion",isOn:$live.sendAudio)
         if !live.sendAudio {

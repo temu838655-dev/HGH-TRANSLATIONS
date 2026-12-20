@@ -118,6 +118,7 @@ public class Xbox extends Activity {
         region.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Quét phía dưới","Quét ở giữa","Quét phía trên"}));
         box.addView(region);
+        text(box,"Trong game, chạm Vùng quét để kéo khung trên ảnh tạm. Chọn Xong để áp dụng hoặc Hủy để giữ vùng cũ.",14,0xffffd48e);
         gemini=new CheckBox(this);
         gemini.setText("Gửi chữ vùng quét tới Google Gemini cho lần chia sẻ này · dùng khóa cá nhân, có thể mất phí");
         if(Gemini.has(this))box.addView(gemini);

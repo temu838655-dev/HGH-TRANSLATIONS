@@ -50,8 +50,9 @@ public class Play extends Activity {
     CheckBox stt,cloud,bilingual,useCompanion;
     android.speech.tts.TextToSpeech fallback;
     boolean ttsReady;
-    void speakFallback(String line){
-        if(ttsReady&&fallback!=null)fallback.speak(line,0,null,"vi");
+    void speakFallback(String line){speakFallback(line,line);}
+    void speakFallback(String line,String source){
+        if(ttsReady&&fallback!=null)CharacterSpeech.speak(this,fallback,line,source,"vi");
     }
     TextView status;
     FrameLayout root;
@@ -398,6 +399,28 @@ public class Play extends Activity {
         popup.show();
     }
 
+    private RoiEditor editor;
+    private void editScanArea(){
+        if(live==null||screen==null||editor!=null)return;
+        GameScreen target=screen;
+        LiveText session=live;
+        int padVisibility=target.controls.getVisibility();
+        target.controls.reset();
+        if(padVisibility==View.VISIBLE)target.controls.setVisibility(View.INVISIBLE);
+        target.toolbar.setVisibility(View.INVISIBLE);
+        TextView caption=target.videoArea.findViewWithTag("captions");
+        int oldVisibility=caption.getVisibility();
+        caption.setVisibility(View.INVISIBLE);
+        editor=new RoiEditor(this,session.region(),target.video,null,selection->{
+            target.removeView(editor);editor=null;
+            target.toolbar.setVisibility(View.VISIBLE);
+            target.controls.setVisibility(padVisibility);
+            caption.setVisibility(oldVisibility);
+            if(selection!=null&&live==session)session.setRegion(selection);
+        });
+        target.addView(editor,new FrameLayout.LayoutParams(-1,-1));
+    }
+
     private void subtitleTools(View anchor){
         TextView text=screen.videoArea.findViewWithTag("captions");
         if(text==null&&spoken!=null)text=spoken.caption;
@@ -407,6 +430,7 @@ public class Play extends Activity {
         Menu menu=popup.getMenu();
         boolean visible=captions.getVisibility()==View.VISIBLE;
         if(live!=null){
+            menu.add("Chỉnh vùng quét").setOnMenuItemClickListener(v->{editScanArea();return true;});
             String[] labels={"Dịch hết chữ","Dịch menu","Phụ đề dưới","Phụ đề giữa","Phụ đề trên"};
             int[] regions={-1,-2,70,38,5};
             for(int i=0;i<labels.length;i++){
@@ -422,8 +446,9 @@ public class Play extends Activity {
             else captions.setVisibility(visible?View.INVISIBLE:View.VISIBLE);
             return true;
         });
+        menu.add("Kiểu chữ và viền…").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"captions");return true;});
         for(int size:new int[]{14,18,22,26}){
-            menu.add("Cỡ chữ · "+size).setOnMenuItemClickListener(v->{captions.setTextSize(size);return true;});
+            menu.add("Cỡ chữ · "+size).setOnMenuItemClickListener(v->{SettingsPanel.prefs(this).edit().putInt("size",Math.round(size*100f/17)).apply();return true;});
         }
         popup.show();
     }
@@ -509,6 +534,7 @@ public class Play extends Activity {
     }
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
     void stopPlay(){
+        if(editor!=null)editor.cancel();
         if(spoken!=null){spoken.close();spoken=null;}
         if(fallback!=null){fallback.shutdown();fallback=null;ttsReady=false;duck=false;}
         if(live!=null){live.close();live=null;}
@@ -537,7 +563,7 @@ public class Play extends Activity {
         rt=(int)(255*Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS)));
         int x=axis(e,15),y=axis(e,16);hat=(x<0?16:x>0?32:0)|(y<0?64:y>0?128:0);return true;
     }
-    public void onBackPressed(){if(playing)stopPlay();else super.onBackPressed();}
+    public void onBackPressed(){if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
     protected void onStop(){super.onStop();stopPlay();}
     protected void onDestroy(){generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }

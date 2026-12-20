@@ -22,13 +22,20 @@ final class LiveText implements Runnable {
     private final TextRecognizer reader;
     private final Translator translator;
     private final Bitmap strip=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
-    private Bitmap large;
+    private Bitmap large,customBitmap;
+    private RectF custom;
+    RectF region(){return custom==null?RoiEditor.preset(band):new RectF(custom);}
+    void setRegion(RectF selected){
+        setRegion(-3);
+        custom=new RectF(selected);
+        setVisible(true);
+    }
     private final int interval,holdMillis;
     private long lastShown;
     private int revision;
     void setVisible(boolean visible){overlay.setVisibility(visible?View.VISIBLE:View.GONE);}
     void setRegion(int value){
-        band=value;signature=0;previous="";misses=0;revision++;
+        custom=null;band=value;signature=0;previous="";misses=0;revision++;
         overlay.setMaxLines(value<0?10:4);
         overlay.setText("");
         if(cloud!=null)cloud.submit(null,this);
@@ -50,10 +57,9 @@ final class LiveText implements Runnable {
         activity=owner;view=surface;
         cloud=owner.spoken;
         bilingual=owner.bilingual.isChecked();
-        overlay=new TextView(owner);
+        overlay=new CaptionView(owner);
         overlay.setTag("captions");
-        overlay.setTextColor(Color.WHITE);overlay.setTextSize(17*settings.getInt("size",100)/100f);overlay.setGravity(Gravity.CENTER);
-        overlay.setBackgroundColor(0xb0000000);overlay.setPadding(10,5,10,5);overlay.setMaxLines(4);
+        overlay.setMaxLines(4);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin=42;screen.addView(overlay,lp);
         switch(language){
@@ -91,13 +97,19 @@ final class LiveText implements Runnable {
         if(closed)return;
         if(view.getHeight()<10||!view.getHolder().getSurface().isValid()){next();return;}
         Rect bounds=view.getHolder().getSurfaceFrame();
-        int w=bounds.width(),h=bounds.height(),y=h*band/100;
+        int w=bounds.width(),h=bounds.height();
         int snapshot=revision;
         boolean full=band<0;
-        if(full&&large==null)large=Bitmap.createBitmap(1120,630,Bitmap.Config.ARGB_8888);
-        Bitmap bitmap=full?large:strip;
-        Rect roi=band==-1?new Rect(0,0,w,h):band==-2?new Rect(w/10,h/10,w-w/10,h-h/10):
-            new Rect(w/12,y,w-w/12,Math.min(h,y+h/4));
+        if(w<=0||h<=0){next();return;}
+        if(full&&custom==null&&large==null)large=Bitmap.createBitmap(1120,630,Bitmap.Config.ARGB_8888);
+        Rect roi=RoiEditor.pixels(region(),w,h);
+        if(custom!=null){
+            float scale=Math.min(1f,1120f/Math.max(roi.width(),roi.height()));
+            int cw=Math.max(1,Math.round(roi.width()*scale)),ch=Math.max(1,Math.round(roi.height()*scale));
+            if(customBitmap==null||customBitmap.getWidth()!=cw||customBitmap.getHeight()!=ch)
+                customBitmap=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);
+        }
+        Bitmap bitmap=custom!=null?customBitmap:full?large:strip;
         overlay.setMaxWidth((int)(view.getWidth()*(full?.92:.68)));
         try{PixelCopy.request(view,roi,bitmap,result->{
             if(closed)return;
@@ -134,7 +146,11 @@ final class LiveText implements Runnable {
     }
     void display(String text){
         lastShown=SystemClock.elapsedRealtime();
-        if(!closed)overlay.setText(bilingual&&!previous.equals(text)?previous+"\n"+text:text);
+        if(!closed){
+            String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
+            overlay.setText(shown);
+            TvSender.send(overlay.getContext(),shown);
+        }
     }
     // On network failure, try an installed ML Kit model without downloading on 5G.
     void local(String line,int id){
@@ -148,13 +164,13 @@ final class LiveText implements Runnable {
             if(closed||id!=cloud.seq)return;
             if(t.isSuccessful()){
                 display(t.getResult());
-                if(cloud.readAloud)activity.speakFallback(t.getResult());
+                if(cloud.readAloud)activity.speakFallback(t.getResult(),line);
             }else overlay.setText(line+"\nChưa có bản dịch ngoại tuyến");
         });
     }
     private void show(String text){
         display(text);
-        if(ready)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"live");
+        if(ready)CharacterSpeech.speak(activity,tts,text,previous,"live");
         next();
     }
     void close(){

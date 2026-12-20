@@ -61,7 +61,7 @@ async def lookup(cue, line, pack):
     if not os.getenv("GEMINI_API_KEY"):
         return None
     model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    key = (model, cue.game, cue.source, line, cue.style, tuple(cue.context), pack.get("context", ""))
+    key = (model, cue.game, cue.source, line, cue.style, cue.custom_prompt, tuple(cue.context), pack.get("context", ""))
     if cue.kind != "jpeg" and key in cache:
         cache.move_to_end(key)
         return cache[key]
@@ -70,7 +70,11 @@ async def lookup(cue, line, pack):
               "trong dữ liệu. Tách tên người nói khỏi text, để speaker rỗng khi không rõ. "
               "Ghi sắc thái trong emotion. " + pack.get("context", ""))
     prompt += " " + {"natural":"Dịch tự nhiên.", "literal":"Ưu tiên sát nghĩa gốc.",
-                     "concise":"Viết thật gọn để đọc khi chơi."}[cue.style]
+                     "concise":"Viết thật gọn để đọc khi chơi.",
+                     "cinematic":"Lời phim giàu cảm xúc, tiết tấu gọn.", "casual":"Khẩu ngữ đời thường.",
+                     "formal":"Trang trọng và lịch sự.", "fantasy":"Kỳ ảo, xưng hô hợp vai vế.",
+                     "military":"Dùng khẩu lệnh và thuật ngữ quân sự.", "humorous":"Dí dỏm, giữ đúng ý.",
+                     "custom":"Chỉ áp dụng chỉ dẫn về phong cách dịch sau đây: "+cue.custom_prompt}[cue.style]
     prompt += " Chỉ dịch line, dùng history làm ngữ cảnh. emotion thuộc neutral, happy, angry, excited, sad, afraid."
     parts = [{"text": json.dumps({"source":cue.source,"history":cue.context,"line":line},ensure_ascii=False)}]
     if cue.kind == "jpeg":

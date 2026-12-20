@@ -41,7 +41,11 @@ public final class XboxCaptions extends Service {
     };
     private WindowManager wm;
     private TextView caption;
-    private Button stop;
+    private LinearLayout tools;
+    private Button select;
+    private RoiEditor editor;
+    private volatile RectF custom;
+    private volatile boolean wantPreview;
     private MediaProjection projection;
     private VirtualDisplay display;
     private volatile ImageReader frames;
@@ -123,18 +127,26 @@ public final class XboxCaptions extends Service {
 
     private void showControls(){
         int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE;
-        stop=new Button(this);
+        Button stop=new Button(this);
         stop.setText(direct?"Gemini · Dừng dịch":"Dừng dịch");
         stop.setAllCaps(false);
         stop.setOnClickListener(v->stopSelf());
         WindowManager.LayoutParams button=new WindowManager.LayoutParams(-2,-2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,flags,PixelFormat.TRANSLUCENT);
         button.gravity=Gravity.TOP|Gravity.END;
-        wm.addView(stop,button);
-        caption=new TextView(this);
-        caption.setGravity(Gravity.CENTER);
-        caption.setTextColor(Color.WHITE);
-        caption.setTextSize(17);
+        tools=new LinearLayout(this);
+        select=new Button(this);
+        select.setAllCaps(false);
+        select.setText("Vùng quét");
+        select.setOnClickListener(v->{
+            if(wantPreview){resetPreview();return;}
+            wantPreview=true;
+            select.setText("Đang chờ hình · Hủy");
+        });
+        tools.addView(select);
+        tools.addView(stop);
+        wm.addView(tools,button);
+        caption=new CaptionView(this);
         caption.setMaxLines(3);
         caption.setBackgroundColor(0xdd071527);
         caption.setText("Đang chuẩn bị gói dịch Anh → Việt…");
@@ -144,6 +156,35 @@ public final class XboxCaptions extends Service {
         text.gravity=Gravity.CENTER_HORIZONTAL|(band==70?Gravity.TOP:Gravity.BOTTOM);
         text.alpha=.79f;
         wm.addView(caption,text);
+    }
+
+    private void resetPreview(){
+        wantPreview=false;
+        select.setText("Vùng quét");
+    }
+
+    // Freeze one frame locally so the rectangle maps to the actual shared window.
+    private void openEditor(ImageReader source,Bitmap snapshot){
+        if(closed||!wantPreview||source!=frames){busy.set(false);return;}
+        resetPreview();
+        editor=new RoiEditor(this,custom==null?RoiEditor.preset(band):custom,null,snapshot,selection->{
+            if(selection!=null){
+                custom=selection;previous="";misses=0;
+                caption.setText("");
+            }
+            wm.removeViewImmediate(editor);
+            editor=null;
+            caption.setVisibility(View.VISIBLE);
+            tools.setVisibility(View.VISIBLE);
+            busy.set(false);
+        });
+        try{
+            int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE;
+            wm.addView(editor,new WindowManager.LayoutParams(-1,-1,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,flags,PixelFormat.TRANSLUCENT));
+            tools.setVisibility(View.INVISIBLE);
+            caption.setVisibility(View.INVISIBLE);
+        }catch(RuntimeException failure){fail("Không thể mở vùng quét");}
     }
 
     @Override public void onConfigurationChanged(Configuration config){
@@ -165,6 +206,7 @@ public final class XboxCaptions extends Service {
         ImageReader old=frames;
         if(old!=null&&old.getWidth()==width&&old.getHeight()==height)return;
         try{
+            if(editor!=null)editor.cancel();
             int density=getResources().getDisplayMetrics().densityDpi;
             ImageReader next=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,3);
             frames=next;
@@ -192,7 +234,15 @@ public final class XboxCaptions extends Service {
             int w=image.getWidth(),h=image.getHeight(),y=h*band/100;
             Image.Plane plane=image.getPlanes()[0];
             if(plane.getPixelStride()!=4||h<8||w<8)return;
-            Bitmap crop=cropBand(plane.getBuffer(),plane.getRowStride(),w,h,y);
+            if(wantPreview){
+                Bitmap snapshot=cropRect(plane.getBuffer(),plane.getRowStride(),new Rect(0,0,w,h));
+                busy.set(true);
+                main.post(()->openEditor(reader,snapshot));
+                return;
+            }
+            RectF area=custom;
+            Bitmap crop=area==null?cropBand(plane.getBuffer(),plane.getRowStride(),w,h,y):
+                    cropRect(plane.getBuffer(),plane.getRowStride(),RoiEditor.pixels(area,w,h));
             busy.set(true);
             main.post(()->recognize(reader,crop));
         }catch(RuntimeException e){
@@ -201,7 +251,11 @@ public final class XboxCaptions extends Service {
     }
 
     static Bitmap cropBand(ByteBuffer pixels,int stride,int w,int h,int y){
-        int x=w/12,width=w-2*x,height=h/4;
+        return cropRect(pixels,stride,new Rect(w/12,y,w-w/12,y+h/4));
+    }
+
+    static Bitmap cropRect(ByteBuffer pixels,int stride,Rect region){
+        int x=region.left,y=region.top,width=region.width(),height=region.height();
         ByteBuffer source=pixels.duplicate();
         ByteBuffer roi=ByteBuffer.allocateDirect(width*height*4);
         for(int row=0;row<height;row++){
@@ -236,7 +290,7 @@ public final class XboxCaptions extends Service {
                     String text=Gemini.translate(getApplicationContext(),line,game,style);
                     if(text==null||text.trim().isEmpty())throw new java.io.IOException();
                     main.post(()->{
-                        if(!closed&&reader==frames){previous=line;caption.setText(text);}
+                        if(!closed&&reader==frames){previous=line;caption.setText(text);TvSender.send(this,text);}
                         busy.set(false);
                     });
                 }catch(Exception failure){
@@ -252,6 +306,7 @@ public final class XboxCaptions extends Service {
             if(!closed&&reader==frames){
                 previous=line;
                 caption.setText(result.isSuccessful()?result.getResult():line+"\nChưa có bản dịch ngoại tuyến");
+                if(result.isSuccessful())TvSender.send(this,result.getResult());
             }
             busy.set(false);
         });
@@ -277,7 +332,8 @@ public final class XboxCaptions extends Service {
         if(recognizer!=null)recognizer.close();
         if(translator!=null)translator.close();
         if(caption!=null&&caption.isAttachedToWindow())wm.removeViewImmediate(caption);
-        if(stop!=null&&stop.isAttachedToWindow())wm.removeViewImmediate(stop);
+        if(editor!=null&&editor.isAttachedToWindow())wm.removeViewImmediate(editor);
+        if(tools!=null&&tools.isAttachedToWindow())wm.removeViewImmediate(tools);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }

@@ -171,6 +171,8 @@ struct GoldPlayBar: View {
     @Binding var dim: Bool
     @Binding var muted: Bool
     let release: () -> Void
+    let editScan: () -> Void
+    @State private var styling = false
     @State private var help = false
 
     private func icon(_ name: String, active: Bool = false) -> some View {
@@ -187,7 +189,9 @@ struct GoldPlayBar: View {
                 Text("Hãy chọn ngôn ngữ trước khi kết nối.")
             } else {
                 Toggle("Hiện phụ đề",isOn:$showCaptions)
+                Button("Kiểu phụ đề") { styling = true }
                 if !live.sendAudio {
+                    Button("Chỉnh vùng quét") { editScan() }
                     Toggle("Song ngữ",isOn:$live.bilingual)
                     Picker("Cỡ chữ",selection:$live.fontScale) {
                         Text("80%").tag(0.8)
@@ -202,6 +206,7 @@ struct GoldPlayBar: View {
                         Text("Phía trên").tag(2)
                         Text("Dịch hết chữ").tag(3)
                         Text("Dịch menu").tag(4)
+                        Text("Tùy chỉnh").tag(5)
                     }
                 }
             }
@@ -230,6 +235,14 @@ struct GoldPlayBar: View {
         .frame(height:46)
         .background(.black.opacity(0.82),in:Capsule())
         .overlay(Capsule().stroke(rim).allowsHitTesting(false))
+        .sheet(isPresented:$styling) {
+            NavigationStack {
+                Form { CaptionStyleControls(scale:$live.fontScale) }
+                    .navigationTitle("Kiểu phụ đề").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Xong") { styling = false } }
+            }.preferredColorScheme(.dark)
+        }
+        .onChange(of:live.fontScale) { size in UserDefaults.standard.set(size,forKey:"hgh.size") }
         .alert("Điều khiển khi chơi",isPresented:$help) {
             Button("Đã hiểu",role:.cancel) {}
         } message: {

@@ -55,8 +55,8 @@ public final class WebVideo extends Activity {
             }
         });
         root.addView(site,new LinearLayout.LayoutParams(-1,0,1));
-        output=new TextView(this);output.setTextSize(18);output.setMaxLines(4);output.setGravity(Gravity.CENTER);
-        output.setTextColor(0xffffd489);output.setMinHeight(160);root.addView(output);
+        output=new CaptionView(this);output.setMaxLines(4);
+        output.setMinHeight(160);root.addView(output);
         open.setOnClickListener(v->{
             Uri target=Uri.parse(url.getText().toString().trim());
             if(!secure(target)){url.setError("Cần địa chỉ HTTPS");return;}
@@ -88,18 +88,23 @@ public final class WebVideo extends Activity {
                     if(line.isEmpty()){output.setText("");return;}
                     waiting=true;int id=++generation;
                     if(gemini)worker.execute(()->remote(line,id));
-                    else local.translate(line).addOnCompleteListener(t->display(id,t.isSuccessful()?t.getResult():line));
+                    else local.translate(line).addOnCompleteListener(t->display(id,t.isSuccessful()?t.getResult():line,t.isSuccessful()));
                 }catch(JSONException ignored){}
             });
         }
     };
-    private void display(int id,String text){waiting=false;if(id==generation)output.setText(text);}
+    private void display(int id,String text,boolean translated){
+        waiting=false;
+        if(id!=generation)return;
+        output.setText(text);
+        if(translated)TvSender.send(this,text);
+    }
     private void remote(String line,int id){
         HttpsURLConnection c=null;
         try{
             if(direct){
                 String translated=Gemini.translate(this,line,game,SettingsPanel.prefs(this).getString("style."+game,"natural"));
-                ui.post(()->display(id,translated));
+                ui.post(()->display(id,translated,true));
                 return;
             }
             c=(HttpsURLConnection)new URL(new URL(endpoint),"/v1/cue").openConnection();
@@ -107,14 +112,17 @@ public final class WebVideo extends Activity {
             c.setDoOutput(true);c.setRequestMethod("POST");c.setRequestProperty("Content-Type","application/json");
             c.setRequestProperty("Authorization","Bearer "+key);
             JSONObject body=new JSONObject().put("seq",id).put("data",line).put("engine","gemini").put("game",game);
+            String style=SettingsPanel.prefs(this).getString("style."+game,"natural");
+            body.put("style",style);
+            if("custom".equals(style))body.put("custom_prompt",SettingsPanel.prefs(this).getString("prompt."+game,""));
             try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes("UTF-8"));}
             try(InputStream in=c.getInputStream()){
                 ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
                 while((n=in.read(buf))!=-1){if(b.size()+n>65536)throw new IOException();b.write(buf,0,n);}
                 String text=new JSONObject(b.toString("UTF-8")).getString("text");
-                ui.post(()->display(id,text));
+                ui.post(()->display(id,text,true));
             }
-        }catch(Exception error){ui.post(()->display(id,"Gemini không khả dụng"));}
+        }catch(Exception error){ui.post(()->display(id,"Gemini không khả dụng",false));}
         finally{if(c!=null)c.disconnect();}
     }
     protected void onResume(){super.onResume();active=true;site.onResume();ui.post(tick);}

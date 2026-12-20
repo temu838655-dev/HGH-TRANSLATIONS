@@ -72,6 +72,18 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(caption.waitForExistence(timeout:30))
         XCTAssertTrue(caption.label.contains("Nam"))
         expectLayout(app, portrait: true)
+        let regions = app.buttons["Phụ đề và vùng quét"]
+        for action in ["Hủy","Xong"] {
+            XCTAssertTrue(regions.waitForExistence(timeout:5))
+            regions.tap()
+            let edit = app.buttons["Chỉnh vùng quét"]
+            XCTAssertTrue(edit.waitForExistence(timeout:5))
+            edit.tap()
+            let finish = app.buttons[action]
+            XCTAssertTrue(finish.waitForExistence(timeout:5))
+            finish.tap()
+        }
+        XCTAssertTrue(caption.waitForExistence(timeout:30))
         app.buttons["rotateGameplay"].tap()
         expectLayout(app, portrait: false)
         app.buttons["Kết thúc"].tap()

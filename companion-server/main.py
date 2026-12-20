@@ -83,8 +83,9 @@ ShortText = Annotated[str, Field(min_length=1, max_length=80)]
 
 class Cue(BaseModel):
     engine: Literal["gemini"] = "gemini"
-    style: Literal["natural","literal","concise"] = "natural"
+    style: Literal["natural","literal","concise","cinematic","casual","formal","fantasy","military","humorous","custom"] = "natural"
     context: list[Annotated[str, Field(max_length=4096)]] = Field(default_factory=list, max_length=6)
+    custom_prompt: str = Field(default="", max_length=1000)
     cast: dict[ShortText,ShortText] = Field(default_factory=dict, max_length=128)
     emotion: bool = False
     game: str = Field(default="default", pattern=r"^[a-zA-Z0-9_-]{1,64}$")

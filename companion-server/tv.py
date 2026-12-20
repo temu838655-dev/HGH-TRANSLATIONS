@@ -31,14 +31,18 @@ def publish(game, text):
 @router.websocket("/tv/live")
 async def captions(ws: WebSocket):
     channel = _channel()
-    if not channel or ws.headers.get("origin") != "https://" + ws.headers.get("host", ""):
+    origin = ws.headers.get("origin", "")
+    same = origin == "https://" + ws.headers.get("host", "")
+    if not same and origin not in ("", "null", "file://") and not origin.startswith(("app://", "widget://")):
         await ws.close(code=1008)
         return
     await ws.accept()
     queue = asyncio.Queue(maxsize=1)
     try:
         key = await asyncio.wait_for(ws.receive_text(), 8)
-        if not secrets.compare_digest(key.encode(), os.environ["HGH_TV_TOKEN"].encode()):
+        if key == "PAIR":
+            return await _paired(ws)
+        if not same or not channel or not secrets.compare_digest(key.encode(), os.environ["HGH_TV_TOKEN"].encode()):
             await ws.close(code=1008)
             return
         _viewers.add(queue)
@@ -111,3 +115,103 @@ document.getElementById('connect').onclick=function(){
   };
 };
 </script></html>"""
+
+
+# Paired receivers have private queues, independent of the legacy game broadcast.
+from pathlib import Path
+from fastapi import Header
+from pydantic import BaseModel, Field
+
+_pending = {}
+_sessions = {}
+
+
+class Pair(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{8}$")
+
+
+class Style(BaseModel):
+    size: int = Field(default=100, ge=50, le=200)
+    color: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
+    outline: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+    width: int = Field(default=2, ge=0, le=8)
+
+
+class Caption(BaseModel):
+    text: str = Field(min_length=1, max_length=4096)
+    style: Style = Field(default_factory=Style)
+
+
+@router.get("/tv/pair")
+async def receiver():
+    page = Path(__file__).resolve().parents[1] / "app/tv-web/index.html"
+    nonce = secrets.token_urlsafe(24)
+    return HTMLResponse(page.read_text(encoding="utf8").replace('nonce="NONCE"', f'nonce="{nonce}"'),
+        headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer",
+        "Content-Security-Policy":f"default-src 'none'; connect-src wss:; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; frame-ancestors 'none'"})
+
+
+@router.post("/tv/pair")
+async def pair(body: Pair, authorization: str = Header("")):
+    key = os.getenv("HGH_TOKEN","")
+    if len(key)<24 or not secrets.compare_digest(authorization.encode(), ("Bearer "+key).encode()):
+        raise HTTPException(401)
+    future = _pending.pop(body.code, None)
+    if not future or future.done():
+        raise HTTPException(404)
+    session = secrets.token_urlsafe(32)
+    _sessions[session] = asyncio.Queue(maxsize=1)
+    future.set_result(session)
+    return {"session": session}
+
+
+def _send(auth, data):
+    queue = _sessions.get(auth[7:]) if auth.startswith("Bearer ") else None
+    if queue is None:
+        raise HTTPException(401)
+    if queue.full():
+        queue.get_nowait()
+    queue.put_nowait(data)
+    return {"ok":True}
+
+
+@router.post("/tv/caption")
+async def caption(body: Caption, authorization: str = Header("")):
+    return _send(authorization, body.model_dump())
+
+
+@router.post("/tv/disconnect")
+async def disconnect(authorization: str = Header("")):
+    result = _send(authorization, None)
+    _sessions.pop(authorization[7:], None)
+    return result
+
+
+async def _paired(ws):
+    if len(_pending)+len(_sessions)>=64 or len(os.getenv("HGH_TOKEN",""))<24:
+        return await ws.close(code=1008)
+    code = f"{secrets.randbelow(100000000):08d}"
+    while code in _pending:
+        code = f"{secrets.randbelow(100000000):08d}"
+    future = asyncio.get_running_loop().create_future()
+    _pending[code] = future
+    try:
+        await ws.send_json({"code":code})
+        session = await asyncio.wait_for(future, 180)
+        queue = _sessions[session]
+        await ws.send_json({"ready":True})
+        end = time.monotonic()+8*3600
+        while time.monotonic()<end:
+            try:
+                data = await asyncio.wait_for(queue.get(), 10)
+                if data is None:
+                    break
+            except asyncio.TimeoutError:
+                data = {"ping":True}
+            await asyncio.wait_for(ws.send_json(data), 3)
+        await ws.close()
+    finally:
+        if _pending.get(code) is future:
+            _pending.pop(code)
+        if future.done() and not future.cancelled():
+            _sessions.pop(future.result(), None)

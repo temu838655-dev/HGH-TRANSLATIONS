@@ -64,6 +64,8 @@ enum SettingsPage: String, CaseIterable {
     @AppStorage("hgh.accelerate") private var accelerate = false
     @AppStorage("hgh.game") private var game = "default"
     @State private var style = "natural"
+    @State private var customInstruction = ""
+    @State private var timbres = [String:CharacterTimbre]()
     @State private var actor = ""
     @State private var casting = [String:String]()
     @State private var prompt = ""
@@ -183,11 +185,7 @@ enum SettingsPage: String, CaseIterable {
                 Text("Giữ câu sau khi chữ biến mất · \(Int(hold)) giây")
                 Slider(value:$hold,in:0...8,step:1)
             }
-            Section("Cỡ chữ phụ đề") {
-                Text("Cỡ chữ · \(Int((scale*100).rounded()))%")
-                Slider(value:$scale,in:0.7...1.8,step:0.05)
-                Text("Theo tôi, đi lối này!").font(.system(size:17*scale,weight:.semibold)).foregroundStyle(gold)
-            }
+            CaptionStyleControls(scale:$scale)
             Section("Nhận dạng hình ảnh") {
                 Picker("Cách đọc",selection:$fast) {
                     Text("Kỹ").tag(false)
@@ -210,45 +208,85 @@ enum SettingsPage: String, CaseIterable {
                         let id = live.game
                         let d = UserDefaults.standard
                         d.set(saved.filter { $0 != id && $0 != "default" },forKey:"hgh.profiles")
-                        for prefix in ["hgh.cast.", "hgh.style."] { d.removeObject(forKey:prefix+id) }
+                        for prefix in ["hgh.cast.", "hgh.style.", "hgh.customPrompt.", "hgh.timbre."] { d.removeObject(forKey:prefix+id) }
                         live.game = "default"
                     }
                 }
             }
-            Section {
-                Picker("Phong cách dịch",selection:$style) {
-                    Text("Tự nhiên").tag("natural")
-                    Text("Sát nghĩa").tag("literal")
-                    Text("Ngắn gọn").tag("concise")
-                }.onChange(of:style) { value in UserDefaults.standard.set(value,forKey:"hgh.style."+live.game) }
-                Text("Áp dụng cho Gemini.").foregroundStyle(.secondary)
-            }
+            translationStyle
             castEditor
+        }
+    }
+    private var translationStyle: some View {
+        Section("Phong cách Gemini") {
+            Picker("Phong cách dịch",selection:Binding(get:{style},set:{ value in
+                style = value
+                UserDefaults.standard.set(value,forKey:"hgh.style."+live.game)
+            })) {
+                ForEach(DialogueStyle.allCases,id:\.rawValue) { item in
+                    Text(item.label).tag(item.rawValue)
+                }
+            }.accessibilityIdentifier("gameTranslationStyle")
+            Text((DialogueStyle(rawValue:style) ?? .natural).guidance)
+                .font(.footnote).foregroundStyle(.secondary)
+            if style == "custom" {
+                TextEditor(text:Binding(get:{customInstruction},set:{ value in
+                    customInstruction = String(value.unicodeScalars.prefix(1000))
+                    UserDefaults.standard.set(customInstruction,forKey:"hgh.customPrompt."+live.game)
+                })).frame(minHeight:106).accessibilityLabel("Chỉ dẫn dịch cho trò chơi")
+                Text("\(customInstruction.unicodeScalars.count)/1000 · Chỉ dẫn này được gửi cùng lời thoại khi dịch bằng Gemini. Để trống để dùng văn phong tự nhiên.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
     private func loadProfile() {
         style = GameProfiles.style(live.game)
+        customInstruction = DialogueStyle.customText(live.game)
         casting = GameProfiles.cast(live.game)
+        timbres = CharacterTimbre.all(live.game)
+        actor = ""
+    }
+    private func saveCast() {
+        UserDefaults.standard.set(casting,forKey:"hgh.cast."+live.game)
+        CharacterTimbre.save(timbres,game:live.game)
     }
     private var castEditor: some View {
         Section("Giọng theo nhân vật") {
             Text(GameProfiles.title(live.game)).foregroundStyle(.secondary)
+            Text("Dùng tên đứng trước dấu hai chấm hoặc gạch ngang trong phụ đề. Chạm tên để chỉnh giọng. Bật Đọc phụ đề để nghe khi chơi.")
+                .font(.footnote).foregroundStyle(.secondary)
             HStack {
-                TextField("Tên nhân vật",text:$actor)
+                TextField("Tên nhân vật",text:$actor).autocorrectionDisabled()
                 Button("Thêm") {
                     let name = String(actor.trimmingCharacters(in:.whitespacesAndNewlines).prefix(48))
-                    if !name.isEmpty && casting[name] == nil { casting[name] = "Minh Quân" }
+                    guard !name.isEmpty, !casting.keys.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+                    casting[name] = "Minh Quân"
                     actor = ""
-                }.disabled(casting.count >= 32)
+                    saveCast()
+                }.disabled(casting.count >= 128 || actor.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
             ForEach(casting.keys.sorted(), id:\.self) { name in
-                Picker(name,selection:Binding(get:{casting[name] ?? "Minh Quân"},set:{casting[name]=$0})) {
-                    ForEach(live.names.dropFirst().map { $0 },id:\.self) { label in
-                        Text(label).tag(label.components(separatedBy:" · ").last ?? "")
+                NavigationLink {
+                    CharacterEditor(name:name, choices:Array(live.names.dropFirst()),
+                        serverVoice:Binding(get:{ casting[name] ?? "Minh Quân" },set:{ casting[name]=$0; saveCast() }),
+                        local:Binding(get:{ timbres[name] ?? CharacterTimbre() },set:{ timbres[name]=$0; saveCast() }))
+                } label: {
+                    HStack {
+                        Text(name)
+                        Spacer()
+                        Text(voice > 0 && engine == "gemini" && !live.personalKey
+                             ? (casting[name] ?? "") : String(format:"%.0f%%",(timbres[name]?.pitch ?? 1)*100))
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
-                }.swipeActions { Button("Xóa",role:.destructive) { casting.removeValue(forKey:name) } }
+                }.swipeActions {
+                    Button("Xóa",role:.destructive) {
+                        casting.removeValue(forKey:name)
+                        timbres.removeValue(forKey:name)
+                        saveCast()
+                    }
+                }
             }
-        }.onChange(of:casting) { value in UserDefaults.standard.set(value,forKey:"hgh.cast."+live.game) }
+        }
     }
     private var voices: some View {
         Group {
@@ -272,7 +310,8 @@ enum SettingsPage: String, CaseIterable {
                 Button(previewing ? "Đang chuẩn bị…" : "Nghe thử") { Task { await audition() } }.disabled(previewing)
                 if !prompt.isEmpty { Text(prompt).font(.footnote).foregroundStyle(.secondary) }
             }
-            if voice > 0 { serverFields; castEditor }
+            if voice > 0 { serverFields }
+            castEditor
         }
     }
     @MainActor private func audition() async {
@@ -310,19 +349,8 @@ enum SettingsPage: String, CaseIterable {
     }
     private var television: some View {
         Group {
-            Section("Trình duyệt TV") {
-                Text("1. Kết nối TV và Companion trong mạng riêng. Cấu hình HGH_TV_TOKEN và HGH_TV_GAME trên máy chủ.")
-                Text("2. Trên TV, mở địa chỉ dưới đây và nhập mã TV riêng.")
-                if let base = URL(string: live.server),base.scheme=="https",base.host != nil,
-                   let url = URL(string:"/tv",relativeTo:base)?.absoluteURL {
-                    Text(url.absoluteString).foregroundStyle(gold).textSelection(.enabled)
-                } else { Text("Nhập địa chỉ HTTPS của Companion bên dưới.").foregroundStyle(.secondary) }
-                Text("3. Chọn Gemini qua Companion (không dùng khóa cá nhân) và dùng đúng mã game.")
-                LabeledContent("Mã game",value:live.game)
-                Text("TV nhận phụ đề qua trình duyệt. Để vừa xem HDMI vừa đọc, cần chia màn hình hoặc dùng màn hình thứ hai.").font(.footnote).foregroundStyle(.secondary)
-            }
-            serverFields
-            row(.translation,"character.book.closed")
+            TVPairing()
+            row(.captions,"captions.bubble")
         }
     }
 }

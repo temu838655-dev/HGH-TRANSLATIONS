@@ -39,6 +39,11 @@ public class SmokeTest {
     }
     onView(withTagValue(is((Object)"captions"))).check(matches(withText(containsString("Nam"))));
     awaitLayout(false);
+    for(String action:new String[]{"Hủy","Xong"}){
+        onView(withContentDescription("Phụ đề và vùng dịch")).perform(click());
+        onView(withText("Chỉnh vùng quét")).perform(click());
+        onView(withText(action)).perform(click());
+    }
     onView(withContentDescription("rotateGameplay")).perform(click());
     awaitLayout(true);
     // The decor can resize before WindowManager updates the visible display frame.

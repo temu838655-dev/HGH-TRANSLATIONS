@@ -45,3 +45,21 @@ class TVTests(unittest.TestCase):
                 self.assertEqual(ws.receive_json(), {"ready": True})
                 client.portal.call(tv.publish, "default", "Xin chào")
                 self.assertEqual(ws.receive_json(), {"text": "Xin chào"})
+
+    def test_private_pair(self):
+        with TestClient(app, base_url="https://testserver") as client:
+            with client.websocket_connect("/tv/live",headers={"origin":"https://testserver"}) as ws:
+                ws.send_text("PAIR")
+                code = ws.receive_json()
+                self.assertRegex(code["code"], r"^[0-9]{8}$")
+                self.assertEqual(client.post("/tv/pair",json=code).status_code,401)
+                auth = {"Authorization":"Bearer "+"s"*32}
+                session = client.post("/tv/pair",json=code,headers=auth).json()["session"]
+                self.assertTrue(ws.receive_json()["ready"])
+                self.assertEqual(client.post("/tv/pair",json=code,headers=auth).status_code,404)
+                headers = {"Authorization":"Bearer "+session}
+                body = {"text":"Chào bạn", "style":{"size":120,"width":3,"color":"#FFD487","outline":"#111111"}}
+                self.assertEqual(client.post("/tv/caption",json=body,headers=headers).status_code,200)
+                self.assertEqual(ws.receive_json(),body)
+                client.post("/tv/disconnect",headers=headers)
+                self.assertEqual(client.post("/tv/caption",json=body,headers=headers).status_code,401)

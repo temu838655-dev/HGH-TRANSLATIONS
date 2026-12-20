@@ -14,7 +14,7 @@ import org.json.JSONObject;
 
 final class SettingsPanel {
     static final String[] VOICES={"Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"};
-    private static final String[] STYLE={"natural","literal","concise"};
+    private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","humorous","custom"};
     private static final int GOLD=0xffffd48c, INK=0xff131316, WHITE=0xfff8f6f2;
     private final Activity owner;
     private final Dialog sheet;
@@ -202,7 +202,18 @@ final class SettingsPanel {
         toggle("Hiện câu gốc","bilingual",false);
         toggle("Giữ câu đủ lâu để đọc","hold",true);
         slider("Thời gian giữ tối thiểu","seconds",2,8,4," giây");
+        card("KIỂU PHỤ ĐỀ");
+        CaptionView example=new CaptionView(owner);
+        example.setTag("captionPreview");
+        example.setText("Này, đợi đã!\nCùng mở cánh cửa này nhé.");
+        group.addView(example,new LinearLayout.LayoutParams(-1,-2));
         slider("Cỡ chữ","size",70,160,100,"%");
+        help("Màu chữ");
+        choose(CaptionView.NAMES,CaptionView.index(p,"captionColor",0),n->p.edit().putInt("captionColor",n).apply());
+        help("Màu viền chữ");
+        choose(CaptionView.NAMES,CaptionView.index(p,"captionEdge",1),n->p.edit().putInt("captionEdge",n).apply());
+        slider("Độ dày viền","captionStroke",0,4,1," dp");
+        help("Chọn 0 để tắt viền. Thay đổi áp dụng ngay cho phụ đề trong game, video web và lớp dịch nổi.");
         card("NHẬN DIỆN CHỮ");
         slider("Số lần quét mỗi giây","frequency",1,6,3,"");
         help("Giảm tần suất khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
@@ -264,13 +275,24 @@ final class SettingsPanel {
         String id=p.getString("game","default");
         card("HỒ SƠ ĐANG DÙNG");
         group.addView(label(p.getString("gameTitle","Mặc định"),18,WHITE));help(id);
-        choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
+        Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
+        EditText prompt=new EditText(owner);
+        prompt.setHint("Ví dụ: Dùng ta và ngươi, giữ nguyên tên kỹ năng.");
+        prompt.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1000)});
+        prompt.setText(p.getString("prompt."+id,""));group.addView(prompt);
+        action("Lưu và dùng prompt riêng",()->{
+            String value=prompt.getText().toString().trim();
+            if(value.isEmpty()){prompt.setError("Nhập cách dịch bạn muốn");return;}
+            p.edit().putString("prompt."+id,value).putString("style."+id,"custom").apply();
+            tone.setSelection(STYLE.length-1);toast("Đã lưu cho game này");
+        });
+        help("Phong cách và prompt áp dụng khi dịch bằng Gemini. Không nhập thông tin bí mật.");
         action("Chọn trong Kho game   ›",()->{sheet.dismiss();owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));});
         link("Giọng theo nhân vật","cast");
         if(!id.equals("default"))action("Xóa hồ sơ này",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của hồ sơ này?").setNegativeButton("Hủy",null)
             .setPositiveButton("Xóa",(d,w)->{
                 Set<String> known=new HashSet<>(p.getStringSet("known",Collections.emptySet()));known.remove(id);
-                p.edit().remove("cast."+id).remove("style."+id).remove("title."+id).putStringSet("known",known).apply();
+                p.edit().remove("cast."+id).remove("prompt."+id).remove("style."+id).remove("title."+id).putStringSet("known",known).apply();
                 select(owner,"default","Mặc định");sheet.dismiss();
             }).show());
         card("ĐỔI HỒ SƠ");
@@ -292,7 +314,7 @@ final class SettingsPanel {
             try{saved.put(name,voices.getSelectedItem().toString().split(" · ")[1]);}catch(Exception e){return;}
             p.edit().putString(key,saved.toString()).apply();sheet.dismiss();show(owner,"cast");
         });
-        help("Gán giọng theo đúng tên trong lời thoại. Chạm vào một dòng bên dưới để bỏ gán.");
+        help("Gán theo tên trước dấu hai chấm hoặc gạch ngang. ViNeu cần Companion. Trên máy, giọng và cao độ tùy bộ giọng tiếng Việt đã cài. Chạm vào một dòng bên dưới để bỏ gán.");
         Iterator<String> names=saved.keys();
         while(names.hasNext()){
             String name=names.next();action(name+"  ·  "+saved.optString(name)+"   ×",()->{
@@ -301,17 +323,40 @@ final class SettingsPanel {
         }
     }
     private void tv(){
-        card("KẾT NỐI QUA COMPANION");
-        String server=p.getString("server","");
-        help("1. Chọn Gemini. Trên máy chủ, đặt HGH_TV_GAME là "+p.getString("game","default")+" và tạo mã HGH_TV_TOKEN riêng.");
-        help("2. Kết nối TV cùng mạng, truy cập địa chỉ dưới đây và nhập mã TV.");
-        String url=server.isEmpty()?"https://máy-chủ-companion/tv":Uri.parse(server).buildUpon().path("/tv").build().toString();
-        TextView value=label(url,16,GOLD);value.setTextIsSelectable(true);group.addView(value);
-        if(!server.isEmpty())action("Mở thử trên điện thoại",()->{
-            try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
+        sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        card("GHÉP ĐÔI VỚI TV");
+        help("Trên trình duyệt TV, mở địa chỉ HTTPS của Companion kèm /tv/pair. Nhập mã 8 chữ số hiện trên TV vào điện thoại.");
+        String connected=TvSender.address();
+        EditText host=new EditText(owner);
+        host.setSingleLine(true);host.setSaveEnabled(false);host.setHint("https://máy-chủ-companion");
+        host.setText(connected.isEmpty()?p.getString("server",""):connected);
+        group.addView(host);
+        EditText key=new EditText(owner);
+        key.setSingleLine(true);key.setSaveEnabled(false);key.setInputType(129);
+        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        key.setHint("Mã Companion (HGH_TOKEN)");group.addView(key);
+        EditText code=new EditText(owner);
+        code.setSingleLine(true);code.setSaveEnabled(false);code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+        code.setHint("Mã TV 8 chữ số");group.addView(code);
+        help("Khi ghép, phụ đề game, video web và dịch nổi sẽ gửi tới TV qua máy chủ này cho đến khi ngắt hoặc phiên hết hạn. Không lưu mã trên máy.");
+        TextView status=label(connected.isEmpty()?"Chưa ghép TV":"Đã kết nối TV · "+connected,15,GOLD);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        group.addView(status);
+        TvSender.Report report=message->{if(sheet.isShowing())status.setText(message);};
+        action("Ghép TV",()->{
+            String token=key.getText().toString().trim();
+            String digits=code.getText().toString();
+            key.getText().clear();code.getText().clear();
+            TvSender.pair(host.getText().toString(),token,digits,report);
         });
-        link("Thiết lập máy chủ","engine");
-        help("Trang TV nhận phụ đề cùng mã game qua mạng riêng. Không thể phủ lên đầu vào HDMI bằng trình duyệt.");
+        action("Gửi phụ đề thử",()->TvSender.test(owner,report));
+        action("Ngắt kết nối TV",()->TvSender.disconnect(report));
+        link("Kiểu phụ đề","captions");
+        help("Trang TV chỉ hiển thị phụ đề trong trình duyệt. Muốn phủ chữ lên hình HDMI cần thiết bị hỗ trợ lớp phủ.");
+        card("KÊNH COMPANION CŨ");
+        help("Nếu máy chủ đã đặt HGH_TV_GAME và HGH_TV_TOKEN riêng, mở /tv trên TV rồi nhập mã kênh. Chế độ này chỉ nhận câu dịch qua Companion.");
     }
     private void toast(String message){Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}
 }

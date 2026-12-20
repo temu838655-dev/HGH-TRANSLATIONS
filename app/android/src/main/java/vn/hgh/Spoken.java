@@ -43,7 +43,7 @@ final class Spoken {
         url=new URL(new URL(host),"/v1/cue");
         if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||key.length()<24)throw new IllegalArgumentException();
         if(textMode){caption=null;return;}
-        caption=new TextView(owner);caption.setTextColor(-1);caption.setTextSize(17*prefs.getInt("size",100)/100f);caption.setBackgroundColor(0xb0000000);
+        caption=new CaptionView(owner);
         caption.setText("Đang chờ thoại từ game…");caption.setMaxLines(4);caption.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         p.bottomMargin=45;parent.addView(caption,p);
@@ -80,12 +80,12 @@ final class Spoken {
                 owner.runOnUiThread(()->{
                     if(closed||seq!=current)return;
                     target.display(text);
-                    if(readAloud)owner.speakFallback(text);
+                    if(readAloud)owner.speakFallback(text,input);
                 });
                 return;
             }
             byte[] payload=new JSONObject().put("seq",current).put("kind",textMode?"text":"pcm").put("game",game).put("source",language)
-                .put("engine","gemini").put("style",style).put("emotion",emotion)
+                .put("engine","gemini").put("style",style).put("custom_prompt","custom".equals(style)?SettingsPanel.prefs(owner).getString("prompt."+game,""):"").put("emotion",emotion)
                 .put("context",new org.json.JSONArray(history)).put("cast",new JSONObject(cast))
                 .put("voice",preset).put("speed",speed).put("data",input).toString().getBytes("UTF-8");
             HttpsURLConnection conn=(HttpsURLConnection)url.openConnection();
@@ -100,11 +100,11 @@ final class Spoken {
             byte[] wav=result.has("wav")?Base64.decode(result.getString("wav"),Base64.DEFAULT):null;
             owner.runOnUiThread(()->{
                 if(closed||seq!=current)return;
-                if(textMode)target.display(text);else caption.setText(text);
+                if(textMode)target.display(text);else {caption.setText(text);TvSender.send(owner,text);}
                 if(player!=null){player.release();player=null;owner.duck=false;}
                 if(owner.fallback!=null)owner.fallback.stop();
                 if(wav!=null)play(wav,text);
-                else if(readAloud)owner.speakFallback(text);
+                else if(readAloud)owner.speakFallback(text,input);
                 if(!textMode)caption.postDelayed(()->{if(!closed&&seq==current)caption.setText("");},hold);
             });
         }catch(Exception e){

@@ -6,6 +6,23 @@ import Translation
 @MainActor final class Live: ObservableObject {
     @Published var source = "off"
     @Published var band = 0 { didSet { if band != oldValue { resetScan() } } }
+    @Published var videoAspect: CGFloat = 16.0 / 9.0
+    var editingScan = false
+    private var custom = CGRect(x:0.08,y:0.70,width:0.84,height:0.25)
+    var scanArea: CGRect {
+        switch band {
+        case 3: return CGRect(x:0,y:0,width:1,height:1)
+        case 4: return CGRect(x:0.02,y:0.08,width:0.96,height:0.84)
+        case 5: return custom
+        default: return CGRect(x:0.08,y:[0.70,0.375,0.05][band],width:0.84,height:0.25)
+        }
+    }
+    func confirmScan(_ area: CGRect) {
+        custom = area
+        UserDefaults.standard.set(try? JSONEncoder().encode(area),forKey:"hgh.scanArea")
+        band = 5
+        resetScan()
+    }
     @Published var speak = false
     @Published var text = ""
     @Published var pending = ""
@@ -34,6 +51,11 @@ import Translation
     private var contextSize = 2
     init() {
         let d = UserDefaults.standard
+        if let data = d.data(forKey:"hgh.scanArea"), let area = try? JSONDecoder().decode(CGRect.self,from:data),
+           !area.isEmpty, CGRect(x:0,y:0,width:1,height:1).contains(area) {
+            custom = area
+            band = 5
+        }
         let existingToken = Self.credential
         server = Self.address
         token = existingToken
@@ -66,11 +88,12 @@ import Translation
         return Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
     }
     private func readVietnamese(_ line:String) {
-        guard let vi = AVSpeechSynthesisVoice(language:"vi-VN") else { return }
-        let utterance = AVSpeechUtterance(string:line)
+        let (speech,timbre) = CharacterTimbre.dialogue(line,source:previous,game:game)
+        guard let vi = timbre.voice else { return }
+        let utterance = AVSpeechUtterance(string:speech)
         utterance.voice = vi
-        utterance.rate = speechRate(line)
-        if emotion && line.hasSuffix("?") { utterance.pitchMultiplier = 1.12 }
+        utterance.rate = speechRate(speech)
+        utterance.pitchMultiplier = Float(timbre.pitch) * ((emotion && speech.hasSuffix("?")) ? 1.12 : 1)
         remote?.stop()
         voice.stopSpeaking(at:.immediate)
         voice.speak(utterance)
@@ -121,7 +144,11 @@ import Translation
                                           "source":source == "zh-Hans" ? "zh" : source, "data":payload]
                 body["engine"] = "gemini"
                 body["context"] = Array(recent.suffix(contextSize))
-                body["style"] = GameProfiles.style(game)
+                let style = GameProfiles.style(game)
+                body["style"] = style
+                if style == "custom" {
+                    body["custom_prompt"] = DialogueStyle.instruction(game)
+                }
                 body["cast"] = GameProfiles.cast(game)
                 body["emotion"] = emotion
                 if accelerate && (voice.isSpeaking || remote?.isPlaying == true) { body["speed"] = min(2,speed*1.2) }
@@ -136,6 +163,7 @@ import Translation
                 recent = Array(recent.suffix(6))
                 lastShown = CACurrentMediaTime()
                 text = caption(line)
+                TvSender.shared.send(text)
                 voice.stopSpeaking(at:.immediate)
                 remote?.stop()
                 if selected > 0 {
@@ -172,11 +200,13 @@ import Translation
         let now = CACurrentMediaTime()
         guard !analyzing, now - last >= interval else { return }
         last = now
+        let aspect = CGFloat(CVPixelBufferGetWidth(image)) / CGFloat(CVPixelBufferGetHeight(image))
+        if videoAspect != aspect { videoAspect = aspect }
+        guard !editingScan else { return }
         analyzing = true
-        let rect: CGRect
-        if band == 3 { rect = CGRect(x:0,y:0,width:1,height:1) }
-        else if band == 4 { rect = CGRect(x:0.02,y:0.08,width:0.96,height:0.84) }
-        else { rect = CGRect(x:0.08,y:[0.05,0.375,0.70][band],width:0.84,height:0.25) }
+        let area = scanArea
+        // Vision uses the lower-left corner of the decoded frame as its origin.
+        let rect = CGRect(x:area.minX,y:max(0,1-area.maxY),width:area.width,height:area.height)
         let quick = fast
         let code = source
         let tag = epoch
@@ -248,6 +278,7 @@ import Translation
     }
     func publish(_ result: String) {
         text = caption(result)
+        TvSender.shared.send(text)
         lastShown = CACurrentMediaTime()
         if speak || (usesCompanion && selected > 0) { readVietnamese(result) }
     }
@@ -279,10 +310,10 @@ struct LiveOutput: View {
                                 if live.pending == line { live.publish(answer.targetText) }
                             } catch { if live.pending == line { live.text = line } }
                         }
-                } else { Text(live.pending).background(.black.opacity(0.75)) }
+                } else { CaptionText(line:live.pending,scale:live.fontScale).background(.black.opacity(0.75)) }
             }
             if !live.text.isEmpty {
-                Text(live.text).font(.system(size:17*live.fontScale,weight:.semibold)).multilineTextAlignment(.center).lineLimit(4)
+                CaptionText(line:live.text,scale:live.fontScale)
                     .accessibilityIdentifier("captions")
                     .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
             }

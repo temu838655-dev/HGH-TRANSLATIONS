@@ -1,0 +1,10 @@
+{
+  "id": "vn.hgh.captions",
+  "version": "1.0.0",
+  "vendor": "HGH",
+  "type": "web",
+  "main": "index.html",
+  "title": "HGH-TRAÁNLATOR TV",
+  "icon": "icon.png",
+  "resolution": "1920x1080"
+}
