@@ -350,6 +350,9 @@ public class Play extends Activity {
         more.setOnClickListener(v->playTools(v,controls));
         int dp=Math.round(Play.this.getResources().getDisplayMetrics().density*42);
         LinearLayout toolbar=screen.toolbar;
+        // Mixed font sizes must not shift fixed-height buttons below the toolbar.
+        toolbar.setBaselineAligned(false);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
         for(Button keyButton:new Button[]{back,subtitles,more,rotate,toggle}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
                 0,dp,keyButton==toggle||keyButton==back?1.55f:1f);
