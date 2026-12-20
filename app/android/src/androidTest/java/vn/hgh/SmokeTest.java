@@ -41,6 +41,16 @@ public class SmokeTest {
     awaitLayout(false);
     onView(withContentDescription("rotateGameplay")).perform(click());
     awaitLayout(true);
+    // The decor can resize before WindowManager updates the visible display frame.
+    for(int i=0;i<50;i++){
+        java.util.concurrent.atomic.AtomicBoolean visible=new java.util.concurrent.atomic.AtomicBoolean();
+        onView(withText("Kết thúc")).check((view,missing)->{
+            if(missing!=null)throw missing;
+            visible.set(view.hasWindowFocus() && isDisplayingAtLeast(90).matches(view));
+        });
+        if(visible.get())break;
+        Thread.sleep(200);
+    }
     onView(withText("Kết thúc")).perform(click());
     awaitLayout(true);
  }

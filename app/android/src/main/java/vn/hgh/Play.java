@@ -333,7 +333,7 @@ public class Play extends Activity {
         more.setOnClickListener(v->playTools(v,controls));
         int dp=Math.round(Play.this.getResources().getDisplayMetrics().density*42);
         LinearLayout toolbar=screen.toolbar;
-        for(Button keyButton:new Button[]{toggle,subtitles,more,rotate,back}){
+        for(Button keyButton:new Button[]{back,subtitles,more,rotate,toggle}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
                 0,dp,keyButton==toggle||keyButton==back?1.55f:1f);
             keyButton.setSingleLine(true);
