@@ -73,6 +73,35 @@ public class SmokeTest {
     onView(withText("Chọn game")).perform(click());
     onView(withText("elden-ring")).check(matches(isAssignableFrom(android.widget.EditText.class)));
  }
+ @Test public void xboxSubtitleRegion() throws Exception {
+    android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(1296,720,android.graphics.Bitmap.Config.ARGB_8888);
+    android.graphics.Canvas canvas=new android.graphics.Canvas(frame);
+    canvas.drawColor(android.graphics.Color.BLACK);
+    android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    paint.setColor(android.graphics.Color.WHITE);
+    paint.setTextSize(60);
+    canvas.drawText("Follow the trail",320,607,paint);
+    java.nio.ByteBuffer raw=java.nio.ByteBuffer.allocateDirect(frame.getByteCount());
+    frame.copyPixelsToBuffer(raw);raw.flip();
+    android.graphics.Bitmap crop=XboxCaptions.cropBand(raw,frame.getRowBytes(),1280,720,504);
+    org.junit.Assert.assertEquals(180,crop.getHeight());
+    com.google.mlkit.vision.text.TextRecognizer reader=com.google.mlkit.vision.text.TextRecognition.getClient(
+        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+    try{
+        String words=com.google.android.gms.tasks.Tasks.await(
+            reader.process(com.google.mlkit.vision.common.InputImage.fromBitmap(crop,0)),
+            30,java.util.concurrent.TimeUnit.SECONDS).getText();
+        org.junit.Assert.assertTrue(words,words.contains("Follow"));
+    }finally{reader.close();crop.recycle();frame.recycle();}
+ }
+ @Test public void xboxSetup(){
+    onView(withText("Xbox One / Series X|S")).perform(scrollTo(),click());
+    onView(withText("Mở Xbox Remote Play")).perform(scrollTo()).check(matches(isDisplayed()));
+    onView(withText("Bật dịch nổi")).perform(scrollTo()).check(matches(isDisplayed()));
+    onView(withHint("https://địa-chỉ-companion")).perform(scrollTo(),replaceText("192.168.1.20"),closeSoftKeyboard());
+    onView(withText("Mở trình phát Xbox")).perform(scrollTo(),click());
+    onView(withHint("https://địa-chỉ-companion")).check(matches(hasErrorText("Cần HTTPS")));
+ }
  @Test public void invalidAddress(){
     onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("999.0.0.1"),closeSoftKeyboard());
     onView(withText("Dò trong mạng")).perform(scrollTo(),click());

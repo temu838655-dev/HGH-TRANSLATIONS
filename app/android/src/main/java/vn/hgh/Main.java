@@ -86,7 +86,7 @@ public class Main extends Activity {
   line(box,"CHƠI TỪ XA",12,MINT).setLetterSpacing(.12f);
   box.addView(play);
   play.setOnClickListener(v->startActivity(new android.content.Intent(this,Play.class).putExtra("host",ip.getText().toString().trim())));
-  Button xbox=action("Xbox · WebRTC qua Companion",false);box.addView(xbox);
+  Button xbox=action("Xbox One / Series X|S",false);box.addView(xbox);
   TextView tools=line(box,"PHỤ ĐỀ & GIỌNG ĐỌC",12,LILAC);
   tools.setLetterSpacing(.12f);tools.setPadding(0,dp(18),0,dp(3));
   box.addView(lab);

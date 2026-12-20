@@ -26,6 +26,8 @@ private struct XboxWeb: UIViewRepresentable {
 }
 struct XboxView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var browserError = false
     @State private var landscape = false
     @State private var address = ""
     @State private var url: URL?
@@ -40,17 +42,53 @@ struct XboxView: View {
                 }
                 else {
                     Form {
-                        Text("Cần Companion đã cấu hình dịch vụ Xbox của bạn.")
-                        TextField("https://địa-chỉ-companion",text:$address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        GameOrientation(landscape: $landscape)
-                        Button("Mở trình phát Xbox") {
-                            guard let base = URL(string:address),base.scheme == "https",base.host != nil,base.user == nil else { error = "Cần HTTPS";return }
-                            url = URL(string:"/xbox/index.html",relativeTo:base)?.absoluteURL
+                        Section {
+                            Text("Chơi từ xa trên Xbox").font(.title2.bold())
+                            Text("Bật Remote features trên Xbox và kết nối tay cầm với iPhone hoặc iPad.")
+                            Button {
+                                guard let site = URL(string: "https://play.xbox.com/remoteplay") else { return }
+                                browserError = false
+                                openURL(site) { accepted in browserError = !accepted }
+                            } label: {
+                                Label("Mở Xbox Remote Play", systemImage: "arrow.up.right.square")
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                            }
+                            .buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(.black)
+                            .accessibilityIdentifier("xboxOfficial")
+                            if browserError {
+                                Text("Không mở được trình duyệt. Hãy truy cập play.xbox.com/remoteplay.")
+                                    .foregroundStyle(.orange)
+                            }
+                            Text("Đăng nhập tài khoản Microsoft có quyền trên máy rồi chọn Xbox của bạn. Chỉ có địa chỉ IP thì chưa thể chơi.")
+                        } footer: {
+                            Text("Trang Xbox mở trong trình duyệt. Bản iOS này không đọc hoặc dịch hình từ ứng dụng khác.")
                         }
-                        Text(error)
+
+                        Section {
+                            DisclosureGroup("Cách bật Remote features") {
+                                Text("Trên Xbox, mở Settings → Devices & connections → Remote features. Bật Enable remote features và chọn Test remote play để kiểm tra mạng.")
+                                Text("Nếu muốn đánh thức máy từ xa, chọn chế độ Sleep trong Power options.")
+                            }
+                            DisclosureGroup("Chơi trong app qua Companion") {
+                                Text("Cần máy chủ Companion đã cấu hình cổng Xbox WebRTC. Nhập địa chỉ máy chủ, không nhập mật khẩu Microsoft.")
+                                TextField("https://địa-chỉ-companion", text: $address)
+                                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                GameOrientation(landscape: $landscape)
+                                Button("Mở trình phát Xbox") {
+                                    let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    guard let base = URL(string: trimmed), base.scheme == "https",
+                                          base.host?.isEmpty == false, base.user == nil, base.password == nil,
+                                          let target = URL(string: "/xbox/index.html", relativeTo: base)?.absoluteURL
+                                    else { error = "Nhập địa chỉ HTTPS của Companion."; return }
+                                    error = ""
+                                    url = target
+                                }.buttonStyle(.bordered)
+                                if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+                            }
+                        }
                     }
                 }
-            }.navigationTitle("Xbox WebRTC").navigationBarTitleDisplayMode(.inline).toolbar {
+            }.navigationTitle("Xbox One / Series X|S").navigationBarTitleDisplayMode(.inline).toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     if url != nil { GameRotationButton(landscape: $landscape) }
                     Button("Đóng") { dismiss() }

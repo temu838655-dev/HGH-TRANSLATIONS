@@ -1,0 +1,256 @@
+package vn.hgh;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
+import android.graphics.*;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.*;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.*;
+import android.widget.*;
+import com.google.mlkit.common.model.DownloadConditions;
+import com.google.mlkit.nl.translate.*;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.*;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Optional on-device English captions for a user-selected Remote Play window. */
+public final class XboxCaptions extends Service {
+    private static final String CHANNEL="remote_captions";
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final HandlerThread worker=new HandlerThread("XboxSubtitleFrames");
+    private final AtomicBoolean busy=new AtomicBoolean();
+    private final BroadcastReceiver lock=new BroadcastReceiver(){
+        public void onReceive(Context c,Intent i){stopSelf();}
+    };
+    private final MediaProjection.Callback callback=new MediaProjection.Callback(){
+        public void onStop(){stopSelf();}
+        @Override public void onCapturedContentResize(int w,int h){
+            if(!closed&&projection!=null)resize(w,h);
+        }
+    };
+    private WindowManager wm;
+    private TextView caption;
+    private Button stop;
+    private MediaProjection projection;
+    private VirtualDisplay display;
+    private volatile ImageReader frames;
+    private Handler background;
+    private Translator translator;
+    private TextRecognizer recognizer;
+    private volatile boolean closed,ready;
+    private boolean listening;
+    private int band,misses;
+    private long last;
+    private String previous="";
+
+    @Override public IBinder onBind(Intent intent){return null;}
+
+    @Override public int onStartCommand(Intent request,int flags,int id){
+        if(request==null||"stop".equals(request.getAction())){
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if(projection!=null)return START_NOT_STICKY;
+        try{
+            promote();
+            Intent consent=request.getParcelableExtra("data");
+            int result=request.getIntExtra("resultCode",0);
+            if(consent==null||result!=Activity.RESULT_OK||!Settings.canDrawOverlays(this)
+                    ||getSystemService(KeyguardManager.class).isKeyguardLocked()){
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            band=request.getIntExtra("band",70);
+            if(band!=5&&band!=38)band=70;
+            IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(lock,filter,RECEIVER_NOT_EXPORTED);
+            else registerReceiver(lock,filter);
+            listening=true;
+            projection=getSystemService(MediaProjectionManager.class).getMediaProjection(result,consent);
+            if(projection==null){stopSelf();return START_NOT_STICKY;}
+            projection.registerCallback(callback,main);
+            wm=getSystemService(WindowManager.class);
+            showControls();
+            worker.start();
+            background=new Handler(worker.getLooper());
+            recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            translator=Translation.getClient(new TranslatorOptions.Builder()
+                    .setSourceLanguage("en").setTargetLanguage("vi").build());
+            translator.downloadModelIfNeeded(new DownloadConditions.Builder().build())
+                    .addOnCompleteListener(task->{
+                        if(closed)return;
+                        if(!task.isSuccessful()){fail("Không tải được gói Anh → Việt");return;}
+                        caption.setText("");
+                        ready=true;
+                    });
+            displaySize();
+        }catch(RuntimeException e){fail("Không thể bắt đầu dịch nổi. Kiểm tra quyền chia sẻ và hiển thị.");}
+        return START_NOT_STICKY;
+    }
+
+    private void promote(){
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel(CHANNEL,"Phụ đề nổi",NotificationManager.IMPORTANCE_LOW));
+        Intent cancel=new Intent(this,XboxCaptions.class).setAction("stop");
+        PendingIntent action=PendingIntent.getService(this,1,cancel,PendingIntent.FLAG_IMMUTABLE);
+        Notification note=new Notification.Builder(this,CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("Đang chia sẻ hình ảnh để dịch")
+                .setContentText("Anh → Việt trên điện thoại · không lưu hình")
+                .setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Dừng",action).build();
+        if(Build.VERSION.SDK_INT>=29)startForeground(81,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        else startForeground(81,note);
+    }
+
+    private void showControls(){
+        int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE;
+        stop=new Button(this);
+        stop.setText("Dừng dịch");
+        stop.setAllCaps(false);
+        stop.setOnClickListener(v->stopSelf());
+        WindowManager.LayoutParams button=new WindowManager.LayoutParams(-2,-2,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,flags,PixelFormat.TRANSLUCENT);
+        button.gravity=Gravity.TOP|Gravity.END;
+        wm.addView(stop,button);
+        caption=new TextView(this);
+        caption.setGravity(Gravity.CENTER);
+        caption.setTextColor(Color.WHITE);
+        caption.setTextSize(17);
+        caption.setMaxLines(3);
+        caption.setBackgroundColor(0xdd071527);
+        caption.setText("Đang chuẩn bị gói dịch Anh → Việt…");
+        WindowManager.LayoutParams text=new WindowManager.LayoutParams(-2,-2,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                flags|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
+        text.gravity=Gravity.CENTER_HORIZONTAL|(band==70?Gravity.TOP:Gravity.BOTTOM);
+        text.alpha=.79f;
+        wm.addView(caption,text);
+    }
+
+    @Override public void onConfigurationChanged(Configuration config){
+        super.onConfigurationChanged(config);
+        if(projection!=null&&!closed&&Build.VERSION.SDK_INT<34)displaySize();
+    }
+
+    private void displaySize(){
+        DisplayMetrics metrics=new DisplayMetrics();
+        wm.getDefaultDisplay().getRealMetrics(metrics);
+        resize(metrics.widthPixels,metrics.heightPixels);
+    }
+
+    // Android 14+ requires resizing the original virtual display rather than creating another.
+    private void resize(int w,int h){
+        if(w<=0||h<=0||closed)return;
+        float scale=Math.min(1f,1280f/Math.max(w,h));
+        int width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
+        ImageReader old=frames;
+        if(old!=null&&old.getWidth()==width&&old.getHeight()==height)return;
+        try{
+            int density=getResources().getDisplayMetrics().densityDpi;
+            ImageReader next=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,3);
+            frames=next;
+            next.setOnImageAvailableListener(this::read,background);
+            if(display==null){
+                display=projection.createVirtualDisplay("Phụ đề Anh Việt",width,height,density,
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,next.getSurface(),null,main);
+                if(display==null)throw new IllegalStateException();
+            }else{
+                display.resize(width,height,density);
+                display.setSurface(next.getSurface());
+            }
+            previous="";
+            if(ready)caption.setText("");
+        }catch(RuntimeException e){fail("Không thể đổi kích thước vùng dịch");}
+        finally{if(old!=null&&old!=frames)background.post(old::close);}
+    }
+
+    private void read(ImageReader reader){
+        if(reader!=frames||closed)return;
+        try(Image image=reader.acquireLatestImage()){
+            long now=SystemClock.elapsedRealtime();
+            if(image==null||!ready||now-last<350||busy.get())return;
+            last=now;
+            int w=image.getWidth(),h=image.getHeight(),y=h*band/100;
+            Image.Plane plane=image.getPlanes()[0];
+            if(plane.getPixelStride()!=4||h<8||w<8)return;
+            Bitmap crop=cropBand(plane.getBuffer(),plane.getRowStride(),w,h,y);
+            busy.set(true);
+            main.post(()->recognize(reader,crop));
+        }catch(RuntimeException e){
+            if(!closed&&reader==frames)main.post(()->fail("Không đọc được hình ảnh chia sẻ"));
+        }
+    }
+
+    static Bitmap cropBand(ByteBuffer pixels,int stride,int w,int h,int y){
+        int x=w/12,width=w-2*x,height=h/4;
+        ByteBuffer source=pixels.duplicate();
+        ByteBuffer roi=ByteBuffer.allocateDirect(width*height*4);
+        for(int row=0;row<height;row++){
+            int offset=(y+row)*stride+4*x;
+            source.limit(offset+width*4).position(offset);
+            roi.put(source);
+        }
+        roi.flip();
+        Bitmap crop=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        crop.copyPixelsFromBuffer(roi);
+        return crop;
+    }
+
+    private void recognize(ImageReader reader,Bitmap bitmap){
+        if(closed||reader!=frames){busy.set(false);return;}
+        if(!Settings.canDrawOverlays(this)){stopSelf();return;}
+        recognizer.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
+            if(closed||reader!=frames){busy.set(false);return;}
+            String line=task.isSuccessful()?task.getResult().getText().trim():"";
+            if(line.isEmpty()||line.length()>900){
+                if(++misses>=2){caption.setText("");previous="";}
+                busy.set(false);
+                return;
+            }
+            misses=0;
+            if(line.equals(previous)){busy.set(false);return;}
+            translator.translate(line).addOnCompleteListener(result->{
+                if(!closed&&reader==frames&&result.isSuccessful()){
+                    previous=line;
+                    caption.setText(result.getResult());
+                }
+                busy.set(false);
+            });
+        });
+    }
+
+    private void fail(String message){
+        if(closed)return;
+        Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+        stopSelf();
+    }
+
+    @Override public void onDestroy(){
+        closed=true;
+        if(listening)unregisterReceiver(lock);
+        if(projection!=null)projection.unregisterCallback(callback);
+        if(display!=null)display.release();
+        if(projection!=null)projection.stop();
+        ImageReader lastReader=frames;
+        frames=null;
+        if(lastReader!=null)background.post(lastReader::close);
+        worker.quitSafely();
+        if(recognizer!=null)recognizer.close();
+        if(translator!=null)translator.close();
+        if(caption!=null&&caption.isAttachedToWindow())wm.removeViewImmediate(caption);
+        if(stop!=null&&stop.isAttachedToWindow())wm.removeViewImmediate(stop);
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        super.onDestroy();
+    }
+}

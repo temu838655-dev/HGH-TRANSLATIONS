@@ -21,3 +21,17 @@ test("Offer, answer and ICE ordering", async () => {
 test("Missing SDP is rejected", async () => {
   await assert.rejects(negotiate({setChatSdpHandler(){},createOffer:()=>"x"},async()=>({})),/Missing SDP/)
 })
+import {provision,stickVector} from "./session.mjs"
+test("Cancelled provisioning closes a late session",async()=>{
+  const calls = []
+  const result = await provision(async (action,body)=>{
+    calls.push([action,body])
+    return {id:"late"}
+  },"mine",()=>false)
+  assert.equal(result,null)
+  assert.deepEqual(calls,[["start",{serverId:"mine"}],["stop",{id:"late"}]])
+})
+test("Stick is clamped radially",()=>{
+  assert.deepEqual(stickVector(.3,-.1),[.3,-.1])
+  assert.deepEqual(stickVector(3,4),[.6,.8])
+})

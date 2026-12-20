@@ -18,8 +18,14 @@ Mở **Ghép và chơi PS4 / PS5 → Thử H.264 và Vietsub**. Ứng dụng l�
 - Chế độ dịch âm thanh là tùy chọn riêng thay OCR. Khi bật, các đoạn PCM game được gửi qua HTTPS đến Companion bạn chỉ định, không thu micro. Cần backend ASR, dịch và tùy chọn dịch vụ tổng hợp giọng. Sáu lựa chọn giọng được mô tả trong tài liệu máy chủ. Bộ tách câu theo âm lượng có thể lấy cả tiếng nhạc hoặc hiệu ứng.
 - Thử ảnh tĩnh và văn bản ở màn hình chính. Có thể dùng API Companion hoặc dịch trên thiết bị.
 
-## Xbox
-Trình phát thử nghiệm dùng WebRTC trong WebView. Cần Companion, bản web đã build và gateway có quyền Xbox Home Streaming. Hiện chưa có đăng nhập Microsoft hoặc cấp XSTS tích hợp. Chưa kiểm thử Xbox thật. Xem [giao diện gateway](app/xbox/README.md).
+## Xbox One và Series X|S
+
+1. Trên Xbox chọn Settings → Devices & connections → Remote features, bật Enable remote features và chạy Test remote play. Dùng chế độ Sleep để máy có thể thức từ xa. Ghép tay cầm với điện thoại.
+2. Trong ứng dụng chọn Xbox One / Series X|S → Mở Xbox Remote Play. Trình duyệt mở [trang Microsoft](https://play.xbox.com/remoteplay). Đăng nhập vào tài khoản có quyền chơi trên máy, chọn console. Không cần Companion cho cách này. Chỉ IP của máy không cấp quyền phát hình. Khả năng sử dụng tùy tài khoản, mạng, khu vực, thiết bị và trình duyệt.
+3. Android có thể dịch phụ đề sau khi đăng nhập. Quay lại app, chọn vùng quét, cấp quyền hiển thị nổi rồi bấm Bật dịch nổi lần nữa. Chọn cửa sổ game nếu hệ thống hỗ trợ. Nếu chia sẻ toàn màn hình, mọi ứng dụng đang hiển thị đều có thể được đọc. Lần đầu cần tải gói Anh → Việt. Chọn Dừng dịch trước khi xem thông tin cá nhân. Nội dung được hệ thống bảo vệ có thể hiện màu đen. Dịch nổi dùng ML Kit cục bộ, không gửi ảnh đi và chưa dùng Gemini hay ViNeu. Bản iOS không cung cấp lớp dịch trên trình duyệt.
+4. Chế độ chơi trong ứng dụng dùng [WebRTC qua Companion](app/xbox/README.md), cần gateway đã được cấp quyền. URL nhập là máy chủ HTTPS của bạn. Trình phát hỗ trợ nút ảo, hai cần analog, đổi chiều màn hình và kết thúc phiên. Chưa xác minh tính tương thích trên console thật.
+
+Tham khảo [trang giới thiệu Console Translator](https://ps5tiengviet.com/) và [hướng dẫn Android](https://ps5tiengviet.com/android-guide.html) về cách hiển thị bản dịch nổi khi chơi từ xa.
 
 ## Build
 - Chạy lệnh từ thư mục gốc. Trước tiên chạy bash native-core/deps.sh android trên Linux hoặc bash native-core/deps.sh ios trên Mac ARM64. Các revision được khóa trong script. Quy trình CI dựng bộ thư viện và cache theo nội dung script.

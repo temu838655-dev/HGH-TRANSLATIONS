@@ -154,7 +154,7 @@ struct Home: View {
             .buttonStyle(HomeAction(primary: true))
             .fullScreenCover(isPresented: $showPlay) { PlayView(ip: ip) }
             Button { showXbox = true } label: {
-                Label("Xbox · WebRTC qua Companion", systemImage: "antenna.radiowaves.left.and.right")
+                Label("Xbox One / Series X|S", systemImage: "antenna.radiowaves.left.and.right")
             }
             .fullScreenCover(isPresented: $showXbox) { XboxView() }
             heading("PHỤ ĐỀ & GIỌNG ĐỌC", color: lilac).padding(.top, 8)
