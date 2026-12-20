@@ -16,6 +16,10 @@ final class Spoken {
     final String key,language,preset,game;
     final boolean textMode;
     final float speed;
+    final boolean readAloud,emotion;
+    final int historySize,hold;
+    final String style,cast;
+    private final java.util.ArrayDeque<String> history=new java.util.ArrayDeque<>();
     private String pending;
     private LiveText target;
     final TextView caption;
@@ -25,12 +29,19 @@ final class Spoken {
     MediaPlayer player;
     volatile int seq;
     Spoken(Play owner,FrameLayout parent,String host,String token,String language,String preset,String game,boolean textMode)throws Exception{
+        android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
+        readAloud=owner.voice.isChecked()||preset!=null;
+        emotion=prefs.getBoolean("emotion",false);
+        historySize=prefs.getInt("context",0);
+        hold=prefs.getBoolean("hold",true)?1000*prefs.getInt("seconds",4):2000;
+        style=prefs.getString("style."+game,"natural");
+        cast=prefs.getString("cast."+game,"{}");
         this.game=game;this.textMode=textMode;this.speed=owner.voiceSpeed();
         this.owner=owner;this.key=token;this.language=language;this.preset=preset;
         url=new URL(new URL(host),"/v1/cue");
         if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||key.length()<24)throw new IllegalArgumentException();
         if(textMode){caption=null;return;}
-        caption=new TextView(owner);caption.setTextColor(-1);caption.setTextSize(18);caption.setBackgroundColor(0xb0000000);
+        caption=new TextView(owner);caption.setTextColor(-1);caption.setTextSize(17*prefs.getInt("size",100)/100f);caption.setBackgroundColor(0xb0000000);
         caption.setText("Đang chờ thoại từ game…");caption.setMaxLines(4);caption.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM);
         p.bottomMargin=45;parent.addView(caption,p);
@@ -61,25 +72,18 @@ final class Spoken {
     private void send(String input,int current){
         try{
             byte[] payload=new JSONObject().put("seq",current).put("kind",textMode?"text":"pcm").put("game",game).put("source",language)
+                .put("engine","gemini").put("style",style).put("emotion",emotion)
+                .put("context",new org.json.JSONArray(history)).put("cast",new JSONObject(cast))
                 .put("voice",preset).put("speed",speed).put("data",input).toString().getBytes("UTF-8");
             HttpsURLConnection conn=(HttpsURLConnection)url.openConnection();
             active=conn;if(closed)return;
-            conn.setInstanceFollowRedirects(false);conn.setDoOutput(true);conn.setUseCaches(false);
-            conn.setRequestMethod("POST");conn.setConnectTimeout(textMode?2000:4000);conn.setReadTimeout(textMode?4500:15000);
-            conn.setRequestProperty("Authorization","Bearer "+key);conn.setRequestProperty("Content-Type","application/json");
-            try(OutputStream stream=conn.getOutputStream()){stream.write(payload);}
-            if(conn.getResponseCode()!=200)throw new IOException();
-            ByteArrayOutputStream out=new ByteArrayOutputStream();
-            try(InputStream in=conn.getInputStream()){
-                byte[] block=new byte[8192];int n;
-                while((n=in.read(block))>0){
-                    if(out.size()+n>5500000)throw new IOException();
-                    out.write(block,0,n);
-                }
-            }
-            JSONObject result=new JSONObject(out.toString("UTF-8"));
+            JSONObject result=request(conn,key,payload,textMode);
             if(result.getInt("seq")!=current)throw new IOException();
             String text=result.getString("text");
+            if(textMode&&historySize>0&&!closed&&current==seq){
+                history.addLast(input.substring(0,Math.min(250,input.length())));
+                while(history.size()>historySize)history.removeFirst();
+            }
             byte[] wav=result.has("wav")?Base64.decode(result.getString("wav"),Base64.DEFAULT):null;
             owner.runOnUiThread(()->{
                 if(closed||seq!=current)return;
@@ -87,8 +91,8 @@ final class Spoken {
                 if(player!=null){player.release();player=null;owner.duck=false;}
                 if(owner.fallback!=null)owner.fallback.stop();
                 if(wav!=null)play(wav,text);
-                else if(preset!=null)owner.speakFallback(text);
-                if(!textMode)caption.postDelayed(()->{if(!closed&&seq==current)caption.setText("");},6000);
+                else if(readAloud)owner.speakFallback(text);
+                if(!textMode)caption.postDelayed(()->{if(!closed&&seq==current)caption.setText("");},hold);
             });
         }catch(Exception e){
             owner.runOnUiThread(()->{
@@ -103,12 +107,24 @@ final class Spoken {
             else sending=false;
         }
     }
-    void play(byte[] data,String text){
-        if(player!=null)player.release();
-        owner.duck=false;
-        try{
-            player=new MediaPlayer();
-            player.setDataSource(new MediaDataSource(){
+    static JSONObject request(HttpsURLConnection conn,String key,byte[] payload,boolean textMode)throws Exception{
+            conn.setInstanceFollowRedirects(false);conn.setDoOutput(true);conn.setUseCaches(false);
+            conn.setRequestMethod("POST");conn.setConnectTimeout(textMode?2000:4000);conn.setReadTimeout(textMode?4500:15000);
+            conn.setRequestProperty("Authorization","Bearer "+key);conn.setRequestProperty("Content-Type","application/json");
+            try(OutputStream stream=conn.getOutputStream()){stream.write(payload);}
+            if(conn.getResponseCode()!=200)throw new IOException();
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try(InputStream in=conn.getInputStream()){
+                byte[] block=new byte[8192];int n;
+                while((n=in.read(block))>0){
+                    if(out.size()+n>5500000)throw new IOException();
+                    out.write(block,0,n);
+                }
+            }
+            return new JSONObject(out.toString("UTF-8"));
+    }
+    static MediaDataSource source(byte[] data){
+            return new MediaDataSource(){
                 public long getSize(){return data.length;}
                 public void close(){}
                 public int readAt(long pos,byte[] dest,int offset,int count){
@@ -116,7 +132,14 @@ final class Spoken {
                     int size=Math.min(count,data.length-(int)pos);
                     System.arraycopy(data,(int)pos,dest,offset,size);return size;
                 }
-            });
+            };
+    }
+    void play(byte[] data,String text){
+        if(player!=null)player.release();
+        owner.duck=false;
+        try{
+            player=new MediaPlayer();
+            player.setDataSource(source(data));
             player.setOnPreparedListener(p->{if(!closed&&p==player){owner.duck=true;p.start();}});
             player.setOnCompletionListener(p->owner.duck=false);
             player.setOnErrorListener((p,a,b)->{if(!closed&&player==p){owner.duck=false;owner.speakFallback(text);}return true;});

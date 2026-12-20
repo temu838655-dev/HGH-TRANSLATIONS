@@ -38,12 +38,13 @@ targets:
     settings:
       OTHER_LDFLAGS: "$(inherited) -framework Security -framework SystemConfiguration"
       PRODUCT_BUNDLE_IDENTIFIER: vn.hgh.translations
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridge.h
       SWIFT_VERSION: "5.0"
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: "Console Translator & Remote AI"
+        CFBundleDisplayName: "HGH-TRAÁNLATOR"
         XboxClientID: "$(XBOX_CLIENT_ID)"
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: Dò PlayStation và máy dịch trong mạng nhà bạn.

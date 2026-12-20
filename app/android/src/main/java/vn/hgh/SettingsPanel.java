@@ -1,0 +1,276 @@
+package vn.hgh;
+
+import android.app.*;
+import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.speech.tts.TextToSpeech;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import org.json.JSONObject;
+
+final class SettingsPanel {
+    static final String[] VOICES={"Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"};
+    private static final String[] STYLE={"natural","literal","concise"};
+    private static final int GOLD=0xffffd48c, INK=0xff131316, WHITE=0xfff8f6f2;
+    private final Activity owner;
+    private final Dialog sheet;
+    private final LinearLayout stack;
+    private final SharedPreferences p;
+    private LinearLayout group;
+    private TextToSpeech preview;
+    private android.media.MediaPlayer sample;
+    private int generation;
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences("hgh.play.settings",Context.MODE_PRIVATE);}
+    static void show(Activity owner,String page){new SettingsPanel(owner,page);}
+    static void select(Context c,String id,String title){
+        SharedPreferences p=prefs(c);
+        Set<String> known=new HashSet<>(p.getStringSet("known",Collections.emptySet()));
+        if(!id.equals("default"))known.add(id);
+        p.edit().putStringSet("known",known).putString("game",id).putString("gameTitle",title)
+            .putString("title."+id,title).apply();
+    }
+    private SettingsPanel(Activity owner,String page){
+        this.owner=owner;
+        p=prefs(owner);
+        sheet=new Dialog(owner,android.R.style.Theme_Material_NoActionBar);
+        ScrollView scroll=new ScrollView(owner);
+        scroll.setBackgroundColor(INK);
+        Play.safeArea(scroll);
+        stack=new LinearLayout(owner);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        stack.setPadding(dp(18),dp(18),dp(18),dp(48));
+        scroll.addView(stack);
+        sheet.setContentView(scroll);
+        sheet.setOnDismissListener(d->{generation++;if(sample!=null)sample.release();if(preview!=null){preview.shutdown();preview=null;}});
+        String name;
+        switch(page){
+            case "voice":name="Giọng đọc";break;
+            case "engine":name="Cách dịch";break;
+            case "profiles":name="Hồ sơ game";break;
+            case "captions":name="Phụ đề";break;
+            case "tv":name="Phụ đề trên TV";break;
+            case "cast":name="Giọng theo nhân vật";break;
+            default:name="Cài đặt";
+        }
+        LinearLayout header=new LinearLayout(owner);
+        header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
+        TextView title=label(name,25,WHITE);title.setTypeface(Typeface.DEFAULT_BOLD);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView done=label("Xong",17,GOLD);
+        done.setMinimumHeight(dp(48));done.setGravity(Gravity.CENTER);
+        done.setOnClickListener(v->sheet.dismiss());header.addView(done);
+        switch(page){
+            case "voice":voice();break;
+            case "engine":engine();break;
+            case "profiles":profiles();break;
+            case "captions":captions();break;
+            case "tv":tv();break;
+            case "cast":cast();break;
+            default:
+                card("TRẢI NGHIỆM");
+                link("Cách dịch","engine");link("Giọng đọc","voice");link("Phụ đề","captions");link("Hồ sơ game","profiles");link("Phụ đề trên TV","tv");
+                card("HGH-TRAÁNLATOR");
+                help("Nhận dạng chữ trên điện thoại bằng ML Kit. Dịch Gemini gửi lời thoại qua Companion khi bạn bật tùy chọn này. Không đưa khóa API vào ứng dụng.");
+        }
+        sheet.show();
+    }
+    private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
+    private TextView label(String text,int size,int color){
+        TextView v=new TextView(owner);v.setText(text);v.setTextSize(size);v.setTextColor(color);
+        v.setPadding(dp(4),dp(9),dp(4),dp(9));return v;
+    }
+    private void card(String title){
+        TextView tag=label(title,12,GOLD);tag.setLetterSpacing(.09f);tag.setPadding(dp(6),dp(23),0,dp(8));stack.addView(tag);
+        group=new LinearLayout(owner);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(8),dp(14),dp(8));
+        GradientDrawable shape=new GradientDrawable();shape.setColor(0xff252528);shape.setCornerRadius(dp(21));shape.setStroke(dp(1),0xff403c36);
+        group.setBackground(shape);stack.addView(group);
+    }
+    private void help(String text){group.addView(label(text,14,0xffc6c3be));}
+    private void action(String name,Runnable run){
+        TextView row=label(name,17,GOLD);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(49));
+        row.setOnClickListener(v->run.run());group.addView(row);
+    }
+    private void link(String label,String page){action(label+"   ›",()->show(owner,page));}
+    private Switch toggle(String text,String key,boolean fallback){
+        Switch row=new Switch(owner);row.setText(text);row.setTextSize(16);row.setTextColor(WHITE);row.setMinHeight(dp(52));row.setSwitchPadding(dp(10));
+        row.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{GOLD,0xff65656a}));
+        row.setChecked(p.getBoolean(key,fallback));row.setOnCheckedChangeListener((v,on)->p.edit().putBoolean(key,on).apply());
+        group.addView(row);return row;
+    }
+    private interface Choice {void set(int n);}
+    private Spinner choose(String[] names,int index,Choice apply){
+        Spinner row=new Spinner(owner);row.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,names));
+        row.setSelection(Math.max(0,index));row.setMinimumHeight(dp(48));group.addView(row);
+        row.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> a,View v,int n,long id){apply.set(n);}
+            public void onNothingSelected(AdapterView<?> a){}
+        });
+        return row;
+    }
+    private void slider(String name,String key,int min,int max,int initial,String suffix){
+        TextView text=label("",16,WHITE);group.addView(text);
+        SeekBar bar=new SeekBar(owner);bar.setMax(max-min);bar.setMinimumHeight(dp(44));
+        bar.setProgressTintList(ColorStateList.valueOf(GOLD));bar.setThumbTintList(ColorStateList.valueOf(WHITE));
+        boolean speed=key.equals("speed");
+        int current=speed?Math.round(p.getFloat(key,1f)*10):p.getInt(key,initial);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar v){}
+            public void onStopTrackingTouch(SeekBar v){}
+            public void onProgressChanged(SeekBar v,int value,boolean user){
+                int n=min+value;
+                text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",n/10f):String.valueOf(n))+suffix);
+                if(user){
+                    if(speed)p.edit().putFloat(key,n/10f).apply();else p.edit().putInt(key,n).apply();
+                }
+            }
+        });
+        bar.setProgress(current-min);
+        text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",current/10f):String.valueOf(current))+suffix);
+        group.addView(bar);
+    }
+    private void engine(){
+        card("BỘ DỊCH");
+        RadioGroup options=new RadioGroup(owner);
+        for(String name:new String[]{"Dịch máy","Google Gemini"}){
+            RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
+            row.setButtonTintList(ColorStateList.valueOf(GOLD));options.addView(row);
+        }
+        options.check(options.getChildAt(p.getBoolean("gemini",false)?1:0).getId());
+        options.setOnCheckedChangeListener((g,id)->p.edit().putBoolean("gemini",id==options.getChildAt(1).getId()).apply());group.addView(options);
+        help("Dịch máy dùng gói ngôn ngữ trên thiết bị. Gemini cần máy chủ Companion có khóa Google. Câu thoại và ngữ cảnh được gửi đến máy chủ, có thể phát sinh phí.");
+        card("GEMINI");
+        slider("Số câu trước gửi kèm","context",0,6,0," câu");
+        EditText url=new EditText(owner);url.setHint("https://máy-chủ-companion");url.setSingleLine(true);url.setText(p.getString("server",""));group.addView(url);
+        action("Lưu địa chỉ",()->{
+            String value=url.getText().toString().trim();
+            Uri u=Uri.parse(value);
+            if(!value.isEmpty()&&(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null)){
+                url.setError("Nhập URL HTTPS, không kèm mã truy cập");return;
+            }
+            p.edit().putString("server",value).apply();toast("Đã lưu địa chỉ");
+        });
+        help("Nhập mã Companion riêng trong màn hình ghép máy trước khi chơi.");
+        link("Phong cách dịch theo game","profiles");
+    }
+    private void captions(){
+        card("HIỂN THỊ");
+        toggle("Hiện câu gốc","bilingual",false);
+        toggle("Giữ câu đủ lâu để đọc","hold",true);
+        slider("Thời gian giữ tối thiểu","seconds",2,8,4," giây");
+        slider("Cỡ chữ","size",70,160,100,"%");
+        card("NHẬN DIỆN CHỮ");
+        slider("Số lần quét mỗi giây","frequency",1,6,3,"");
+        help("Giảm tần suất khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
+    }
+    private void voice(){
+        card("GIỌNG ĐỌC");
+        toggle("Đọc phụ đề","voice",false);
+        choose(VOICES,p.getInt("speaker",0),n->p.edit().putInt("speaker",n).apply());
+        help("Giọng vùng miền cần Gemini qua Companion có ViNeu. Dịch máy dùng giọng hệ thống.");
+        link("Giọng theo nhân vật","cast");
+        card("NHỊP ĐỌC");
+        slider("Tốc độ đọc","speed",8,20,10,"×");
+        toggle("Nhịp theo cảm xúc khi dùng Gemini","emotion",false);
+        help("Khi lời thoại dồn dập, ứng dụng ưu tiên câu mới nhất.");
+        EditText code=new EditText(owner);code.setInputType(129);code.setSingleLine(true);code.setSaveEnabled(false);
+        code.setHint("Mã Companion để nghe thử ViNeu");group.addView(code);
+        action("▶   Nghe thử",()->{
+            int ticket=++generation;
+            if(sample!=null){sample.release();sample=null;}
+            int index=p.getInt("speaker",0);
+            if(index>0){
+                String server=p.getString("server","");
+                if(!server.startsWith("https://")||code.length()<24){toast("Cần địa chỉ HTTPS trong Cách dịch và mã Companion");return;}
+                String key=code.getText().toString();
+                toast("Đang tải giọng mẫu…");
+                new Thread(()->{
+                    javax.net.ssl.HttpsURLConnection conn=null;
+                    try{
+                        java.net.URL url=new java.net.URL(new java.net.URL(server),"/v1/cue");
+                        if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null)throw new IllegalArgumentException();
+                        conn=(javax.net.ssl.HttpsURLConnection)url.openConnection();
+                        byte[] payload=new JSONObject().put("seq",0).put("source","vi").put("engine","gemini")
+                            .put("voice",VOICES[index].split(" · ")[1]).put("speed",p.getFloat("speed",1f))
+                            .put("data","Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!").toString().getBytes("UTF-8");
+                        byte[] data=android.util.Base64.decode(Spoken.request(conn,key,payload,true).getString("wav"),android.util.Base64.DEFAULT);
+                        owner.runOnUiThread(()->{
+                            if(ticket!=generation||!sheet.isShowing())return;
+                            try{
+                                sample=new android.media.MediaPlayer();sample.setDataSource(Spoken.source(data));
+                                sample.setOnPreparedListener(player->{if(ticket==generation)player.start();});
+                                sample.prepareAsync();
+                            }catch(Exception ex){toast("Không phát được giọng mẫu");}
+                        });
+                    }catch(Exception e){owner.runOnUiThread(()->{if(ticket==generation)toast("Chưa nhận được giọng mẫu từ Companion");});}
+                    finally{if(conn!=null)conn.disconnect();}
+                }).start();
+                return;
+            }
+            if(preview!=null)preview.shutdown();
+            preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
+                if(ticket!=generation||preview==null||!sheet.isShowing())return;
+                if(result!=0||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Thiết bị chưa có giọng Việt");return;}
+                preview.setSpeechRate(p.getFloat("speed",1f));
+                preview.speak("Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!",TextToSpeech.QUEUE_FLUSH,null,"preview");
+            }));
+        });
+    }
+    private void profiles(){
+        String id=p.getString("game","default");
+        card("HỒ SƠ ĐANG DÙNG");
+        group.addView(label(p.getString("gameTitle","Mặc định"),18,WHITE));help(id);
+        choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
+        action("Chọn trong Kho game   ›",()->{sheet.dismiss();owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));});
+        link("Giọng theo nhân vật","cast");
+        if(!id.equals("default"))action("Xóa hồ sơ này",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của hồ sơ này?").setNegativeButton("Hủy",null)
+            .setPositiveButton("Xóa",(d,w)->{
+                Set<String> known=new HashSet<>(p.getStringSet("known",Collections.emptySet()));known.remove(id);
+                p.edit().remove("cast."+id).remove("style."+id).remove("title."+id).putStringSet("known",known).apply();
+                select(owner,"default","Mặc định");sheet.dismiss();
+            }).show());
+        card("ĐỔI HỒ SƠ");
+        action("Mặc định",()->{select(owner,"default","Mặc định");sheet.dismiss();});
+        for(String key:new TreeSet<>(p.getStringSet("known",Collections.emptySet()))){
+            String title=p.getString("title."+key,key);action(title,()->{select(owner,key,title);sheet.dismiss();});
+        }
+    }
+    private void cast(){
+        String key="cast."+p.getString("game","default");
+        card(p.getString("gameTitle","Mặc định"));
+        final JSONObject saved;
+        try{saved=new JSONObject(p.getString(key,"{}"));}catch(Exception e){return;}
+        EditText actor=new EditText(owner);actor.setHint("Tên nhân vật");actor.setSingleLine(true);group.addView(actor);
+        Spinner voices=choose(Arrays.copyOfRange(VOICES,1,VOICES.length),0,n->{});
+        action("Lưu giọng",()->{
+            String name=actor.getText().toString().trim();
+            if(name.isEmpty()||name.length()>48||saved.length()>=32&&!saved.has(name)){actor.setError("Tên 1–48 ký tự, tối đa 32 nhân vật");return;}
+            try{saved.put(name,voices.getSelectedItem().toString().split(" · ")[1]);}catch(Exception e){return;}
+            p.edit().putString(key,saved.toString()).apply();sheet.dismiss();show(owner,"cast");
+        });
+        help("Gán giọng theo đúng tên trong lời thoại. Chạm vào một dòng bên dưới để bỏ gán.");
+        Iterator<String> names=saved.keys();
+        while(names.hasNext()){
+            String name=names.next();action(name+"  ·  "+saved.optString(name)+"   ×",()->{
+                saved.remove(name);p.edit().putString(key,saved.toString()).apply();sheet.dismiss();show(owner,"cast");
+            });
+        }
+    }
+    private void tv(){
+        card("KẾT NỐI QUA COMPANION");
+        String server=p.getString("server","");
+        help("1. Chọn Gemini. Trên máy chủ, đặt HGH_TV_GAME là "+p.getString("game","default")+" và tạo mã HGH_TV_TOKEN riêng.");
+        help("2. Kết nối TV cùng mạng, truy cập địa chỉ dưới đây và nhập mã TV.");
+        String url=server.isEmpty()?"https://máy-chủ-companion/tv":Uri.parse(server).buildUpon().path("/tv").build().toString();
+        TextView value=label(url,16,GOLD);value.setTextIsSelectable(true);group.addView(value);
+        if(!server.isEmpty())action("Mở thử trên điện thoại",()->{
+            try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
+        });
+        link("Thiết lập máy chủ","engine");
+        help("Trang TV nhận phụ đề cùng mã game qua mạng riêng. Không thể phủ lên đầu vào HDMI bằng trình duyệt.");
+    }
+    private void toast(String message){Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}
+}

@@ -1,4 +1,4 @@
-# Console Translator & Remote AI
+# HGH-TRAÁNLATOR
 
 ## 1. Kiến trúc
 
@@ -53,7 +53,7 @@ Nếu thêm Flutter, đặt giao diện chọn máy, cấu hình và quản lý 
 
 ### Gemini và kho game
 
-Chạy trong companion-server. Đặt HGH_TOKEN ngẫu nhiên tối thiểu 24 ký tự và GEMINI_API_KEY bằng trình quản lý bí mật trên máy chủ. Không nhập khóa Google vào app. GEMINI_MODEL mặc định gemini-2.5-flash-lite, có thể đổi sang model khả dụng hỗ trợ JSON schema. Nếu thiếu khóa, câu chưa khớp sẽ dùng HGH_BACKEND tương thích OpenAI. Ảnh JPEG gửi thủ công vẫn cần backend hỗ trợ ảnh.
+Chạy trong companion-server. Đặt HGH_TOKEN ngẫu nhiên tối thiểu 24 ký tự và GEMINI_API_KEY bằng trình quản lý bí mật trên máy chủ. Không nhập khóa Google vào app. GEMINI_MODEL mặc định gemini-2.5-flash-lite, có thể đổi sang model khả dụng hỗ trợ JSON schema. Nếu thiếu khóa, câu chưa khớp sẽ báo lỗi Gemini để điện thoại có thể thử gói dịch máy. Ảnh JPEG gửi thủ công cũng dùng Gemini.
 
 ```sh
 python -m pip install -r requirements.txt

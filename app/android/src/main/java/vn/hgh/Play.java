@@ -32,40 +32,7 @@ public class Play extends Activity {
     final AtomicInteger generation=new AtomicInteger();
     volatile int buttons,touch,lx,ly,rx,ry,lt,rt,hat;
     volatile int slx,sly,srx,sry,tl,tr;
-    void addAnalog(boolean left,FrameLayout controls){
-        View stick=new View(this){
-            float dx,dy;
-            final android.graphics.Paint paint=new android.graphics.Paint(1);
-            protected void onDraw(android.graphics.Canvas c){
-                float radius=getWidth()/2f;
-                paint.setColor(0x55324150);c.drawCircle(radius,radius,radius,paint);
-                paint.setColor(0xaa60ead1);c.drawCircle(radius+dx*radius*.65f,radius+dy*radius*.65f,radius*.32f,paint);
-            }
-            public boolean onTouchEvent(MotionEvent e){
-                int a=e.getActionMasked();
-                if(a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_UP)dx=dy=0;
-                else{
-                    dx=e.getX()*2/getWidth()-1;dy=e.getY()*2/getHeight()-1;
-                    float distance=(float)Math.max(1,Math.hypot(dx,dy));dx/=distance;dy/=distance;
-                }
-                if(left){slx=(int)(dx*32767);sly=(int)(dy*32767);}
-                else{srx=(int)(dx*32767);sry=(int)(dy*32767);}
-                invalidate();return true;
-            }
-        };
-        stick.setContentDescription(left?"Cần trái":"Cần phải");
-        int edge=left?Gravity.LEFT:Gravity.RIGHT;
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(0,0,edge|Gravity.BOTTOM);
-        lp.bottomMargin=12;controls.addView(stick,lp);
-        Button trigger=button(left?"L2":"R2");trigger.setAlpha(.65f);
-        trigger.setOnTouchListener((v,e)->{
-            int a=e.getActionMasked(),level=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL?0:255;
-            if(left)tl=level;else tr=level;
-            return true;
-        });
-        FrameLayout.LayoutParams spec=new FrameLayout.LayoutParams(0,0,edge|Gravity.TOP);
-        spec.topMargin=16;controls.addView(trigger,spec);
-    }
+    volatile boolean gameMuted;
     ScrollView form;
     LinearLayout fields;
     EditText host,account,pin,bitrate;
@@ -113,11 +80,12 @@ public class Play extends Activity {
     }
     final class GameScreen extends FrameLayout {
         final FrameLayout videoArea=new FrameLayout(Play.this);
-        final FrameLayout controls=new FrameLayout(Play.this);
+        final GoldPad controls=new GoldPad(Play.this);
         final SurfaceView video=new SurfaceView(Play.this);
         int videoWidth,videoHeight;
         GameScreen(int width,int height){
             super(Play.this);
+            setBackgroundColor(0xff090910);
             addView(videoArea);
             addView(controls,new FrameLayout.LayoutParams(-1,-1,Gravity.BOTTOM));
             videoArea.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
@@ -133,8 +101,11 @@ public class Play extends Activity {
             int w=MeasureSpec.getSize(widthSpec),h=MeasureSpec.getSize(heightSpec);
             float density=getResources().getDisplayMetrics().density;
             boolean tall=h>w;
-            int padHeight=tall?(controls.getVisibility()==GONE?0:Math.min((int)(280*density),h*45/100)):h;
-            int top=tall?(int)(48*density):0;
+            controls.portrait=tall;
+            int top=tall?(int)(50*density):0;
+            int wanted=(int)Math.min(w*(double)videoHeight/videoWidth,h*.47);
+            int padHeight=tall?Math.max(0,Math.min((int)(440*density),h-top-wanted)):h;
+            if(controls.getVisibility()==GONE)padHeight=0;
             int area=Math.max(1,tall?h-padHeight-top:h);
             LayoutParams panel=(LayoutParams)videoArea.getLayoutParams();
             panel.height=area;panel.topMargin=top;
@@ -142,23 +113,6 @@ public class Play extends Activity {
             int fit=Math.max(1,Math.min(w,area*videoWidth/videoHeight));
             video.getLayoutParams().width=fit;
             video.getLayoutParams().height=Math.max(1,fit*videoHeight/videoWidth);
-            // Fit two button columns and a stick on each side, even on narrow phones.
-            int key=Math.max(1,Math.min((int)(46*density),Math.min((w-24)/8,(padHeight-28)/5)));
-            for(int i=0;i<controls.getChildCount();i++){
-                LayoutParams spec=(LayoutParams)controls.getChildAt(i).getLayoutParams();
-                boolean left=(spec.gravity&Gravity.HORIZONTAL_GRAVITY_MASK)==Gravity.LEFT;
-                if(i<16){
-                    int pos=i<8?i%4:i<12?4+(i-8)/2:i==12||i==13?6:7;
-                    spec.width=spec.height=key;
-                    spec.bottomMargin=pos/2*key+12;
-                    if(left)spec.leftMargin=12+(pos%2)*key;else spec.rightMargin=12+(pos%2)*key;
-                }else if(i%2==0){
-                    spec.width=spec.height=key*2;
-                    if(left)spec.leftMargin=12+key*2;else spec.rightMargin=12+key*2;
-                }else{
-                    spec.width=key*2;spec.height=key;
-                }
-            }
             super.onMeasure(widthSpec,heightSpec);
         }
     }
@@ -168,9 +122,9 @@ public class Play extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        root=new FrameLayout(this);root.setBackgroundColor(0xff091627);safeArea(root);setContentView(root);
+        root=new FrameLayout(this);root.setBackgroundColor(0xff141416);safeArea(root);setContentView(root);
         form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(64,60,64,80);fields.setOrientation(1);form.addView(fields);
-        status=new TextView(this);status.setTextSize(18);status.setTextColor(0xff60ead1);fields.addView(status);
+        status=new TextView(this);status.setTextSize(18);status.setTextColor(0xffffd48c);fields.addView(status);
         status.setText("Remote Play   /   Bật Remote Play trên console, chọn Liên kết thiết bị.");
         host=field("IPv4 của PlayStation");host.setText(getIntent().getStringExtra("host"));
         model=pick("PS5","PS4");
@@ -199,18 +153,31 @@ public class Play extends Activity {
         language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
-        voice=new CheckBox(this);voice.setText("Giọng hệ thống cho OCR trên thiết bị");fields.addView(voice);
+        voice=new CheckBox(this);voice.setText("Đọc bằng giọng hệ thống nếu không chọn giọng máy chủ");fields.addView(voice);
         stt=new CheckBox(this);stt.setText("Thay OCR bằng gửi âm thanh game tới Companion để dịch");fields.addView(stt);
         cloud=new CheckBox(this);cloud.setText("Dịch Gemini · gửi chữ OCR tới Companion và dịch vụ AI đã cấu hình");fields.addView(cloud);
         cloud.setOnCheckedChangeListener((v,on)->{if(on)stt.setChecked(false);});
         stt.setOnCheckedChangeListener((v,on)->{if(on)cloud.setChecked(false);});
         game=field("Mã gói game · mặc định default");
-        new GamePicker(this);
+        GamePicker picker=new GamePicker(this);
         companion=field("https://máy-chủ-companion");token=field("Mã Companion");token.setInputType(129);
         token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        speaker=pick("Chỉ hiện lời thoại","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh");
-        speed=pick("Tốc độ đọc · 0.8×","Tốc độ đọc · 0.9×","Tốc độ đọc · 1.0×","Tốc độ đọc · 1.1×","Tốc độ đọc · 1.2×","Tốc độ đọc · 1.3×","Tốc độ đọc · 1.4×","Tốc độ đọc · 1.5×");
-        speed.setSelection(2);
+        speaker=pick("Không dùng giọng máy chủ","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh");
+        String[] rates=new String[13];
+        for(int i=0;i<rates.length;i++)rates[i]=String.format(java.util.Locale.US,"Tốc độ đọc · %.1f×",(8+i)/10f);
+        speed=pick(rates);
+        android.content.SharedPreferences options=SettingsPanel.prefs(this);
+        boolean narration=options.getBoolean("narration",false);
+        boolean readVoice=narration||options.getBoolean("voice",false);
+        game.setText(options.getString("game","default"));
+        companion.setText(options.getString("server",""));
+        language.setSelection(narration?5:1);
+        cloud.setChecked(options.getBoolean("gemini",false));
+        voice.setChecked(readVoice);
+        bilingual.setChecked(options.getBoolean("bilingual",false));
+        speaker.setSelection(readVoice?options.getInt("speaker",0):0);
+        speed.setSelection(Math.round(options.getFloat("speed",1f)*10)-8);
+        if(getIntent().getBooleanExtra("catalog",false))root.post(picker::show);
         Button settings=button("Tay cầm · Đổi nút và vùng chết");fields.addView(settings);
         settings.setOnClickListener(v->new PadSettings(this).edit(this));
         start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->{attempt=0;connect(false);});
@@ -269,6 +236,9 @@ public class Play extends Activity {
         }
         if(!pairing&&(stt.isChecked()||cloud.isChecked())&&(!companion.getText().toString().startsWith("https://")||token.length()<24||language.getSelectedItemPosition()==0)){
             status.setText("Chọn ngôn ngữ, HTTPS và mã Companion trước");return;
+        }
+        if(!pairing&&!gameId().equals(SettingsPanel.prefs(this).getString("game","default"))&&gameId().matches("[a-zA-Z0-9_-]{1,64}")){
+            SettingsPanel.select(this,gameId(),gameId().equals("default")?"Mặc định":gameId());
         }
         int mode=quality.getSelectedItemPosition();
         int h=new int[]{720,540,1080}[mode/2],fps=mode%2==0?30:60;
@@ -338,40 +308,99 @@ public class Play extends Activity {
             }catch(Exception e){finishPlay(ticket,"Kiểm tra cấu hình Companion");return;}
         }
         if((spoken==null||spoken.textMode)&&language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen.videoArea,language.getSelectedItemPosition(),spoken==null&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
-        FrameLayout controls=screen.controls;
-        String[] labels={"×","○","□","△","←","→","↑","↓","L1","R1","L3","R3","☰","Share","Pad","PS"};
-        for(int i=0;i<16;i++){
-            final int index=i;
-            Button b=button(labels[i]);b.setAlpha(.65f);b.setTextSize(12);b.setPadding(0,0,0,0);
-            boolean left=i>=4&&i<=7||i==8||i==10||i==13||i==14;
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(0,0,(left?Gravity.LEFT:Gravity.RIGHT)|Gravity.BOTTOM);
-            controls.addView(b,lp);
-            b.setOnTouchListener((v,e)->{
-                switch(e.getActionMasked()){
-                    case MotionEvent.ACTION_DOWN:touch|=1<<index;v.performHapticFeedback(1);break;
-                    case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:touch&=~(1<<index);break;
-                }return true;
-            });
-        }
-        addAnalog(true,controls);addAnalog(false,controls);
-        Button back=button("Kết thúc");back.setAlpha(.7f);back.setOnClickListener(v->stopPlay());
-        Button rotate=button("↻");
-        rotate.setPadding(0,0,0,0);rotate.setTextSize(22);
+        GoldPad controls=screen.controls;
+        Button back=GoldPad.key(this,"Kết thúc",12,true);
+        back.setOnClickListener(v->stopPlay());
+        Button rotate=GoldPad.key(this,"↻",22,false);
         rotate.setContentDescription("rotateGameplay");
         rotate.setOnClickListener(v->{
-            portrait.toggle();
-            applyOrientation();
+            controls.reset();portrait.toggle();applyOrientation();
         });
-        Button toggle=button("Ẩn nút");toggle.setAlpha(.7f);
+        Button toggle=GoldPad.key(this,"Ẩn nút",12,false);
         toggle.setOnClickListener(v->{
             boolean hide=controls.getVisibility()==View.VISIBLE;
             controls.setVisibility(hide?View.GONE:View.VISIBLE);
-            if(hide)touch=slx=sly=srx=sry=tl=tr=0;
+            if(hide)controls.reset();
             toggle.setText(hide?"Hiện nút":"Ẩn nút");
         });
+        Button subtitles=GoldPad.key(this,"CC",14,false);
+        subtitles.setContentDescription("Phụ đề và vùng dịch");
+        subtitles.setOnClickListener(v->subtitleTools(v));
+        Button more=GoldPad.key(this,"•••",14,false);
+        more.setContentDescription("Âm thanh, độ sáng và điều khiển");
+        more.setOnClickListener(v->playTools(v,controls));
+        int dp=Math.round(Play.this.getResources().getDisplayMetrics().density*42);
         LinearLayout toolbar=new LinearLayout(this);
-        toolbar.addView(toggle);toolbar.addView(rotate,new LinearLayout.LayoutParams((int)(48*getResources().getDisplayMetrics().density),-2));toolbar.addView(back);
-        screen.addView(toolbar,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
+        for(Button keyButton:new Button[]{toggle,subtitles,more,rotate,back}){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                keyButton==toggle||keyButton==back?dp*3/2:dp,dp);
+            lp.leftMargin=dp/11;lp.rightMargin=dp/11;
+            toolbar.addView(keyButton,lp);
+        }
+        FrameLayout.LayoutParams bar=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        bar.topMargin=dp/12;screen.addView(toolbar,bar);
+    }
+
+    private void playTools(View anchor,GoldPad controls){
+        PopupMenu popup=new PopupMenu(this,anchor);
+        Menu items=popup.getMenu();
+        items.add(gameMuted?"Bật tiếng game":"Tắt tiếng game").setOnMenuItemClickListener(v->{gameMuted=!gameMuted;return true;});
+        items.add("Độ sáng màn hình").setOnMenuItemClickListener(v->{
+            SeekBar slider=new SeekBar(this);slider.setMax(100);
+            float original=getWindow().getAttributes().screenBrightness;
+            slider.setProgress(original<0?50:Math.round(original*100));
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onStartTrackingTouch(SeekBar bar){}
+                public void onStopTrackingTouch(SeekBar bar){}
+                public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                    WindowManager.LayoutParams params=getWindow().getAttributes();
+                    params.screenBrightness=Math.max(.05f,value/100f);getWindow().setAttributes(params);
+                }
+            });
+            new android.app.AlertDialog.Builder(this).setTitle("Độ sáng màn hình")
+                .setView(slider).setPositiveButton("Xong",null).setNeutralButton("Tự động",(dialog,i)->{
+                    WindowManager.LayoutParams params=getWindow().getAttributes();
+                    params.screenBrightness=-1;getWindow().setAttributes(params);
+                }).show();return true;
+        });
+        for(int percent:new int[]{45,70,100}){
+            items.add("Độ hiện nút · "+percent+"%").setOnMenuItemClickListener(v->{controls.setAlpha(percent/100f);return true;});
+        }
+        items.add("Tay cầm đang kết nối").setOnMenuItemClickListener(v->{
+            new android.app.AlertDialog.Builder(this).setTitle("Tay cầm").setMessage(PadSettings.devices()+"\n\nKết nối Bluetooth hoặc USB. Đổi nút và vùng chết trong phần thiết lập trước khi chơi.")
+                .setPositiveButton("Xong",null).show();return true;
+        });
+        popup.show();
+    }
+
+    private void subtitleTools(View anchor){
+        TextView text=screen.videoArea.findViewWithTag("captions");
+        if(text==null&&spoken!=null)text=spoken.caption;
+        if(text==null){Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi",Toast.LENGTH_SHORT).show();return;}
+        final TextView captions=text;
+        PopupMenu popup=new PopupMenu(this,anchor);
+        Menu menu=popup.getMenu();
+        boolean visible=captions.getVisibility()==View.VISIBLE;
+        if(live!=null){
+            String[] labels={"Dịch hết chữ","Dịch menu","Phụ đề dưới","Phụ đề giữa","Phụ đề trên"};
+            int[] regions={-1,-2,70,38,5};
+            for(int i=0;i<labels.length;i++){
+                final int region=regions[i];
+                menu.add(labels[i]).setOnMenuItemClickListener(v->{
+                    if(live!=null){live.setRegion(region);live.setVisible(true);}
+                    return true;
+                });
+            }
+        }
+        menu.add(visible?"Ẩn phụ đề":"Hiện phụ đề").setOnMenuItemClickListener(v->{
+            if(live!=null)live.setVisible(!visible);
+            else captions.setVisibility(visible?View.INVISIBLE:View.VISIBLE);
+            return true;
+        });
+        for(int size:new int[]{14,18,22,26}){
+            menu.add("Cỡ chữ · "+size).setOnMenuItemClickListener(v->{captions.setTextSize(size);return true;});
+        }
+        popup.show();
     }
     void stream(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate,Surface surface){
         MediaCodec codec=null;AudioTrack track=null;long ptr=0;
@@ -397,10 +426,11 @@ public class Play extends Activity {
             track.play();
             ByteBuffer pcm=ByteBuffer.allocateDirect(23040);
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-            long last=0,frame=System.nanoTime();int slot=-1;boolean quiet=false;
+            long last=0,frame=System.nanoTime();int slot=-1;float volume=-1;
             while(ticket==generation.get()){
                 long now=System.nanoTime();
-                if(quiet!=duck){quiet=duck;track.setVolume(quiet?.5f:1f);}
+                float desired=gameMuted?0f:duck?.5f:1f;
+                if(volume!=desired){volume=desired;track.setVolume(volume);}
                 if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
                 if(ptr!=0 && now-last>=8000000){
                     input(ptr,mapPad(buttons|hat,pad.mapping,pad.chords)|touch,slx!=0?slx:lx,sly!=0?sly:ly,srx!=0?srx:rx,sry!=0?sry:ry,Math.max(tl,lt),Math.max(tr,rt));

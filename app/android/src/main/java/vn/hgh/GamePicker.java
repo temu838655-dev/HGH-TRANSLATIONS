@@ -38,7 +38,7 @@ final class GamePicker {
         open.setOnClickListener(v->show());
     }
 
-    private void show(){
+    void show(){
         LinearLayout body=new LinearLayout(owner);
         body.setOrientation(LinearLayout.VERTICAL);
         LinearLayout controls=new LinearLayout(owner);
@@ -279,7 +279,8 @@ final class GamePicker {
                 .setMessage(description(game,load?"Đang tải hướng dẫn…":missing))
                 .setNegativeButton("Quay lại",null)
                 .setPositiveButton("Chọn game",(d,which)->{
-                    owner.game.setText(game.optString("id"));
+                    SettingsPanel.select(owner,id,game.optString("title",id));
+                    owner.game.setText(id);
                     dialog.dismiss();
                 }).show();
         if(!load)return;

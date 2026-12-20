@@ -1,4 +1,4 @@
-# Console Translator & Remote AI
+# HGH-TRAÁNLATOR
 
 Xem [bản triển khai, cấu hình Gemini và lộ trình](ARCHITECTURE-VI.md) cùng [phụ đề TV](companion-server/TV.md).
 
@@ -43,3 +43,7 @@ Các bài thử giả lập không đại diện cho thử nghiệm console th�
 Điện thoại mở theo chiều dọc. Trong phần ghép PS, mở **Kho game** và chọn hệ máy, tìm tên rồi chọn trò chơi để gắn mã game với phiên dịch và cấu hình tay cầm. Tên game được lưu trong chỉ mục ngoại tuyến. Mở trò chơi thiếu hồ sơ khi đã cấu hình Companion có thể gửi tên và hệ máy đến Gemini có Google Search, có thể phát sinh phí. Danh mục có cả game chưa phát hành. Xem [nguồn và giấy phép](companion-server/SOURCES.md).
 
 Chọn chiều màn hình trước khi chơi hoặc đổi hướng ngay trong trình phát PS. Chế độ dọc giữ tỷ lệ video nên hình game sẽ nhỏ hơn. Thử bằng mẫu H.264 để kiểm tra nút đổi hướng và phụ đề mà không cần ghép console. Khi kết thúc, ứng dụng trở về màn hình dọc.
+
+## Giao diện đại bàng vàng
+
+Chọn **Cách dịch** để dùng Dịch máy (ML Kit hoặc Apple Translation trên iOS 18+) hay Google Gemini (Companion có GEMINI_API_KEY). Thuyết minh đọc nội dung tiếng Việt. Các mục Giọng đọc, Phụ đề và Hồ sơ game điều chỉnh cách đọc và hiển thị trong phiên chơi. Phong cách dịch và các câu trước chỉ gửi khi dùng Gemini. Dịch video trên web đọc phụ đề tiếng Anh HTML5 đang bật trong trang HTTPS. Không đọc các trình phát dùng khung nhúng khác nguồn hoặc chữ gắn cứng vào hình. Việc gửi phụ đề sang TV cần Companion.

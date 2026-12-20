@@ -21,7 +21,18 @@ final class LiveText implements Runnable {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final TextRecognizer reader;
     private final Translator translator;
-    private final Bitmap bitmap=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
+    private final Bitmap strip=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
+    private Bitmap large;
+    private final int interval,holdMillis;
+    private long lastShown;
+    private int revision;
+    void setVisible(boolean visible){overlay.setVisibility(visible?View.VISIBLE:View.GONE);}
+    void setRegion(int value){
+        band=value;signature=0;previous="";misses=0;revision++;
+        overlay.setMaxLines(value<0?10:4);
+        overlay.setText("");
+        if(cloud!=null)cloud.submit(null,this);
+    }
     private final Play activity;
     private final Spoken cloud;
     private final boolean bilingual;
@@ -30,15 +41,18 @@ final class LiveText implements Runnable {
     private String previous="";
     private int misses;
     private long signature;
-    private final int band;
+    private int band;
     LiveText(Play owner,SurfaceView surface,FrameLayout screen,int language,boolean speak,int band){
         this.band=band;
+        android.content.SharedPreferences settings=SettingsPanel.prefs(owner);
+        interval=1000/Math.max(1,settings.getInt("frequency",3));
+        holdMillis=settings.getBoolean("hold",true)?settings.getInt("seconds",4)*1000:0;
         activity=owner;view=surface;
         cloud=owner.spoken;
         bilingual=owner.bilingual.isChecked();
         overlay=new TextView(owner);
         overlay.setTag("captions");
-        overlay.setTextColor(Color.WHITE);overlay.setTextSize(17);overlay.setGravity(Gravity.CENTER);
+        overlay.setTextColor(Color.WHITE);overlay.setTextSize(17*settings.getInt("size",100)/100f);overlay.setGravity(Gravity.CENTER);
         overlay.setBackgroundColor(0xb0000000);overlay.setPadding(10,5,10,5);overlay.setMaxLines(4);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin=42;screen.addView(overlay,lp);
@@ -72,26 +86,34 @@ final class LiveText implements Runnable {
             });
         }
     }
-    private void next(){if(!closed)ui.postDelayed(this,320);}
+    private void next(){if(!closed)ui.postDelayed(this,interval);}
     public void run(){
         if(closed)return;
         if(view.getHeight()<10||!view.getHolder().getSurface().isValid()){next();return;}
         Rect bounds=view.getHolder().getSurfaceFrame();
         int w=bounds.width(),h=bounds.height(),y=h*band/100;
-        overlay.setMaxWidth((int)(view.getWidth()*.68));
-        try{PixelCopy.request(view,new Rect(w/12,y,w-w/12,Math.min(h,y+h/4)),bitmap,result->{
+        int snapshot=revision;
+        boolean full=band<0;
+        if(full&&large==null)large=Bitmap.createBitmap(1120,630,Bitmap.Config.ARGB_8888);
+        Bitmap bitmap=full?large:strip;
+        Rect roi=band==-1?new Rect(0,0,w,h):band==-2?new Rect(w/10,h/10,w-w/10,h-h/10):
+            new Rect(w/12,y,w-w/12,Math.min(h,y+h/4));
+        overlay.setMaxWidth((int)(view.getWidth()*(full?.92:.68)));
+        try{PixelCopy.request(view,roi,bitmap,result->{
             if(closed)return;
+            if(snapshot!=revision){next();return;}
             if(result!=PixelCopy.SUCCESS){overlay.setContentDescription("PixelCopy "+result);next();return;}
             long hash=17;
-            for(int j=2;j<148;j+=5)for(int i=2;i<800;i+=6)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
+            for(int j=2;j<bitmap.getHeight();j+=6)for(int i=2;i<bitmap.getWidth();i+=7)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
             if(hash==signature){next();return;}signature=hash;
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
+                if(snapshot!=revision){next();return;}
                 String line=task.isSuccessful()?task.getResult().getText().trim():"";
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     signature=0;
-                    if(++misses==2){
+                    if(++misses>=2&&SystemClock.elapsedRealtime()-lastShown>=holdMillis&&!previous.isEmpty()){
                         previous="";overlay.setText("");
                         if(cloud!=null)cloud.submit(null,this);
                     }
@@ -104,12 +126,14 @@ final class LiveText implements Runnable {
                 if(translator==null){show(line);return;}
                 translator.translate(line).addOnCompleteListener(t->{
                     if(closed)return;
+                    if(snapshot!=revision){next();return;}
                     if(t.isSuccessful())show(t.getResult());else{previous="";signature=0;next();}
                 });
             });
         },ui);}catch(IllegalArgumentException e){next();}
     }
     void display(String text){
+        lastShown=SystemClock.elapsedRealtime();
         if(!closed)overlay.setText(bilingual&&!previous.equals(text)?previous+"\n"+text:text);
     }
     // On network failure, try an installed ML Kit model without downloading on 5G.
@@ -117,14 +141,14 @@ final class LiveText implements Runnable {
         if(closed||id!=cloud.seq)return;
         if(translator==null){
             display(line);
-            if(cloud.preset!=null)activity.speakFallback(line);
+            if(cloud.readAloud)activity.speakFallback(line);
             return;
         }
         translator.translate(line).addOnCompleteListener(t->{
             if(closed||id!=cloud.seq)return;
             if(t.isSuccessful()){
                 display(t.getResult());
-                if(cloud.preset!=null)activity.speakFallback(t.getResult());
+                if(cloud.readAloud)activity.speakFallback(t.getResult());
             }else overlay.setText(line+"\nChưa có bản dịch ngoại tuyến");
         });
     }

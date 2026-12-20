@@ -38,6 +38,7 @@ private struct Monitor: UIViewRepresentable {
     @Published var message = "Bật Remote Play và chọn Liên kết thiết bị trên console."
     @Published var active = false
     @Published var busy = false
+    var muted = false
     var padProfile = PadProfile()
     var touch: Int32 = 0
     var leftStick = CGPoint.zero
@@ -175,7 +176,7 @@ private struct Monitor: UIViewRepresentable {
             let n = hgh_read(ptr,1,&pcm,23040)
             if n < 0 { disconnected(); return }
             if n == 0 { break }
-            surface.playPCM(Data(pcm.prefix(Int(n))))
+            if !muted { surface.playPCM(Data(pcm.prefix(Int(n)))) }
         }
         for _ in 0..<3 {
             let n = hgh_read(ptr,0,&picture,2097152)
@@ -211,7 +212,7 @@ struct PlayView: View {
     @Environment(\.scenePhase) var phase
     @StateObject private var player = PSPlayer()
     @State var ip: String
-    @State private var ps5 = true
+    @AppStorage("hgh.ps5") private var ps5 = true
     @State private var account = ""
     @State private var code = ""
     @State private var quality = 720
@@ -231,82 +232,89 @@ struct PlayView: View {
                      height: quality, fps: fps, kbps: bitrate.isEmpty ? 0 : Int(bitrate) ?? -1)
         code = ""
     }
-    func pad(_ names: [String], _ ids: [Int]) -> some View {
-        LazyVGrid(columns: [GridItem(.fixed(48)),GridItem(.fixed(48))], spacing: 8) {
-            ForEach(names.indices, id: \.self) { i in
-                Text(names[i]).font(.callout.bold()).frame(width: 48,height: 44)
-                    .background(.black.opacity(0.55), in: Capsule())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { _ in player.touch |= 1 << ids[i] }
-                        .onEnded { _ in player.touch &= ~(1 << ids[i]) })
-            }
-        }.frame(width: 110)
-    }
+    @State private var showCaptions = true
+    @State private var zoom = false
+    @State private var dim = false
+    @State private var muted = false
     private func releasePad() {
         player.touch = 0
         player.leftStick = .zero
         player.rightStick = .zero
     }
 
-    private var playToolbar: some View {
-        HStack(spacing: 8) {
-            GameRotationButton(landscape: $landscape)
-            Button(showPad ? "Ẩn nút" : "Hiện nút") {
-                showPad.toggle()
-                releasePad()
-            }
-            Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
-        }.buttonStyle(.bordered).font(.subheadline)
+    private func monitor(portrait: Bool) -> some View {
+        ZStack {
+            Monitor(surface:player.surface)
+                .scaleEffect(zoom ? 1.25 : 1)
+                .overlay(Color.black.opacity(dim ? 0.28 : 0).allowsHitTesting(false))
+            LiveOutput(live:player.live)
+                .padding(.horizontal,portrait || !showPad ? 8 : 115)
+                .opacity(showCaptions ? 1 : 0)
+        }
+        .clipped()
     }
 
-    private func controls(portrait: Bool) -> some View {
-        let left = pad(["L1","L3","↑","↓","←","→","PS","Pad"],[8,10,6,7,4,5,15,14])
-        let right = pad(["R1","R3","△","□","×","○","☰","Share"],[9,11,3,2,0,1,12,13])
-        return HStack {
-            if portrait {
-                VStack { trigger("L2",16); left; AnalogStick { player.leftStick = $0 } }
-                Spacer()
-                VStack { trigger("R2",17); right; AnalogStick { player.rightStick = $0 } }
-            } else {
-                left
-                AnalogStick { player.leftStick = $0 }
-                Spacer()
-                AnalogStick { player.rightStick = $0 }
-                right
+    private var tools: some View {
+        GoldPlayBar(player:player,live:player.live,landscape:$landscape,showPad:$showPad,
+                    showCaptions:$showCaptions,zoom:$zoom,dim:$dim,muted:$muted,release:releasePad)
+            .frame(maxWidth:430)
+    }
+
+    private func upright(_ size: CGSize) -> some View {
+        let height = min(size.width * 9 / 16, size.height * 0.4)
+        return VStack(spacing:8) {
+            monitor(portrait:true)
+                .frame(height:height)
+                .clipShape(RoundedRectangle(cornerRadius:18))
+                .overlay(RoundedRectangle(cornerRadius:18).stroke(.orange.opacity(0.36)))
+            tools
+            if showPad {
+                GoldPad(player:player,portrait:true)
+                    .frame(maxWidth:540,maxHeight:495)
+                    .padding(.vertical,6)
             }
-        }.padding(.horizontal, portrait ? 22 : 4)
+        }
+        .padding(.horizontal,8)
+        .frame(width:size.width,height:size.height,alignment:showPad ? .top : .center)
+        .background(RadialGradient(colors:[Color(red:0.14,green:0.10,blue:0.08),.black],
+                                   center:.bottom,startRadius:0,endRadius:440))
+    }
+
+    private var sideways: some View {
+        ZStack(alignment:.top) {
+            monitor(portrait:false)
+            if showPad {
+                GoldPad(player:player,portrait:false)
+                    .padding(.horizontal,6)
+                    .padding(.top,52)
+                    .padding(.bottom,5)
+                    .opacity(0.84)
+            }
+            VStack(spacing:6) {
+                tools
+                if showPad { GoldPad(player:player,portrait:false).utilityKeys }
+            }
+            .padding(.top,3)
+        }
     }
 
     private var gameplay: some View {
         GeometryReader { proxy in
             let portrait = proxy.size.height > proxy.size.width
-            let availableHeight = showPad ? max(100, proxy.size.height - 404) : proxy.size.height
-            let videoHeight = portrait ? min(proxy.size.width * 9 / 16, availableHeight) : proxy.size.height
-            ZStack(alignment: portrait && showPad ? .top : .center) {
-                ZStack {
-                    Monitor(surface: player.surface)
-                    LiveOutput(live: player.live).padding(.horizontal, portrait || !showPad ? 8 : 115)
-                }
-                .frame(width: proxy.size.width, height: videoHeight)
-                VStack(spacing: 4) {
-                    if portrait && showPad { Color.clear.frame(height: videoHeight).allowsHitTesting(false) }
-                    HStack {
-                        if !portrait && showPad { trigger("L2",16) }
-                        Spacer()
-                        playToolbar
-                        Spacer()
-                        if !portrait && showPad { trigger("R2",17) }
-                    }
-                    Spacer(minLength: 0)
-                    if showPad { controls(portrait: portrait) }
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height)
+            Group {
+                if portrait { upright(proxy.size) }
+                else { sideways }
             }
-            .onChange(of: portrait) { _ in releasePad() }
+            .onChange(of:portrait) { _ in releasePad() }
         }
         .background(Color.black.ignoresSafeArea())
-        .onAppear { DisplayPolicy.apply(landscape: landscape) }
-        .onDisappear { DisplayPolicy.apply(landscape: false) }
+        .onAppear {
+            muted = false
+            player.muted = false
+            showCaptions = true
+            DisplayPolicy.apply(landscape:landscape)
+        }
+        .onDisappear { releasePad(); DisplayPolicy.apply(landscape:false) }
     }
 
     var body: some View {
@@ -346,25 +354,6 @@ struct PlayView: View {
         .onDisappear { player.stop() }
         .onChange(of: phase) { value in if value == .background { player.stop() } }
     }
-    func trigger(_ label:String,_ bit:Int) -> some View {
-        Text(label).frame(width:70,height:40).background(.black.opacity(0.5),in:Capsule())
-            .gesture(DragGesture(minimumDistance:0).onChanged { _ in player.touch |= 1 << bit }
-                .onEnded { _ in player.touch &= ~(1 << bit) })
-    }
-}
-
-private struct AnalogStick: View {
-    let update: (CGPoint) -> Void
-    @State private var point = CGPoint.zero
-    var body: some View {
-        Circle().fill(.black.opacity(0.35)).frame(width:82,height:82)
-            .overlay(Circle().fill(.mint.opacity(0.75)).frame(width:28,height:28).offset(x:point.x*26,y:point.y*26))
-            .gesture(DragGesture(minimumDistance:0).onChanged { e in
-                let x = e.location.x-41, y = e.location.y-41
-                let length = max(41,hypot(x,y))
-                point = CGPoint(x:x/length,y:y/length); update(point)
-            }.onEnded { _ in point = .zero; update(.zero) })
-    }
 }
 
 private struct LiveSettings: View {
@@ -382,13 +371,18 @@ private struct LiveSettings: View {
             Text("Dưới").tag(0)
             Text("Giữa").tag(1)
             Text("Trên").tag(2)
+            Text("Toàn màn hình").tag(3)
+            Text("Menu").tag(4)
         }
         Toggle("Thay OCR bằng gửi âm thanh game đến Companion",isOn:$live.sendAudio)
         if !live.sendAudio {
             Toggle("Song ngữ", isOn: $live.bilingual)
-            Toggle("Gửi chữ OCR đến Companion · Gemini", isOn: $live.sendText)
+            Picker("Bộ dịch",selection:$live.sendText) {
+                Text("Dịch máy").tag(false)
+                Text("Gemini qua Companion").tag(true)
+            }
         }
-        NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live) }.accessibilityIdentifier("gameCatalog")
+        NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")
         TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
         PadSettings(game:live.game)
@@ -397,7 +391,7 @@ private struct LiveSettings: View {
             TextField("https://máy-chủ-companion",text:$live.server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             SecureField("Mã Companion",text:$live.token)
             if live.selected > 0 {
-                Stepper(String(format: "Tốc độ đọc · %.1f×", live.speed), value: $live.speed, in: 0.8...1.5, step: 0.1)
+                Stepper(String(format: "Tốc độ đọc · %.1f×", live.speed), value: $live.speed, in: 0.8...2.0, step: 0.1)
             }
             Picker("Giọng máy chủ",selection:$live.selected) {
                 ForEach(live.names.indices,id:\.self) { i in Text(live.names[i]).tag(i) }

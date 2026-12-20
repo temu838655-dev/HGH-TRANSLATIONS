@@ -108,6 +108,7 @@ public class SmokeTest {
     onView(withHint("https://địa-chỉ-companion")).check(matches(hasErrorText("Cần HTTPS")));
  }
  @Test public void invalidAddress(){
+    onView(withText("Dò máy")).perform(scrollTo(),click());
     onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("999.0.0.1"),closeSoftKeyboard());
     onView(withText("Dò trong mạng")).perform(scrollTo(),click());
     onView(withText("IPv4 không hợp lệ")).check(matches(isDisplayed()));

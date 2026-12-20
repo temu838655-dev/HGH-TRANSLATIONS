@@ -9,6 +9,21 @@ final class Smoke: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: matches, object: app)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
     }
+    func testHomeSettings() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["HGH-TRAÁNLATOR"].waitForExistence(timeout:20))
+        app.buttons["Thuyết minh"].tap()
+        XCTAssertTrue(app.buttons["Thuyết minh"].isSelected)
+        app.buttons["Dịch"].tap()
+        XCTAssertTrue(app.buttons["Dịch"].isSelected)
+        app.buttons["Cài đặt"].tap()
+        let done = app.buttons["Xong"]
+        XCTAssertTrue(done.waitForExistence(timeout:8))
+        done.tap()
+        XCTAssertTrue(app.buttons["Ghép và chơi PS4 / PS5"].waitForExistence(timeout:8))
+    }
+
     func testXboxSetup() {
         let app = XCUIApplication()
         app.launch()

@@ -109,7 +109,7 @@ public class Subtitles extends Activity {
         panel.addView(token);
         region=choices("Chỉ dịch","Bắc","Trung","Nam");
         gender=choices("Giọng nam","Giọng nữ");
-        button("Gửi câu tới Companion",this::remote);
+        button("Dịch bằng Gemini",this::remote);
         output=new TextView(this);output.setTextSize(22);output.setTextIsSelectable(true);panel.addView(output);
         rate=new SeekBar(this);rate.setMax(100);rate.setProgress(50);panel.addView(rate);
         voice=new TextToSpeech(this,k->runOnUiThread(()->{
@@ -175,7 +175,7 @@ public class Subtitles extends Activity {
                 conn.setDoOutput(true);conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type","application/json");
                 conn.setRequestProperty("Authorization","Bearer "+key);
-                byte[] bytes=new JSONObject().put("seq",ticket).put("data",line).put("voice",preset).put("speed",speed)
+                byte[] bytes=new JSONObject().put("engine","gemini").put("seq",ticket).put("data",line).put("voice",preset).put("speed",speed)
                     .put("source",codes[selected]).toString().getBytes(StandardCharsets.UTF_8);
                 try(java.io.OutputStream stream=conn.getOutputStream()){stream.write(bytes);}
                 if(conn.getResponseCode()!=200)throw new java.io.IOException();
@@ -195,7 +195,7 @@ public class Subtitles extends Activity {
                     if(!line.equals(source.getText().toString().trim())||selected!=language.getSelectedItemPosition()){
                         notice.setText("Câu đã thay đổi. Hãy dịch lại.");return;
                     }
-                    output.setText(text);notice.setText("Bản dịch từ Companion");
+                    output.setText(text);notice.setText("Bản dịch Gemini");
                     if(preset!=null){
                         if(res.has("wav"))playClip(res.optString("wav"),text);else systemRead(text);
                     }

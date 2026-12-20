@@ -64,7 +64,7 @@ struct Subtitles: View {
                     speaker.speak(speech)
                 }.disabled(target.isEmpty)
                 Button("Dừng đọc") { remoteID = nil; player?.stop(); speaker.stopSpeaking(at: .immediate) }
-                DisclosureGroup("Companion tùy chọn") {
+                DisclosureGroup("Google Gemini qua Companion") {
                     TextField("https://máy-chủ", text: $server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Mã truy cập trong phiên", text: $token)
                     Picker("Giọng đọc", selection: $region) {
@@ -80,7 +80,7 @@ struct Subtitles: View {
                         }
                         Text(voices[region-1][gender])
                     }
-                    Button("Gửi câu tới Companion") { Task { await remote() } }
+                    Button("Dịch với Gemini") { Task { await remote() } }
                 }
             }.navigationTitle("Dịch phụ đề").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Đóng") { dismiss() } }
@@ -146,7 +146,7 @@ struct Subtitles: View {
             req.httpMethod = "POST"
             req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            var payload: [String: Any] = ["seq": 1, "data": source, "source": language == "zh-Hans" ? "zh" : language, "speed": rate * 2]
+            var payload: [String: Any] = ["engine":"gemini", "seq": 1, "data": source, "source": language == "zh-Hans" ? "zh" : language, "speed": rate * 2]
             if let preset { payload["voice"] = preset }
             req.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, response) = try await session.data(for: req)
