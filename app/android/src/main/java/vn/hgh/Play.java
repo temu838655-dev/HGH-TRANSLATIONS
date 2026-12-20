@@ -82,6 +82,7 @@ public class Play extends Activity {
         final FrameLayout videoArea=new FrameLayout(Play.this);
         final GoldPad controls=new GoldPad(Play.this);
         final SurfaceView video=new SurfaceView(Play.this);
+        final LinearLayout toolbar=new LinearLayout(Play.this);
         int videoWidth,videoHeight;
         GameScreen(int width,int height){
             super(Play.this);
@@ -102,6 +103,7 @@ public class Play extends Activity {
             float density=getResources().getDisplayMetrics().density;
             boolean tall=h>w;
             controls.portrait=tall;
+            if(toolbar.getParent()!=null)toolbar.getLayoutParams().width=Math.max(1,Math.min(w,(int)(335*density)));
             int top=tall?(int)(50*density):0;
             int wanted=(int)Math.min(w*(double)videoHeight/videoWidth,h*.47);
             int padHeight=tall?Math.max(0,Math.min((int)(440*density),h-top-wanted)):h;
@@ -330,11 +332,14 @@ public class Play extends Activity {
         more.setContentDescription("Âm thanh, độ sáng và điều khiển");
         more.setOnClickListener(v->playTools(v,controls));
         int dp=Math.round(Play.this.getResources().getDisplayMetrics().density*42);
-        LinearLayout toolbar=new LinearLayout(this);
+        LinearLayout toolbar=screen.toolbar;
         for(Button keyButton:new Button[]{toggle,subtitles,more,rotate,back}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
-                keyButton==toggle||keyButton==back?dp*3/2:dp,dp);
-            lp.leftMargin=dp/11;lp.rightMargin=dp/11;
+                0,dp,keyButton==toggle||keyButton==back?1.55f:1f);
+            keyButton.setSingleLine(true);
+            if(keyButton==toggle||keyButton==back)
+                keyButton.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            lp.leftMargin=dp/17;lp.rightMargin=dp/17;
             toolbar.addView(keyButton,lp);
         }
         FrameLayout.LayoutParams bar=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
