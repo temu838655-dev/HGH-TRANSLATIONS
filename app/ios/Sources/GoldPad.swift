@@ -173,6 +173,7 @@ struct GoldPlayBar: View {
     let release: () -> Void
     let editScan: () -> Void
     @State private var styling = false
+    @State private var openEditor = false
     @State private var help = false
 
     private func icon(_ name: String, active: Bool = false) -> some View {
@@ -184,35 +185,54 @@ struct GoldPlayBar: View {
     }
 
     private var captions: some View {
-        Menu {
-            if live.source == "off" {
-                Text("Hãy chọn ngôn ngữ trước khi kết nối.")
-            } else {
-                Toggle("Hiện phụ đề",isOn:$showCaptions)
-                Button("Kiểu phụ đề") { styling = true }
-                if !live.sendAudio {
-                    Button("Chỉnh vùng quét") { editScan() }
-                    Toggle("Song ngữ",isOn:$live.bilingual)
-                    Picker("Cỡ chữ",selection:$live.fontScale) {
-                        Text("80%").tag(0.8)
-                        Text("100%").tag(1.0)
-                        Text("125%").tag(1.25)
-                        Text("150%").tag(1.5)
-                        Text("180%").tag(1.8)
+        Button {
+            release()
+            styling = true
+        } label: {
+            Text("CC").font(.system(size:16,weight:.bold))
+                .foregroundStyle(showCaptions && live.source != "off" ? honey : .white)
+                .frame(maxWidth:.infinity,minHeight:44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Phụ đề và vùng quét")
+    }
+
+    private var captionPanel: some View {
+        NavigationStack {
+            Form {
+                if live.source == "off" {
+                    Text("Hãy chọn ngôn ngữ trước khi kết nối.")
+                } else {
+                    if !live.sendAudio {
+                        Section("Nhận diện chữ") {
+                            Button {
+                                openEditor = true
+                                styling = false
+                            } label: {
+                                Label("Chỉnh vùng quét",systemImage:"crop")
+                            }
+                            Picker("Vùng quét",selection:$live.band) {
+                                Text("Phía dưới").tag(0)
+                                Text("Ở giữa").tag(1)
+                                Text("Phía trên").tag(2)
+                                Text("Dịch hết chữ").tag(3)
+                                Text("Dịch menu").tag(4)
+                                Text("Tùy chỉnh").tag(5)
+                            }
+                        }
                     }
-                    Picker("Vùng quét",selection:$live.band) {
-                        Text("Phía dưới").tag(0)
-                        Text("Ở giữa").tag(1)
-                        Text("Phía trên").tag(2)
-                        Text("Dịch hết chữ").tag(3)
-                        Text("Dịch menu").tag(4)
-                        Text("Tùy chỉnh").tag(5)
+                    Section {
+                        Toggle("Hiện phụ đề",isOn:$showCaptions)
+                        if !live.sendAudio { Toggle("Song ngữ",isOn:$live.bilingual) }
                     }
+                    CaptionStyleControls(scale:$live.fontScale)
                 }
             }
-        } label: {
-            icon("captions.bubble",active:showCaptions && live.source != "off")
-        }.accessibilityLabel("Phụ đề và vùng quét")
+            .navigationTitle("Phụ đề và vùng quét")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Đóng") { styling = false } }
+        }
+        .tint(honey).preferredColorScheme(.dark)
     }
 
     var body: some View {
@@ -235,13 +255,12 @@ struct GoldPlayBar: View {
         .frame(height:46)
         .background(.black.opacity(0.82),in:Capsule())
         .overlay(Capsule().stroke(rim).allowsHitTesting(false))
-        .sheet(isPresented:$styling) {
-            NavigationStack {
-                Form { CaptionStyleControls(scale:$live.fontScale) }
-                    .navigationTitle("Kiểu phụ đề").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Xong") { styling = false } }
-            }.preferredColorScheme(.dark)
-        }
+        .sheet(isPresented:$styling,onDismiss:{
+            if openEditor {
+                openEditor = false
+                editScan()
+            }
+        }) { captionPanel }
         .onChange(of:live.fontScale) { size in UserDefaults.standard.set(size,forKey:"hgh.size") }
         .alert("Điều khiển khi chơi",isPresented:$help) {
             Button("Đã hiểu",role:.cancel) {}

@@ -247,6 +247,7 @@ struct PlayView: View {
     private func monitor(portrait: Bool) -> some View {
         ZStack {
             Monitor(surface:player.surface)
+                .allowsHitTesting(false)
                 .scaleEffect(zoom ? 1.25 : 1)
                 .overlay(Color.black.opacity(dim ? 0.28 : 0).allowsHitTesting(false))
             LiveOutput(live:player.live)
@@ -276,7 +277,7 @@ struct PlayView: View {
                 .frame(height:height)
                 .clipShape(RoundedRectangle(cornerRadius:18))
                 .overlay(RoundedRectangle(cornerRadius:18).stroke(.orange.opacity(0.36)))
-            tools
+            tools.zIndex(2)
             if showPad {
                 GoldPad(player:player,portrait:true)
                     .frame(maxWidth:540,maxHeight:495)
