@@ -53,7 +53,7 @@ Nếu thêm Flutter, đặt giao diện chọn máy, cấu hình và quản lý 
 
 ### Gemini và kho game
 
-Chạy trong companion-server. Đặt HGH_TOKEN ngẫu nhiên tối thiểu 24 ký tự và GEMINI_API_KEY bằng trình quản lý bí mật trên máy chủ. Không nhập khóa Google vào app. GEMINI_MODEL mặc định gemini-2.5-flash-lite, có thể đổi sang model khả dụng hỗ trợ JSON schema. Nếu thiếu khóa, câu chưa khớp sẽ báo lỗi Gemini để điện thoại có thể thử gói dịch máy. Ảnh JPEG gửi thủ công cũng dùng Gemini.
+Chạy trong companion-server. Đặt HGH_TOKEN ngẫu nhiên tối thiểu 24 ký tự và GEMINI_API_KEY bằng trình quản lý bí mật trên máy chủ. Không nhập khóa Google vào app. GEMINI_MODEL mặc định gemini-3.5-flash-lite, có thể đổi sang model khả dụng hỗ trợ JSON schema. Nếu thiếu khóa, câu chưa khớp sẽ báo lỗi Gemini để điện thoại có thể thử gói dịch máy. Ảnh JPEG gửi thủ công cũng dùng Gemini.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -92,4 +92,4 @@ abr.h đo khung thiếu do Chiaki báo trong cửa sổ khoảng một giây. M�
 
 Mở màn hình ghép PS và chọn Kho game. Sáu hồ sơ cài sẵn trong catalog/games.json có nhân vật chính, bảng menu, mẹo chơi và phân vai mẫu. Chọn hệ máy rồi tìm tên ngay trên điện thoại, kể cả ngoại tuyến. Để tự tra cứu hồ sơ còn thiếu, cấu hình HTTPS và mã Companion rồi mở mục cần xem. Danh mục [có nguồn](companion-server/SOURCES.md) gồm 8.822 mục theo hệ máy, 5.774 chuỗi tên khác nhau.
 
-GET /v1/games cần Bearer, platform, q và page. Mỗi trang tối đa 30 game. Mở mục chưa có hướng dẫn sẽ gọi GET /v1/games/{id}. Nếu máy chủ có GEMINI_API_KEY, máy chủ gửi tên game và hệ máy tới Gemini với Google Search. Đặt GEMINI_SEARCH_MODEL để đổi model mặc định gemini-2.5-flash. Tra cứu có thể phát sinh phí. Chỉ giữ kết quả có nguồn HTTPS và ghi nhãn AI. Nguồn không bảo đảm mọi chi tiết đúng. Kết quả nằm trong RAM tới khi khởi động lại. Khi không có kết quả, vẫn có thể chọn game để dịch theo tên. Chưa có quy trình kiểm duyệt tự động từng câu.
+GET /v1/games cần Bearer, platform, q và page. Mỗi trang tối đa 30 game. Mở mục chưa có hướng dẫn sẽ gọi GET /v1/games/{id}. Nếu máy chủ có GEMINI_API_KEY, máy chủ gửi tên game và hệ máy tới Gemini với Google Search. Đặt GEMINI_SEARCH_MODEL để đổi model mặc định gemini-3.5-flash-lite. Tra cứu có thể phát sinh phí. Chỉ giữ kết quả có nguồn HTTPS và ghi nhãn AI. Nguồn không bảo đảm mọi chi tiết đúng. Kết quả nằm trong RAM tới khi khởi động lại. Khi không có kết quả, vẫn có thể chọn game để dịch theo tên. Chưa có quy trình kiểm duyệt tự động từng câu.

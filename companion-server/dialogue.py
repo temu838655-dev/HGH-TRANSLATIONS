@@ -60,7 +60,7 @@ async def lookup(cue, line, pack):
         return Dialogue(speaker=speaker, text=exact or words, emotion="neutral")
     if not os.getenv("GEMINI_API_KEY"):
         return None
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     key = (model, cue.game, cue.source, line, cue.style, tuple(cue.context), pack.get("context", ""))
     if cue.kind != "jpeg" and key in cache:
         cache.move_to_end(key)
@@ -76,12 +76,10 @@ async def lookup(cue, line, pack):
     if cue.kind == "jpeg":
         prompt += " Đọc và dịch chữ trong hình. Giữ nguyên chữ đã là tiếng Việt."
         parts.append({"inlineData":{"mimeType":"image/jpeg","data":cue.data}})
-    config = {"temperature": 0.15, "maxOutputTokens": 1024,
+    config = {"maxOutputTokens": 1024,
               "responseMimeType": "application/json",
               "responseSchema": {"type": "OBJECT", "required": list(Dialogue.model_fields),
                                  "properties": {k: {"type": "STRING"} for k in Dialogue.model_fields}}}
-    if model.startswith("gemini-2.5-flash"):
-        config["thinkingConfig"] = {"thinkingBudget": 0}
     body = {"systemInstruction": {"parts": [{"text": prompt}]},
             "contents": [{"parts": parts}],
             "generationConfig": config}

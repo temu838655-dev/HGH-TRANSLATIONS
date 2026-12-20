@@ -144,7 +144,7 @@ final class SettingsPanel {
         help("Dịch máy chạy trên thiết bị. Chọn Gemini để dịch bằng AI. Google có thể tính phí theo mức sử dụng.");
         card("KHÓA GEMINI CÁ NHÂN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google. Không gửi khóa cho Companion.");
+        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini 3.5 Flash-Lite. Không gửi khóa cho Companion.");
         TextView status=label(Gemini.has(owner)?"Đã lưu khóa trên máy":"Chưa lưu khóa",15,GOLD);
         group.addView(status);
         EditText apiKey=new EditText(owner);

@@ -34,11 +34,14 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls[0]["input"], "Này, đợi đã!")
 
     async def test_gemini_cached_per_game(self):
+        os.environ.pop("GEMINI_MODEL", None)
         calls = []
         def endpoint(req):
             self.assertEqual(req.headers["x-goog-api-key"], "fake")
             self.assertEqual(req.url.host, "generativelanguage.googleapis.com")
             calls.append(json.loads(req.content))
+            self.assertEqual(req.url.path, "/v1beta/models/gemini-3.5-flash-lite:generateContent")
+            self.assertNotIn("thinkingBudget", str(calls[-1]))
             value = json.dumps(dict(speaker="", text="Đi thôi!", emotion="excited"))
             return httpx.Response(200, json={"candidates":[{"content":{"parts":[{"text":value}]}}]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(endpoint)) as api:

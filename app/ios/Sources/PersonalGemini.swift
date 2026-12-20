@@ -44,7 +44,7 @@ enum PersonalGemini {
 
     static func translate(_ text: String, source: String, game: String, recent: [String] = []) async throws -> String {
         guard let credential = key(), !text.isEmpty, text.count <= 4096 else { throw URLError(.badURL) }
-        let endpoint = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent")!
+        let endpoint = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")!
         var request = URLRequest(url: endpoint, timeoutInterval: 5)
         request.httpMethod = "POST"
         request.setValue(credential, forHTTPHeaderField: "x-goog-api-key")
@@ -57,7 +57,7 @@ enum PersonalGemini {
         let input: [String:Any] = ["text":text, "source":source, "game":GameProfiles.title(game),
                                    "style":GameProfiles.style(game), "previous":recent]
         let content = String(decoding: try JSONSerialization.data(withJSONObject:input), as: UTF8.self)
-        let config: [String:Any] = ["temperature":0.15, "maxOutputTokens":2048, "thinkingConfig":["thinkingBudget":0]]
+        let config: [String:Any] = ["maxOutputTokens":2048]
         let body: [String:Any] = [
             "systemInstruction":["parts":[["text":prompt]]],
             "contents":[["parts":[["text":content]]]],
@@ -104,7 +104,7 @@ struct PersonalGeminiSettings: View {
                 }
             }
             if !status.isEmpty { Text(status).font(.footnote) }
-            Text("Khi có khóa, Gemini nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí. Dùng giọng hệ thống. ViNeu, đồng bộ TV và dịch âm thanh vẫn cần Companion.").font(.footnote).foregroundStyle(.secondary)
+            Text("Khi có khóa, Gemini 3.5 Flash-Lite nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí. Dùng giọng hệ thống. ViNeu, đồng bộ TV và dịch âm thanh vẫn cần Companion.").font(.footnote).foregroundStyle(.secondary)
         }.onDisappear { draft = "" }
     }
 }

@@ -50,6 +50,8 @@ Chọn **Cách dịch** để dùng Dịch máy (ML Kit hoặc Apple Translation
 
 ## Dịch trực tiếp với khóa Gemini cá nhân
 
+Ứng dụng dùng Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`).
+
 1. Tạo khóa tại [Google AI Studio](https://aistudio.google.com/apikey). Giới hạn quyền cho Gemini API và kiểm tra hạn mức của dự án Google.
 2. Mở **Cách dịch → Google Gemini**, dán khóa và lưu. Android mã hóa khóa bằng Android Keystore. iPhone lưu trong Keychain. Có thể thay hoặc xóa khóa tại đây. Lưu thành công chỉ xác nhận lưu trữ trên máy.
 3. Mở **Dịch phụ đề từ ảnh hoặc văn bản**, nhập “Wait for me!” rồi chọn dịch với Gemini để kiểm tra kết nối. Google có thể tính phí theo tài khoản API. Chọn Dịch máy để dịch cục bộ.
