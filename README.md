@@ -20,10 +20,12 @@ Mở **Ghép và chơi PS4 / PS5 → Thử H.264 và Vietsub**. Ứng dụng l�
 
 ## Xbox One và Series X|S
 
+**Đăng nhập bằng mã** cần bản dựng đã cấu hình XBOX_CLIENT_ID cho ứng dụng của bạn. Nhập mã hiển thị tại trang Microsoft, kiểm tra tên ứng dụng rồi mới xác nhận. Chọn Đăng xuất trên thiết bị để xóa phiên cục bộ. Phiên này chưa tự cấp quyền xHome hay đăng nhập thay cho trình duyệt. Xem [cấu hình](app/xbox/README.md).
+
 1. Trên Xbox chọn Settings → Devices & connections → Remote features, bật Enable remote features và chạy Test remote play. Dùng chế độ Sleep để máy có thể thức từ xa. Ghép tay cầm với điện thoại.
 2. Trong ứng dụng chọn Xbox One / Series X|S → Mở Xbox Remote Play. Trình duyệt mở [trang Microsoft](https://play.xbox.com/remoteplay). Đăng nhập vào tài khoản có quyền chơi trên máy, chọn console. Không cần Companion cho cách này. Chỉ IP của máy không cấp quyền phát hình. Khả năng sử dụng tùy tài khoản, mạng, khu vực, thiết bị và trình duyệt.
 3. Android có thể dịch phụ đề sau khi đăng nhập. Quay lại app, chọn vùng quét, cấp quyền hiển thị nổi rồi bấm Bật dịch nổi lần nữa. Chọn cửa sổ game nếu hệ thống hỗ trợ. Nếu chia sẻ toàn màn hình, mọi ứng dụng đang hiển thị đều có thể được đọc. Lần đầu cần tải gói Anh → Việt. Chọn Dừng dịch trước khi xem thông tin cá nhân. Nội dung được hệ thống bảo vệ có thể hiện màu đen. Dịch nổi dùng ML Kit cục bộ, không gửi ảnh đi và chưa dùng Gemini hay ViNeu. Bản iOS không cung cấp lớp dịch trên trình duyệt.
-4. Chế độ chơi trong ứng dụng dùng [WebRTC qua Companion](app/xbox/README.md), cần gateway đã được cấp quyền. URL nhập là máy chủ HTTPS của bạn. Trình phát hỗ trợ nút ảo, hai cần analog, đổi chiều màn hình và kết thúc phiên. Chưa xác minh tính tương thích trên console thật.
+4. Chế độ chơi trong ứng dụng dùng [WebRTC qua Companion](app/xbox/README.md), cần dịch vụ xHome tương thích đã cấp quyền hoặc gateway riêng. URL nhập là máy chủ HTTPS của bạn. Trình phát hỗ trợ nút ảo, hai cần analog, đổi chiều màn hình và kết thúc phiên. Chưa xác minh tính tương thích trên console thật.
 
 Tham khảo [trang giới thiệu Console Translator](https://ps5tiengviet.com/) và [hướng dẫn Android](https://ps5tiengviet.com/android-guide.html) về cách hiển thị bản dịch nổi khi chơi từ xa.
 

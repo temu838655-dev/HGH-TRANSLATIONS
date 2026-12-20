@@ -13,6 +13,8 @@ import providers
 import dialogue
 import library
 import tv
+from contextlib import asynccontextmanager
+from xhome import home
 from collections import OrderedDict
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header
 from pydantic import BaseModel, Field, ValidationError
@@ -20,7 +22,18 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 
 clips = OrderedDict()
-app = FastAPI(lifespan=dialogue.lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@asynccontextmanager
+async def lifespan(application):
+    async with dialogue.lifespan(application):
+        try:
+            yield
+        finally:
+            await home.shutdown()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(tv.router)
 slots = asyncio.Semaphore(2)
 
@@ -43,6 +56,11 @@ async def xbox(action: str, payload: dict, authorization: str | None = Header(No
     if action not in {"consoles", "start", "sdp", "ice", "chat", "keepalive", "stop"}:
         raise HTTPException(404)
     base = os.getenv("XBOX_SIGNALING_URL", "")
+    if not base and os.getenv("XHOME_BASE_URL"):
+        try:
+            return await home.dispatch(action, payload)
+        except (KeyError, TypeError, AttributeError, ValueError, TimeoutError, httpx.HTTPError, httpx.InvalidURL):
+            raise HTTPException(502, "Xbox streaming service unavailable")
     if not base.startswith(("https://", "http://127.0.0.1:")):
         raise HTTPException(503, "Xbox service not configured")
     headers = {}

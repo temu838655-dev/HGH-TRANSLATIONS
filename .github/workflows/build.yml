@@ -42,6 +42,8 @@ jobs:
           pip install -r requirements.txt
           python -m unittest -v
   android:
+    env:
+      XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
     needs: fixture
     timeout-minutes: 18
     runs-on: ubuntu-latest
@@ -70,6 +72,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check Microsoft public client configuration
+        run: |
+          if [ -z "$XBOX_CLIENT_ID" ]; then
+            echo "::notice::No Xbox client ID configured. Official browser mode remains available."
+          else
+            echo "Microsoft application ID configured"
+          fi
       - run: gradle -p app/android assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -92,6 +101,8 @@ jobs:
           name: android-tests
           path: app/android/build/reports/androidTests/
   ios:
+    env:
+      XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
     needs: fixture
     runs-on: macos-15
     timeout-minutes: 25
@@ -116,8 +127,8 @@ jobs:
       - if: steps.applecore.outputs.cache-hit != 'true'
         working-directory: .
         run: bash native-core/deps.sh ios
-      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
-      - run: xcodebuild -project HGH.xcodeproj -scheme HGH -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build
+      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-iPhone-unsigned
@@ -138,4 +149,4 @@ jobs:
           path: |
             app/ios/preview.png
             app/ios/out/Build/Products/Debug-iphonesimulator/HGH.app
-      - run: xcodebuild test -project HGH.xcodeproj -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+      - run: xcodebuild test -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out

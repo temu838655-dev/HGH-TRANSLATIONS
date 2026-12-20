@@ -15,6 +15,7 @@ import android.widget.*;
 public class Xbox extends Activity {
     private static final int SHARE=42;
     private static final Uri REMOTE=Uri.parse("https://play.xbox.com/remoteplay");
+    private XboxLogin login;
     private WebView browser;
     private Spinner region;
     private TextView notice;
@@ -35,15 +36,76 @@ public class Xbox extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
         box.addView(b,lp);return b;
     }
+    private LinearLayout card(LinearLayout parent){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(15),dp(12),dp(15),dp(16));
+        GradientDrawable shape=new GradientDrawable();shape.setColor(0xff2c2b2b);
+        shape.setCornerRadius(dp(22));shape.setStroke(dp(1),0xff544938);
+        panel.setBackground(shape);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(14);
+        parent.addView(panel,lp);return panel;
+    }
+    private void loginCard(LinearLayout parent){
+        LinearLayout panel=card(parent);
+        text(panel,"Đăng nhập bằng mã",19,0xffffd48e);
+        text(panel,"Chỉ nhập mật khẩu trên trang Microsoft",16,-1).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        text(panel,"Ứng dụng chỉ lưu phiên Microsoft được mã hóa trên máy. Đăng xuất để xóa phiên. Quyền chơi từ xa được kiểm tra riêng.",15,0xffc5c0bc);
+        TextView status=text(panel,"",14,0xffffd48e);
+        TextView code=text(panel,"",24,-1);
+        code.setGravity(Gravity.CENTER);code.setTextIsSelectable(true);
+        Button verify=button(panel,"Mở microsoft.com/devicelogin",false);
+        Button action=button(panel,"Lấy mã đăng nhập",true);
+        GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffffdc9f,0xfff4a251});
+        fill.setCornerRadius(dp(28));action.setBackground(fill);action.setTextColor(0xff23180e);
+        action.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        Button logout=button(panel,"Đăng xuất trên thiết bị",false);
+        verify.setOnClickListener(v->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.microsoft.com/devicelogin")));}
+            catch(ActivityNotFoundException e){status.setText("Hãy mở microsoft.com/devicelogin trên thiết bị khác.");}
+        });
+        XboxLogin.Listener listener=(message,userCode,pending,signedIn)->{
+            code.setText(userCode);
+            status.setText(message);status.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
+            code.setVisibility(userCode.isEmpty()?View.GONE:View.VISIBLE);
+            verify.setVisibility(code.getVisibility());
+            logout.setVisibility(!pending&&login.saved()?View.VISIBLE:View.GONE);
+            action.setText(pending?"Hủy đăng nhập":login.saved()?"Kiểm tra phiên Microsoft":"Lấy mã đăng nhập");
+            action.setTag(pending);
+        };
+        login=new XboxLogin(this,listener);
+        listener.update("","",false,login.saved());
+        action.setOnClickListener(v->{
+            if(Boolean.TRUE.equals(action.getTag())){
+                login.cancel();listener.update("Đã hủy.","",false,login.saved());return;
+            }
+            if(!XboxLogin.valid(login.client())){
+                listener.update("Chưa cấu hình Client ID Microsoft. Bạn vẫn có thể mở Xbox Remote Play bên dưới.","",false,false);
+                return;
+            }
+            login.start(login.client(),login.saved());
+        });
+        logout.setOnClickListener(v->login.logout());
+    }
     protected void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         setup=new ScrollView(this);Play.safeArea(setup);setup.setBackgroundColor(0xff0e1628);
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20),dp(20),dp(20),dp(36));setup.addView(box);setContentView(setup);
-        text(box,"REMOTE PLAY    /    XBOX",12,0xff73f4d3).setLetterSpacing(.12f);
-        text(box,"Xbox One / Series X|S",26,-1);
-        text(box,"1   Trên Xbox, vào Settings → Devices & connections → Remote features. Bật Enable remote features và chạy Test remote play.\n\n2   Ghép tay cầm với điện thoại. Mở trang Xbox, đăng nhập Microsoft bằng tài khoản trên máy và chọn console. Không cần nhập IP.",16,0xffcfdaec);
+        setup.setBackgroundColor(0xff161515);
+        LinearLayout header=new LinearLayout(this);box.addView(header);
+        TextView title=text(header,"Xbox",30,-1);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        Button close=button(header,"×",false);close.setContentDescription("Đóng");close.setTextSize(24);
+        close.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));
+        close.setOnClickListener(v->finish());
+        loginCard(box);
+        LinearLayout steps=card(box);
+        text(steps,"☷  Chuẩn bị trên Xbox",19,0xffffd48e);
+        text(steps,"1. Cài đặt → Thiết bị và kết nối → Tính năng từ xa. Bật Enable remote features.",15,-1);
+        text(steps,"2. Cài đặt → Chung → Tùy chọn nguồn. Chọn Ngủ (Sleep) để có thể đánh thức máy từ xa.",15,-1);
+        text(steps,"3. Thử lần đầu trên cùng Wi-Fi. Kết nối tay cầm với điện thoại.",15,-1);
+        text(steps,"Chạy Test remote play trên Xbox. Đăng nhập tài khoản có quyền trên máy rồi chọn console. Không cần nhập IP.",14,0xffc5c0bc);
         button(box,"Mở Xbox Remote Play",true).setOnClickListener(v->{
             try{startActivity(new Intent(Intent.ACTION_VIEW,REMOTE).addCategory(Intent.CATEGORY_BROWSABLE));}
             catch(ActivityNotFoundException e){notice.setText("Cần trình duyệt hỗ trợ Xbox Remote Play.");}
@@ -128,5 +190,5 @@ public class Xbox extends Activity {
     }
     private void leave(){release();landscape=false;orient();setContentView(setup);}
     public void onBackPressed(){if(browser==null)super.onBackPressed();else leave();}
-    protected void onDestroy(){release();super.onDestroy();}
+    protected void onDestroy(){if(login!=null)login.close();release();super.onDestroy();}
 }

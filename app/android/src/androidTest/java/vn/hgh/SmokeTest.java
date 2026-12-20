@@ -96,6 +96,11 @@ public class SmokeTest {
  }
  @Test public void xboxSetup(){
     onView(withText("Xbox One / Series X|S")).perform(scrollTo(),click());
+    onView(withText("Lấy mã đăng nhập")).perform(scrollTo()).check(matches(isDisplayed()));
+    if(BuildConfig.XBOX_CLIENT_ID.isEmpty()){
+        onView(withText("Lấy mã đăng nhập")).perform(click());
+        onView(withText(containsString("Chưa cấu hình Client ID"))).check(matches(isDisplayed()));
+    }
     onView(withText("Mở Xbox Remote Play")).perform(scrollTo()).check(matches(isDisplayed()));
     onView(withText("Bật dịch nổi")).perform(scrollTo()).check(matches(isDisplayed()));
     onView(withHint("https://địa-chỉ-companion")).perform(scrollTo(),replaceText("192.168.1.20"),closeSoftKeyboard());

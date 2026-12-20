@@ -16,7 +16,9 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(xbox.waitForExistence(timeout: 20))
         if !xbox.isHittable { app.swipeUp() }
         xbox.tap()
+        XCTAssertTrue(app.buttons["xboxDeviceCode"].waitForExistence(timeout:10))
         let official = app.buttons["xboxOfficial"]
+        if !official.isHittable { app.swipeUp() }
         XCTAssertTrue(official.waitForExistence(timeout: 10))
         XCTAssertTrue(official.isEnabled)
         app.buttons["Đóng"].tap()
