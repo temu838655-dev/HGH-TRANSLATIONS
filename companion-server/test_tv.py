@@ -63,3 +63,23 @@ class TVTests(unittest.TestCase):
                 self.assertEqual(ws.receive_json(),body)
                 client.post("/tv/disconnect",headers=headers)
                 self.assertEqual(client.post("/tv/caption",json=body,headers=headers).status_code,401)
+
+    def test_browser_and_cancel(self):
+        with TestClient(app, base_url="https://testserver") as client:
+            page = client.get("/tv/pair")
+            self.assertEqual(page.status_code,200)
+            self.assertNotIn("NONCE",page.text)
+            self.assertIn("HGH-TRAÁNLATOR",page.text)
+            with client.websocket_connect("/tv/live",headers={"origin":"null"}) as ws:
+                ws.send_text("PAIR")
+                code = ws.receive_json()["code"]
+            self.assertNotIn(code,tv._pending)
+
+    def test_tv_auth_and_validation(self):
+        with TestClient(app) as client:
+            self.assertEqual(client.post("/tv/caption",json={"text":"test"}).status_code,401)
+            self.assertEqual(client.post("/tv/caption",json={"text":"test","style":{"width":100}}).status_code,422)
+            self.assertEqual(client.post("/tv/caption",json={"text":"test","style":{"color":"red"}}).status_code,422)
+            with self.assertRaises(WebSocketDisconnect):
+                with client.websocket_connect("/tv/live",headers={"origin":"https://other.example"}):
+                    self.fail("Unexpected origin accepted")

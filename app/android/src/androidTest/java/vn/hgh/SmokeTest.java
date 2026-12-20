@@ -87,6 +87,9 @@ public class SmokeTest {
     onView(withText(containsString("Melina"))).check(matches(isDisplayed()));
     onView(withText("Chọn game")).perform(click());
     onView(withText("elden-ring")).check(matches(isAssignableFrom(android.widget.EditText.class)));
+    android.content.Context ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+    org.json.JSONObject cast=new org.json.JSONObject(SettingsPanel.prefs(ctx).getString("cast.elden-ring","{}"));
+    org.junit.Assert.assertEquals("Mai Anh",cast.getString("Melina"));
  }
  @Test public void xboxSubtitleRegion() throws Exception {
     android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(1296,720,android.graphics.Bitmap.Config.ARGB_8888);

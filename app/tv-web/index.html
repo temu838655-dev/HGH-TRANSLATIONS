@@ -53,7 +53,7 @@ button{background:#ffca73;color:#091426;font-weight:bold}
           var s=info.connected[i];
           if(s.type==='HDMI'){
             sources.push(s);
-            input.add(new Option('HDMI '+s.inputSource));
+            input.add(new Option('HDMI '+(s.number || s.inputSource || sources.length)));
             input.hidden=false;
           }
         }

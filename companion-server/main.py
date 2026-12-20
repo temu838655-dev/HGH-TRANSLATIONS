@@ -164,7 +164,11 @@ async def process(cue, client):
     if speaker:
         answer.update(speaker=speaker, emotion=result.emotion,
                       text=f"{speaker}: {line}")
-    voice = cue.cast.get(speaker, pack.get("cast", {}).get(speaker, cue.voice)) if cue.voice else None
+    voice = cue.voice
+    if voice and speaker:
+        cast = {name.casefold(): value for name, value in pack.get("cast", {}).items()}
+        cast.update({name.casefold(): value for name, value in cue.cast.items()})
+        voice = cast.get(speaker.casefold(), voice)
     if cue.emotion:
         factor = {"excited":1.1, "happy":1.05, "angry":1.08, "sad":0.88, "afraid":1.07}.get(result.emotion.lower(), 1)
         cue = cue.model_copy(update={"speed":min(2.0,max(0.8,cue.speed*factor))})

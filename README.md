@@ -56,3 +56,11 @@ Chọn **Cách dịch** để dùng Dịch máy (ML Kit hoặc Apple Translation
 2. Mở **Cách dịch → Google Gemini**, dán khóa và lưu. Android mã hóa khóa bằng Android Keystore. iPhone lưu trong Keychain. Có thể thay hoặc xóa khóa tại đây. Lưu thành công chỉ xác nhận lưu trữ trên máy.
 3. Mở **Dịch phụ đề từ ảnh hoặc văn bản**, nhập “Wait for me!” rồi chọn dịch với Gemini để kiểm tra kết nối. Google có thể tính phí theo tài khoản API. Chọn Dịch máy để dịch cục bộ.
 4. Chế độ trực tiếp gửi văn bản và ngữ cảnh game tới Google. Khóa cá nhân không chuyển qua Companion. Không nhập khóa Google vào ô mã Companion. Các tính năng máy chủ như ViNeu và phụ đề TV vẫn cần cấu hình Companion riêng.
+
+## Dùng khi chơi
+
+- **Phụ đề trên TV** hỗ trợ ghép mã 8 số qua Companion. Xem [cách cài theo hệ TV và các giới hạn HDMI](companion-server/TV.md).
+- Khi bật OCR, mở **CC → Chỉnh vùng quét** trong phiên PS, kéo khung hoặc góc để chọn vùng và nhấn **Xong**. **Hủy** giữ vùng cũ. Trên Xbox Android, dùng **Vùng quét** ở lớp dịch nổi khi chia sẻ cửa sổ.
+- **Phụ đề** có bản xem thử cỡ chữ, màu chữ, màu và độ dày viền. Đặt độ dày về 0 để tắt viền.
+- **Hồ sơ game** lưu riêng phong cách Gemini cho từng game. Chọn Tự nhiên, Sát nghĩa, Ngắn gọn, Điện ảnh, Đời thường, Trang trọng, Kỳ ảo, Quân sự, Hài hước hoặc tự viết chỉ dẫn tối đa 1.000 ký tự. Ví dụ “Giữ nguyên tên vũ khí. Xưng ta và ngươi trong hội thoại. Dùng động từ ngắn cho menu.” Không đưa bí mật vào chỉ dẫn. Bản dịch biên tập sẵn trong Companion được ưu tiên khi câu khớp chính xác.
+- **Giọng đọc → Giọng theo nhân vật** cho phép gán giọng và cao độ rồi nghe thử. Bật đọc phụ đề. Tên được nhận từ nhãn như `Jason: Wait!` hoặc `Jason – Wait!`. Một số game có sẵn danh sách, các game khác cho thêm thủ công. Giọng trên máy phụ thuộc ngôn ngữ đã cài. ViNeu cần Companion và chọn giọng máy chủ trong phiên.

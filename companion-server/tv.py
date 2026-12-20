@@ -1,10 +1,13 @@
-"""One opt-in caption channel per private, single-worker Companion."""
+"""Isolated paired receivers and an optional legacy broadcast on a single worker."""
 import asyncio
 import os
 import secrets
 import time
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from pathlib import Path
+
+from fastapi import APIRouter, Header, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
 from fastapi.responses import HTMLResponse
 
 router = APIRouter()
@@ -79,16 +82,16 @@ async def screen():
 
 _PAGE = """<!DOCTYPE html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Phụ đề TV · Console Translator &amp; Remote AI</title>
+<title>Phụ đề TV · HGH-TRAÁNLATOR</title>
 <style nonce="NONCE">
 body{background:#060912;color:white;font:2vw sans-serif;text-align:center;margin:0}
-header{color:#72f8cf;letter-spacing:.15em;font-size:1.5vw;margin:6vh 0 18vh}
+header{color:#ffca73;letter-spacing:.15em;font-size:1.5vw;margin:6vh 0 18vh}
 input,button{font:inherit;padding:.7em;border-radius:.6em;border:0;margin:.3em}
-button{background:#72f8cf;color:#061b22}
+button{background:#ffca73;color:#061b22}
 #status{color:#adbbcf}#caption{position:fixed;bottom:10vh;left:6%;width:88%;font:bold 3.8vw/1.3 sans-serif;
 overflow-wrap:break-word;max-height:65vh;overflow:auto;white-space:pre-wrap}
 </style>
-<header>REMOTE AI &nbsp; / &nbsp; PHỤ ĐỀ TV</header>
+<header>HGH-TRAÁNLATOR &nbsp; / &nbsp; PHỤ ĐỀ TV</header>
 <div id="join"><input aria-label="Mã TV" type="password" id="key" placeholder="Mã TV" autocomplete="off">
 <button id="connect">Kết nối</button></div>
 <div id="status" role="status">Nhập mã TV riêng của máy chủ Companion</div>
@@ -118,9 +121,6 @@ document.getElementById('connect').onclick=function(){
 
 
 # Paired receivers have private queues, independent of the legacy game broadcast.
-from pathlib import Path
-from fastapi import Header
-from pydantic import BaseModel, Field
 
 _pending = {}
 _sessions = {}
@@ -194,23 +194,39 @@ async def _paired(ws):
     while code in _pending:
         code = f"{secrets.randbelow(100000000):08d}"
     future = asyncio.get_running_loop().create_future()
+    # The receiver sends no data after PAIR. Watch for cancellation even when idle.
+    closed = asyncio.create_task(ws.receive())
     _pending[code] = future
     try:
         await ws.send_json({"code":code})
-        session = await asyncio.wait_for(future, 180)
-        queue = _sessions[session]
+        completed, _ = await asyncio.wait((future, closed), timeout=180,
+                                          return_when=asyncio.FIRST_COMPLETED)
+        if closed in completed:
+            return
+        if future not in completed:
+            return await ws.close(code=1008)
+        session = future.result()
+        queue = _sessions.get(session)
+        if queue is None:
+            return await ws.close()
         await ws.send_json({"ready":True})
         end = time.monotonic()+8*3600
         while time.monotonic()<end:
+            next_caption = asyncio.create_task(queue.get())
             try:
-                data = await asyncio.wait_for(queue.get(), 10)
+                completed, _ = await asyncio.wait((next_caption, closed), timeout=10,
+                                                  return_when=asyncio.FIRST_COMPLETED)
+                if closed in completed:
+                    return
+                data = next_caption.result() if next_caption in completed else {"ping": True}
                 if data is None:
                     break
-            except asyncio.TimeoutError:
-                data = {"ping":True}
-            await asyncio.wait_for(ws.send_json(data), 3)
+                await asyncio.wait_for(ws.send_json(data), 3)
+            finally:
+                next_caption.cancel()
         await ws.close()
     finally:
+        closed.cancel()
         if _pending.get(code) is future:
             _pending.pop(code)
         if future.done() and not future.cancelled():

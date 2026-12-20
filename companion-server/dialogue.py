@@ -33,7 +33,7 @@ def profile(game):
 
 
 def split(line):
-    match = re.match(r"^([^:\n：]{1,48}?)(?:[:：]|\s+-\s+)\s*(.+)$", line, re.S)
+    match = re.match(r"^([^:\n：]{1,48}?)(?:[:：]|\s+[-–—]\s+)\s*(.+)$", line, re.S)
     return (match[1].strip(), match[2]) if match else ("", line)
 
 

@@ -13,17 +13,34 @@ final class CharacterSpeech {
         Matcher m=NAME.matcher(text);
         return m.matches()?m.group(1).trim():"";
     }
-    static void speak(Context owner,TextToSpeech tts,String line,String source,String utterance){
+    static ArrayList<Voice> installed(TextToSpeech tts){
+        ArrayList<Voice> voices=new ArrayList<>();
+        Set<Voice> all=tts.getVoices();
+        if(all!=null)for(Voice v:all)
+            if(!v.isNetworkConnectionRequired()&&"vi".equals(v.getLocale().getLanguage()))voices.add(v);
+        voices.sort(Comparator.comparing(Voice::getName));
+        return voices;
+    }
+    static int speak(Context owner,TextToSpeech tts,String line,String source,String utterance){
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         String id=prefs.getString("game","default");
         String name=speaker(source);
         if(name.isEmpty())name=speaker(line);
-        String selected="";
+        String selected="",voiceName="";
+        float pitch=0;
         try{
             JSONObject cast=new JSONObject(prefs.getString("cast."+id,"{}"));
             for(Iterator<String> it=cast.keys();it.hasNext();){
                 String key=it.next();
-                if(key.equalsIgnoreCase(name)){selected=cast.optString(key);break;}
+                if(key.equalsIgnoreCase(name)){
+                    selected=cast.optString(key);
+                    JSONObject local=new JSONObject(prefs.getString("localVoices."+id,"{}")).optJSONObject(key);
+                    if(local!=null){
+                        voiceName=local.optString("voice","");
+                        pitch=local.optInt("pitch",100)/100f;
+                    }
+                    break;
+                }
             }
         }catch(Exception ignored){}
         int index=0;
@@ -31,16 +48,16 @@ final class CharacterSpeech {
             if(SettingsPanel.VOICES[i].endsWith(" · "+selected))index=i;
         tts.setLanguage(Locale.forLanguageTag("vi-VN"));
         if(index>0){
-            ArrayList<Voice> voices=new ArrayList<>();
-            Set<Voice> all=tts.getVoices();
-            if(all!=null)for(Voice v:all)
-                if(!v.isNetworkConnectionRequired()&&"vi".equals(v.getLocale().getLanguage()))voices.add(v);
-            voices.sort(Comparator.comparing(Voice::getName));
-            if(!voices.isEmpty())tts.setVoice(voices.get((index-1)%voices.size()));
+            ArrayList<Voice> voices=installed(tts);
+            if(!voices.isEmpty()){
+                Voice picked=voices.get((index-1)%voices.size());
+                for(Voice voice:voices)if(voice.getName().equals(voiceName))picked=voice;
+                tts.setVoice(picked);
+            }
             Matcher m=NAME.matcher(line);
             if(m.matches())line=m.group(2);
         }
-        tts.setPitch(new float[]{1f,.90f,1.08f,.96f,1.15f,.84f,1.03f}[index]);
-        tts.speak(line,TextToSpeech.QUEUE_FLUSH,null,utterance);
+        tts.setPitch(pitch>0?pitch:new float[]{1f,.90f,1.08f,.96f,1.15f,.84f,1.03f}[index]);
+        return tts.speak(line,TextToSpeech.QUEUE_FLUSH,null,utterance);
     }
 }

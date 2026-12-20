@@ -279,6 +279,9 @@ final class GamePicker {
                 .setMessage(description(game,load?"Đang tải hướng dẫn…":missing))
                 .setNegativeButton("Quay lại",null)
                 .setPositiveButton("Chọn game",(d,which)->{
+                    android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
+                    JSONObject cast=game.optJSONObject("cast");
+                    if(cast!=null&&!prefs.contains("cast."+id))prefs.edit().putString("cast."+id,cast.toString()).apply();
                     SettingsPanel.select(owner,id,game.optString("title",id));
                     owner.game.setText(id);
                     dialog.dismiss();

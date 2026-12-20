@@ -51,9 +51,17 @@ struct CharacterTimbre: Codable {
     var pitch = 1.0
 
     static func all(_ game: String) -> [String:Self] {
-        guard let data = UserDefaults.standard.data(forKey:"hgh.timbre."+game),
-              let cast = try? JSONDecoder().decode([String:Self].self,from:data) else { return [:] }
-        return cast
+        var result = [String:Self]()
+        let pitch: [String:Double] = ["Minh Quân":0.90, "Mai Anh":1.08, "Quang Sơn":0.96,
+                                      "Ngọc Trân":1.15, "Adam":0.84, "Kim Thanh":1.03]
+        for (name, voice) in GameProfiles.cast(game) {
+            result[name] = Self(identifier:"", pitch:pitch[voice] ?? 1.0)
+        }
+        if let data = UserDefaults.standard.data(forKey:"hgh.timbre."+game),
+           let saved = try? JSONDecoder().decode([String:Self].self,from:data) {
+            result.merge(saved) { _, new in new }
+        }
+        return result
     }
 
     static func save(_ cast: [String:Self], game: String) {

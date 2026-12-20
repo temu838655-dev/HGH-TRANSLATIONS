@@ -292,7 +292,7 @@ final class SettingsPanel {
         if(!id.equals("default"))action("Xóa hồ sơ này",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của hồ sơ này?").setNegativeButton("Hủy",null)
             .setPositiveButton("Xóa",(d,w)->{
                 Set<String> known=new HashSet<>(p.getStringSet("known",Collections.emptySet()));known.remove(id);
-                p.edit().remove("cast."+id).remove("prompt."+id).remove("style."+id).remove("title."+id).putStringSet("known",known).apply();
+                p.edit().remove("localVoices."+id).remove("cast."+id).remove("prompt."+id).remove("style."+id).remove("title."+id).putStringSet("known",known).apply();
                 select(owner,"default","Mặc định");sheet.dismiss();
             }).show());
         card("ĐỔI HỒ SƠ");
@@ -302,23 +302,78 @@ final class SettingsPanel {
         }
     }
     private void cast(){
-        String key="cast."+p.getString("game","default");
+        String id=p.getString("game","default"),key="cast."+id,localKey="localVoices."+id;
         card(p.getString("gameTitle","Mặc định"));
-        final JSONObject saved;
-        try{saved=new JSONObject(p.getString(key,"{}"));}catch(Exception e){return;}
+        final JSONObject saved,local;
+        try{saved=new JSONObject(p.getString(key,"{}"));local=new JSONObject(p.getString(localKey,"{}"));}
+        catch(Exception e){help("Không đọc được cấu hình giọng.");return;}
         EditText actor=new EditText(owner);actor.setHint("Tên nhân vật");actor.setSingleLine(true);group.addView(actor);
+        help("Giọng ViNeu qua Companion");
         Spinner voices=choose(Arrays.copyOfRange(VOICES,1,VOICES.length),0,n->{});
+        help("Giọng tiếng Việt trên thiết bị");
+        Spinner installed=choose(new String[]{"Tự động"},0,n->{});
+        TextView pitchLabel=label("Cao độ · 100%",15,WHITE);group.addView(pitchLabel);
+        SeekBar pitch=new SeekBar(owner);pitch.setMax(70);pitch.setProgress(30);group.addView(pitch);
+        pitch.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar v){}
+            public void onStopTrackingTouch(SeekBar v){}
+            public void onProgressChanged(SeekBar v,int value,boolean user){pitchLabel.setText("Cao độ · "+(70+value)+"%");}
+        });
+        ArrayList<android.speech.tts.Voice> available=new ArrayList<>();
+        String[] requested={""};
+        Runnable selectLocal=()->{
+            installed.setSelection(0);
+            for(int n=0;n<available.size();n++)
+                if(available.get(n).getName().equals(requested[0]))installed.setSelection(n+1);
+        };
+        preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
+            if(result!=0||preview==null||!sheet.isShowing())return;
+            available.addAll(CharacterSpeech.installed(preview));
+            ArrayList<String> names=new ArrayList<>();names.add("Tự động");
+            for(android.speech.tts.Voice v:available)names.add(v.getName());
+            installed.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,names));
+            selectLocal.run();
+        }));
+        action("Nghe thử trên máy",()->{
+            if(preview==null||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Cần cài giọng tiếng Việt");return;}
+            int pos=installed.getSelectedItemPosition();
+            if(!available.isEmpty())preview.setVoice(available.get(pos>0?pos-1:voices.getSelectedItemPosition()%available.size()));
+            preview.setPitch((pitch.getProgress()+70)/100f);
+            preview.setSpeechRate(p.getFloat("speed",1f));
+            preview.speak("Tôi là "+actor.getText()+". Đi cùng tôi nhé!",TextToSpeech.QUEUE_FLUSH,null,"cast");
+        });
         action("Lưu giọng",()->{
             String name=actor.getText().toString().trim();
-            if(name.isEmpty()||name.length()>48||saved.length()>=32&&!saved.has(name)){actor.setError("Tên 1–48 ký tự, tối đa 32 nhân vật");return;}
-            try{saved.put(name,voices.getSelectedItem().toString().split(" · ")[1]);}catch(Exception e){return;}
-            p.edit().putString(key,saved.toString()).apply();sheet.dismiss();show(owner,"cast");
+            if(name.isEmpty()||name.length()>48||saved.length()>=128&&!saved.has(name)){actor.setError("Tên 1–48 ký tự, tối đa 128 nhân vật");return;}
+            try{
+                saved.put(name,voices.getSelectedItem().toString().split(" · ")[1]);
+                local.put(name,new JSONObject().put("pitch",pitch.getProgress()+70)
+                    .put("voice",installed.getSelectedItemPosition()>0?installed.getSelectedItem().toString():""));
+            }catch(Exception e){return;}
+            p.edit().putString(key,saved.toString()).putString(localKey,local.toString()).apply();sheet.dismiss();show(owner,"cast");
         });
-        help("Gán theo tên trước dấu hai chấm hoặc gạch ngang. ViNeu cần Companion. Trên máy, giọng và cao độ tùy bộ giọng tiếng Việt đã cài. Chạm vào một dòng bên dưới để bỏ gán.");
+        help("Dùng đúng tên trước dấu hai chấm hoặc gạch ngang. Bật Đọc phụ đề để nghe. Chạm tên để chỉnh, giữ để xóa.");
         Iterator<String> names=saved.keys();
         while(names.hasNext()){
-            String name=names.next();action(name+"  ·  "+saved.optString(name)+"   ×",()->{
-                saved.remove(name);p.edit().putString(key,saved.toString()).apply();sheet.dismiss();show(owner,"cast");
+            String name=names.next();
+            TextView row=label(name+"  ·  "+saved.optString(name)+"  ›",17,GOLD);
+            row.setMinimumHeight(dp(48));group.addView(row);
+            row.setOnClickListener(v->{
+                actor.setText(name);actor.requestFocus();
+                for(int i=1;i<VOICES.length;i++)if(VOICES[i].endsWith(" · "+saved.optString(name)))voices.setSelection(i-1);
+                JSONObject option=local.optJSONObject(name);
+                pitch.setProgress(option==null?30:option.optInt("pitch",100)-70);
+                requested[0]=option==null?"":option.optString("voice","");
+                selectLocal.run();
+                ((ScrollView)stack.getParent()).smoothScrollTo(0,0);
+            });
+            row.setOnLongClickListener(v->{
+                new AlertDialog.Builder(owner).setMessage("Xóa giọng của "+name+"?").setNegativeButton("Hủy",null)
+                    .setPositiveButton("Xóa",(d,w)->{
+                        saved.remove(name);local.remove(name);
+                        p.edit().putString(key,saved.toString()).putString(localKey,local.toString()).apply();sheet.dismiss();show(owner,"cast");
+                    }).show();
+                return true;
             });
         }
     }

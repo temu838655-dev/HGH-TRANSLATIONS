@@ -62,8 +62,11 @@ struct Subtitles: View {
                     Slider(value: $rate, in: 0.3...0.65)
                 }
                 Button("Đọc bản dịch") {
-                    guard let voice = AVSpeechSynthesisVoice(language: "vi-VN") else { message = "Thiếu giọng Việt"; return }
-                    let speech = AVSpeechUtterance(string: target)
+                    let game = UserDefaults.standard.string(forKey:"hgh.game") ?? "default"
+                    let (words, profile) = CharacterTimbre.dialogue(target,source:source,game:game)
+                    guard let voice = profile.voice else { message = "Thiếu giọng Việt"; return }
+                    let speech = AVSpeechUtterance(string: words)
+                    speech.pitchMultiplier = Float(profile.pitch)
                     speech.voice = voice
                     speech.rate = Float(rate)
                     speaker.stopSpeaking(at: .immediate)
@@ -186,7 +189,15 @@ struct Subtitles: View {
             req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["engine":"gemini", "seq": 1, "data": source, "source": language == "zh-Hans" ? "zh" : language, "speed": rate * 2]
-            if let preset { payload["voice"] = preset }
+            let game = UserDefaults.standard.string(forKey:"hgh.game") ?? "default"
+            payload["game"] = game
+            let style = GameProfiles.style(game)
+            payload["style"] = style
+            if style == "custom" { payload["custom_prompt"] = DialogueStyle.instruction(game) }
+            if let preset {
+                payload["voice"] = preset
+                payload["cast"] = GameProfiles.cast(game)
+            }
             req.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, response) = try await session.data(for: req)
             guard remoteID == id else { return }

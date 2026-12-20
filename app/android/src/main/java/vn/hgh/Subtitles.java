@@ -58,7 +58,7 @@ public class Subtitles extends Activity {
     void systemRead(String text){
         stopAudio();
         notice.setText("Dùng giọng hệ thống");
-        if(!ready||voice.speak(text,0,null,"fallback")<0)notice.setText("Giọng hệ thống chưa sẵn sàng");
+        if(!ready||CharacterSpeech.speak(this,voice,text,source.getText().toString(),"fallback")<0)notice.setText("Giọng hệ thống chưa sẵn sàng");
     }
     SeekBar rate;
     EditText source;
@@ -126,7 +126,7 @@ public class Subtitles extends Activity {
             if(!ready){notice.setText("Cần cài giọng tiếng Việt");return;}
             if(output.length()==0){notice.setText("Hãy dịch câu trước");return;}
             voice.setSpeechRate(.5f+rate.getProgress()/100f);
-            if(voice.speak(output.getText(),TextToSpeech.QUEUE_FLUSH,null,"vi")<0)notice.setText("Không phát được âm thanh");
+            if(CharacterSpeech.speak(this,voice,output.getText().toString(),source.getText().toString(),"vi")<0)notice.setText("Không phát được âm thanh");
         });
         button("Dừng đọc",()->{generation++;stopAudio();});
     }
@@ -207,7 +207,11 @@ public class Subtitles extends Activity {
                 conn.setDoOutput(true);conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type","application/json");
                 conn.setRequestProperty("Authorization","Bearer "+key);
-                byte[] bytes=new JSONObject().put("engine","gemini").put("seq",ticket).put("data",line).put("voice",preset).put("speed",speed)
+                android.content.SharedPreferences options=SettingsPanel.prefs(this);
+                String id=options.getString("game","default"),style=options.getString("style."+id,"natural");
+                byte[] bytes=new JSONObject().put("game",id).put("style",style)
+                    .put("custom_prompt","custom".equals(style)?options.getString("prompt."+id,""):"")
+                    .put("cast",new JSONObject(options.getString("cast."+id,"{}"))).put("engine","gemini").put("seq",ticket).put("data",line).put("voice",preset).put("speed",speed)
                     .put("source",codes[selected]).toString().getBytes(StandardCharsets.UTF_8);
                 try(java.io.OutputStream stream=conn.getOutputStream()){stream.write(bytes);}
                 if(conn.getResponseCode()!=200)throw new java.io.IOException();
