@@ -141,7 +141,7 @@ enum SettingsPage: String, CaseIterable {
                 row(.tv,"tv")
             }
             Section("HGH-TRAÁNLATOR") {
-                Text("Tìm game ngoại tuyến. Khi chọn Gemini, ứng dụng gửi lời thoại tới Companion để dịch.").font(.footnote).foregroundStyle(.secondary)
+                Text("Tìm game ngoại tuyến. Gemini dịch trực tiếp với khóa cá nhân hoặc qua Companion.").font(.footnote).foregroundStyle(.secondary)
                 Link("Giấy phép dữ liệu Wikipedia",destination:URL(string:"https://creativecommons.org/licenses/by-sa/4.0/")!)
             }
         }
@@ -151,7 +151,7 @@ enum SettingsPage: String, CaseIterable {
             TextField("https://máy-chủ", text:$live.server).keyboardType(.URL)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             SecureField("Mã Companion trong phiên",text:$live.token)
-            Text("Khóa Gemini đặt trên máy chủ. Mã Companion chỉ giữ trong bộ nhớ khi ứng dụng đang chạy.").font(.footnote).foregroundStyle(.secondary)
+            Text("Mã Companion chỉ giữ trong bộ nhớ khi ứng dụng đang chạy.").font(.footnote).foregroundStyle(.secondary)
         }
     }
     private var translation: some View {
@@ -169,7 +169,10 @@ enum SettingsPage: String, CaseIterable {
                 Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Gemini sử dụng lời thoại và hồ sơ của game đang chọn. Có thể phát sinh phí dịch vụ.").font(.footnote).foregroundStyle(.secondary)
                 if engine == "gemini" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...6) }
             }
-            if engine == "gemini" { serverFields }
+            if engine == "gemini" {
+                PersonalGeminiSettings(configured:$live.personalKey)
+                if !live.personalKey { serverFields }
+            }
             row(.profiles,"gamecontroller",GameProfiles.title(game))
         }
     }
@@ -314,7 +317,7 @@ enum SettingsPage: String, CaseIterable {
                    let url = URL(string:"/tv",relativeTo:base)?.absoluteURL {
                     Text(url.absoluteString).foregroundStyle(gold).textSelection(.enabled)
                 } else { Text("Nhập địa chỉ HTTPS của Companion bên dưới.").foregroundStyle(.secondary) }
-                Text("3. Chọn Gemini và dùng đúng mã game trên điện thoại.")
+                Text("3. Chọn Gemini qua Companion (không dùng khóa cá nhân) và dùng đúng mã game.")
                 LabeledContent("Mã game",value:live.game)
                 Text("TV nhận phụ đề qua trình duyệt. Để vừa xem HDMI vừa đọc, cần chia màn hình hoặc dùng màn hình thứ hai.").font(.footnote).foregroundStyle(.secondary)
             }

@@ -74,7 +74,7 @@ final class SettingsPanel {
                 card("TRẢI NGHIỆM");
                 link("Cách dịch","engine");link("Giọng đọc","voice");link("Phụ đề","captions");link("Hồ sơ game","profiles");link("Phụ đề trên TV","tv");
                 card("HGH-TRAÁNLATOR");
-                help("Nhận dạng chữ trên điện thoại bằng ML Kit. Dịch Gemini gửi lời thoại qua Companion khi bạn bật tùy chọn này. Không đưa khóa API vào ứng dụng.");
+                help("Nhận dạng chữ trên điện thoại bằng ML Kit. Dịch Gemini gửi lời thoại đến Google bằng khóa cá nhân hoặc qua Companion khi bạn chọn Gemini.");
         }
         sheet.show();
     }
@@ -141,8 +141,36 @@ final class SettingsPanel {
         }
         options.check(options.getChildAt(p.getBoolean("gemini",false)?1:0).getId());
         options.setOnCheckedChangeListener((g,id)->p.edit().putBoolean("gemini",id==options.getChildAt(1).getId()).apply());group.addView(options);
-        help("Dịch máy dùng gói ngôn ngữ trên thiết bị. Gemini cần máy chủ Companion có khóa Google. Câu thoại và ngữ cảnh được gửi đến máy chủ, có thể phát sinh phí.");
-        card("GEMINI");
+        help("Dịch máy chạy trên thiết bị. Chọn Gemini để dịch bằng AI. Google có thể tính phí theo mức sử dụng.");
+        card("KHÓA GEMINI CÁ NHÂN");
+        sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google. Không gửi khóa cho Companion.");
+        TextView status=label(Gemini.has(owner)?"Đã lưu khóa trên máy":"Chưa lưu khóa",15,GOLD);
+        group.addView(status);
+        EditText apiKey=new EditText(owner);
+        apiKey.setHint("Khóa API Gemini");
+        apiKey.setSingleLine(true);
+        apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        apiKey.setSaveEnabled(false);
+        apiKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        group.addView(apiKey);
+        action("Lưu khóa Gemini",()->{
+            String key=apiKey.getText().toString().trim();
+            if(!key.matches("[A-Za-z0-9_-]{20,256}")){apiKey.setError("Kiểm tra định dạng khóa API");return;}
+            apiKey.getText().clear();
+            updateKey(status,key);
+        });
+        action("Xóa khóa Gemini",()->{
+            apiKey.getText().clear();
+            updateKey(status,null);
+        });
+        action("Lấy khóa tại Google AI Studio  ↗",()->{
+            try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")));}
+            catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
+        });
+        card("COMPANION");
+        help("Ngữ cảnh hội thoại, ViNeu và đồng bộ TV cần máy chủ Companion.");
         slider("Số câu trước gửi kèm","context",0,6,0," câu");
         EditText url=new EditText(owner);url.setHint("https://máy-chủ-companion");url.setSingleLine(true);url.setText(p.getString("server",""));group.addView(url);
         action("Lưu địa chỉ",()->{
@@ -155,6 +183,19 @@ final class SettingsPanel {
         });
         help("Nhập mã Companion riêng trong màn hình ghép máy trước khi chơi.");
         link("Phong cách dịch theo game","profiles");
+    }
+    private static final java.util.concurrent.Executor keyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private void updateKey(TextView status,String key){
+        status.setText("Đang cập nhật…");
+        keyWorker.execute(()->{
+            String message;
+            try{
+                if(key==null)Gemini.clear(owner);else Gemini.save(owner,key);
+                message=key==null?"Đã xóa khóa":"Đã lưu khóa trên máy";
+            }catch(Exception e){message="Không thể cập nhật khóa. Kiểm tra Android Keystore.";}
+            String result=message;
+            owner.runOnUiThread(()->{if(sheet.isShowing())status.setText(result);});
+        });
     }
     private void captions(){
         card("HIỂN THỊ");

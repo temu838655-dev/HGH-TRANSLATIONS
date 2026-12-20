@@ -379,7 +379,7 @@ private struct LiveSettings: View {
             Toggle("Song ngữ", isOn: $live.bilingual)
             Picker("Bộ dịch",selection:$live.sendText) {
                 Text("Dịch máy").tag(false)
-                Text("Gemini qua Companion").tag(true)
+                Text(live.personalKey ? "Gemini trực tiếp" : "Gemini qua Companion").tag(true)
             }
         }
         NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")

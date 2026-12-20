@@ -109,6 +109,13 @@ public class Subtitles extends Activity {
         panel.addView(token);
         region=choices("Chỉ dịch","Bắc","Trung","Nam");
         gender=choices("Giọng nam","Giọng nữ");
+        if(Gemini.has(this)){
+            endpoint.setVisibility(android.view.View.GONE);
+            token.setVisibility(android.view.View.GONE);
+            region.setVisibility(android.view.View.GONE);
+            gender.setVisibility(android.view.View.GONE);
+            notice.setText("Gemini gửi câu gốc trực tiếp tới Google. Có thể đọc bản dịch bằng giọng máy.");
+        }
         button("Dịch bằng Gemini",this::remote);
         output=new TextView(this);output.setTextSize(22);output.setTextIsSelectable(true);panel.addView(output);
         rate=new SeekBar(this);rate.setMax(100);rate.setProgress(50);panel.addView(rate);
@@ -159,8 +166,33 @@ public class Subtitles extends Activity {
         int area=region.getSelectedItemPosition();
         String preset=area==0?null:voices[area-1][gender.getSelectedItemPosition()];
         double speed=.5+rate.getProgress()/100.0;
+        if(line.isEmpty()){notice.setText("Chưa có câu gốc");return;}
+        if("vi".equals(codes[selected])){translate();return;}
+        if(Gemini.has(this)){
+            int request=++generation;
+            output.setText("");stopAudio();notice.setText("Đang dịch với Gemini…");
+            android.content.SharedPreferences settings=SettingsPanel.prefs(this);
+            String game=settings.getString("game","default");
+            new Thread(()->{
+                try{
+                    String result=Gemini.translate(this,line,game,settings.getString("style."+game,"natural"));
+                    runOnUiThread(()->{
+                        if(request!=generation)return;
+                        if(!line.equals(source.getText().toString().trim())||selected!=language.getSelectedItemPosition()){
+                            notice.setText("Câu đã thay đổi. Hãy dịch lại.");return;
+                        }
+                        output.setText(result);notice.setText("Bản dịch Gemini");
+                    });
+                }catch(Exception failure){
+                    runOnUiThread(()->{
+                        if(request==generation)notice.setText("Gemini chưa dịch được. Kiểm tra mạng, khóa và hạn mức API.");
+                    });
+                }
+            }).start();
+            return;
+        }
         if(!host.startsWith("https://")||key.length()<24||line.isEmpty()){
-            notice.setText("Cần địa chỉ HTTPS, mã truy cập và câu gốc");return;
+            notice.setText("Thêm khóa Gemini trong Cách dịch hoặc nhập địa chỉ HTTPS và mã Companion");return;
         }
         int ticket=++generation;
         output.setText("");stopAudio();notice.setText("Đang gửi văn bản…");

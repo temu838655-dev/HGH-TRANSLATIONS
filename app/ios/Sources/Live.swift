@@ -13,7 +13,8 @@ import Translation
     @Published var sendText = false
     @Published var bilingual = false
     @Published var game = "default"
-    var usesCompanion: Bool { sendText || sendAudio }
+    @Published var personalKey = PersonalGemini.configured
+    var usesCompanion: Bool { (sendText && !personalKey) || sendAudio }
     private static var address = ""
     private static var credential = ""
     @Published var server = "" {
@@ -210,8 +211,31 @@ import Translation
         previous = line
         pending = ""
         if hold == 0 { text = "" }
-        if sendText, let url = endpoint { submit(url, data: line, audio: false) }
+        if sendText && personalKey {
+            if source == "vi" { publish(line) } else { direct(line) }
+        } else if sendText, let url = endpoint { submit(url, data: line, audio: false) }
         else { translateLocally(line) }
+    }
+    private func direct(_ line: String) {
+        request?.cancel()
+        seq += 1
+        let id = seq
+        let tag = epoch
+        request = Task {
+            defer { if tag == epoch && id == seq { request = nil } }
+            do {
+                try await Task.sleep(nanoseconds: 90_000_000)
+                let answer = try await PersonalGemini.translate(line, source: source, game: game,
+                                                                recent: Array(recent.suffix(contextSize)))
+                guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                recent.append(String(answer.prefix(200)))
+                recent = Array(recent.suffix(6))
+                publish(answer)
+            } catch {
+                guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                translateLocally(line)
+            }
+        }
     }
     private func translateLocally(_ line: String) {
         if source == "vi" { publish(line) } else { pending = line }
@@ -225,7 +249,7 @@ import Translation
     func publish(_ result: String) {
         text = caption(result)
         lastShown = CACurrentMediaTime()
-        if speak || (sendText && selected > 0) { readVietnamese(result) }
+        if speak || (usesCompanion && selected > 0) { readVietnamese(result) }
     }
     func stop() {
         request?.cancel(); request = nil; remote?.stop(); remote = nil

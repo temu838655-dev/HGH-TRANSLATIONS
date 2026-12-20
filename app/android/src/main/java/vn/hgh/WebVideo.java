@@ -22,7 +22,7 @@ public final class WebVideo extends Activity {
     private WebView site;
     private TextView output;
     private Translator local;
-    private boolean active,loaded,waiting,gemini;
+    private boolean active,loaded,waiting,gemini,direct;
     private String previous="",key,endpoint,game;
     private int generation;
     protected void onCreate(Bundle state){
@@ -40,9 +40,10 @@ public final class WebVideo extends Activity {
         endpoint=settings.getString("server","");game=settings.getString("game","default");
         EditText token=new EditText(this);token.setSaveEnabled(false);token.setInputType(129);
         token.setHint("Mã Companion cho Gemini");token.setSingleLine(true);
-        if(gemini)root.addView(token);
+        direct=gemini&&Gemini.has(this);
+        if(gemini&&!direct)root.addView(token);
         TextView note=new TextView(this);
-        note.setText((gemini?"Gemini gửi phụ đề tới Companion. ":"Dịch máy. ")+"Bật phụ đề Anh trên video HTML5. Không đọc chữ trong ảnh hoặc khung nhúng khác trang.");
+        note.setText((direct?"Gửi phụ đề trực tiếp tới Google Gemini. ":gemini?"Gemini gửi phụ đề tới Companion. ":"Dịch máy. ")+"Bật phụ đề Anh trên video HTML5. Không đọc chữ trong ảnh hoặc khung nhúng khác trang.");
         note.setPadding(20,12,20,12);root.addView(note);
         site=new WebView(this);
         site.getSettings().setJavaScriptEnabled(true);
@@ -59,7 +60,7 @@ public final class WebVideo extends Activity {
         open.setOnClickListener(v->{
             Uri target=Uri.parse(url.getText().toString().trim());
             if(!secure(target)){url.setError("Cần địa chỉ HTTPS");return;}
-            if(gemini&&(!secure(Uri.parse(endpoint))||token.length()<24)){
+            if(gemini&&!direct&&(!secure(Uri.parse(endpoint))||token.length()<24)){
                 output.setText("Kiểm tra địa chỉ trong Cách dịch và mã Companion");return;
             }
             key=token.getText().toString();
@@ -96,6 +97,11 @@ public final class WebVideo extends Activity {
     private void remote(String line,int id){
         HttpsURLConnection c=null;
         try{
+            if(direct){
+                String translated=Gemini.translate(this,line,game,SettingsPanel.prefs(this).getString("style."+game,"natural"));
+                ui.post(()->display(id,translated));
+                return;
+            }
             c=(HttpsURLConnection)new URL(new URL(endpoint),"/v1/cue").openConnection();
             c.setConnectTimeout(3000);c.setReadTimeout(5000);c.setInstanceFollowRedirects(false);
             c.setDoOutput(true);c.setRequestMethod("POST");c.setRequestProperty("Content-Type","application/json");

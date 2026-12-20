@@ -49,7 +49,9 @@ public final class XboxCaptions extends Service {
     private Translator translator;
     private TextRecognizer recognizer;
     private volatile boolean closed,ready;
-    private boolean listening;
+    private boolean listening,direct;
+    private String game,style;
+    private final java.util.concurrent.ExecutorService network=java.util.concurrent.Executors.newSingleThreadExecutor();
     private int band,misses;
     private long last;
     private String previous="";
@@ -63,7 +65,11 @@ public final class XboxCaptions extends Service {
         }
         if(projection!=null)return START_NOT_STICKY;
         try{
+            direct=request.getBooleanExtra("gemini",false)&&Gemini.has(this);
             promote();
+            SharedPreferences prefs=SettingsPanel.prefs(this);
+            game=prefs.getString("game","default");
+            style=prefs.getString("style."+game,"natural");
             Intent consent=request.getParcelableExtra("data");
             int result=request.getIntExtra("resultCode",0);
             if(consent==null||result!=Activity.RESULT_OK||!Settings.canDrawOverlays(this)
@@ -87,7 +93,9 @@ public final class XboxCaptions extends Service {
             recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
             translator=Translation.getClient(new TranslatorOptions.Builder()
                     .setSourceLanguage("en").setTargetLanguage("vi").build());
-            translator.downloadModelIfNeeded(new DownloadConditions.Builder().build())
+            if(direct){
+                caption.setText("");ready=true;
+            }else translator.downloadModelIfNeeded(new DownloadConditions.Builder().build())
                     .addOnCompleteListener(task->{
                         if(closed)return;
                         if(!task.isSuccessful()){fail("Không tải được gói Anh → Việt");return;}
@@ -107,7 +115,7 @@ public final class XboxCaptions extends Service {
         Notification note=new Notification.Builder(this,CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setContentTitle("Đang chia sẻ hình ảnh để dịch")
-                .setContentText("Anh → Việt trên điện thoại · không lưu hình")
+                .setContentText(direct?"Đang gửi chữ tới Google Gemini · không gửi hình":"Anh → Việt trên điện thoại · không lưu hình")
                 .setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Dừng",action).build();
         if(Build.VERSION.SDK_INT>=29)startForeground(81,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         else startForeground(81,note);
@@ -116,7 +124,7 @@ public final class XboxCaptions extends Service {
     private void showControls(){
         int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE;
         stop=new Button(this);
-        stop.setText("Dừng dịch");
+        stop.setText(direct?"Gemini · Dừng dịch":"Dừng dịch");
         stop.setAllCaps(false);
         stop.setOnClickListener(v->stopSelf());
         WindowManager.LayoutParams button=new WindowManager.LayoutParams(-2,-2,
@@ -220,13 +228,32 @@ public final class XboxCaptions extends Service {
             }
             misses=0;
             if(line.equals(previous)){busy.set(false);return;}
-            translator.translate(line).addOnCompleteListener(result->{
-                if(!closed&&reader==frames&&result.isSuccessful()){
-                    previous=line;
-                    caption.setText(result.getResult());
+            if(!direct){local(reader,line);return;}
+            // Keep draining the display buffer while a single text request is in flight.
+            network.execute(()->{
+                if(closed||reader!=frames){busy.set(false);return;}
+                try{
+                    String text=Gemini.translate(getApplicationContext(),line,game,style);
+                    if(text==null||text.trim().isEmpty())throw new java.io.IOException();
+                    main.post(()->{
+                        if(!closed&&reader==frames){previous=line;caption.setText(text);}
+                        busy.set(false);
+                    });
+                }catch(Exception failure){
+                    main.post(()->local(reader,line));
                 }
-                busy.set(false);
             });
+        });
+    }
+
+    private void local(ImageReader reader,String line){
+        if(closed||reader!=frames){busy.set(false);return;}
+        translator.translate(line).addOnCompleteListener(result->{
+            if(!closed&&reader==frames){
+                previous=line;
+                caption.setText(result.isSuccessful()?result.getResult():line+"\nChưa có bản dịch ngoại tuyến");
+            }
+            busy.set(false);
         });
     }
 
@@ -245,6 +272,7 @@ public final class XboxCaptions extends Service {
         ImageReader lastReader=frames;
         frames=null;
         if(lastReader!=null)background.post(lastReader::close);
+        network.shutdownNow();
         worker.quitSafely();
         if(recognizer!=null)recognizer.close();
         if(translator!=null)translator.close();

@@ -18,6 +18,7 @@ public class Xbox extends Activity {
     private XboxLogin login;
     private WebView browser;
     private Spinner region;
+    private CheckBox gemini;
     private TextView notice;
     private ScrollView setup;
     private boolean landscape;
@@ -117,6 +118,9 @@ public class Xbox extends Activity {
         region.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Quét phía dưới","Quét ở giữa","Quét phía trên"}));
         box.addView(region);
+        gemini=new CheckBox(this);
+        gemini.setText("Gửi chữ vùng quét tới Google Gemini cho lần chia sẻ này · dùng khóa cá nhân, có thể mất phí");
+        if(Gemini.has(this))box.addView(gemini);
         button(box,"Bật dịch nổi",false).setOnClickListener(v->share());
         button(box,"Dừng dịch nổi",false).setOnClickListener(v->{
             stopService(new Intent(this,XboxCaptions.class));notice.setText("Đã dừng dịch nổi.");
@@ -148,9 +152,11 @@ public class Xbox extends Activity {
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request!=SHARE)return;
+        boolean direct=gemini.isChecked();
+        gemini.setChecked(false);
         if(result!=RESULT_OK||data==null){notice.setText("Đã hủy chia sẻ.");return;}
         Intent service=new Intent(this,XboxCaptions.class)
-                .putExtra("resultCode",result).putExtra("data",data)
+                .putExtra("gemini",direct).putExtra("resultCode",result).putExtra("data",data)
                 .putExtra("band",new int[]{70,38,5}[region.getSelectedItemPosition()]);
         try{
             startForegroundService(service);

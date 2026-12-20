@@ -9,6 +9,24 @@ final class Smoke: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: matches, object: app)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
     }
+    func testPersonalGeminiSettings() {
+        let app = XCUIApplication()
+        app.launch()
+        let settings = app.buttons["Cách dịch"]
+        XCTAssertTrue(settings.waitForExistence(timeout:20))
+        if !settings.isHittable { app.swipeUp() }
+        settings.tap()
+        let gemini = app.buttons["Google Gemini"]
+        XCTAssertTrue(gemini.waitForExistence(timeout:8))
+        gemini.tap()
+        let key = app.secureTextFields["geminiKey"]
+        if !key.exists { app.swipeUp() }
+        XCTAssertTrue(key.waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons["Lưu khóa"].isEnabled)
+        app.swipeDown()
+        app.buttons["Dịch máy"].tap()
+    }
+
     func testHomeSettings() {
         let app = XCUIApplication()
         app.launch()

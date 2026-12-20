@@ -14,7 +14,7 @@ final class Spoken {
     final Play owner;
     final URL url;
     final String key,language,preset,game;
-    final boolean textMode;
+    final boolean textMode,direct;
     final float speed;
     final boolean readAloud,emotion;
     final int historySize,hold;
@@ -28,8 +28,9 @@ final class Spoken {
     volatile HttpsURLConnection active;
     MediaPlayer player;
     volatile int seq;
-    Spoken(Play owner,FrameLayout parent,String host,String token,String language,String preset,String game,boolean textMode)throws Exception{
+    Spoken(Play owner,FrameLayout parent,String host,String token,String language,String preset,String game,boolean textMode,boolean direct)throws Exception{
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
+        this.direct=textMode&&direct;
         readAloud=owner.voice.isChecked()||preset!=null;
         emotion=prefs.getBoolean("emotion",false);
         historySize=prefs.getInt("context",0);
@@ -38,6 +39,7 @@ final class Spoken {
         cast=prefs.getString("cast."+game,"{}");
         this.game=game;this.textMode=textMode;this.speed=owner.voiceSpeed();
         this.owner=owner;this.key=token;this.language=language;this.preset=preset;
+        if(this.direct){url=null;caption=null;return;}
         url=new URL(new URL(host),"/v1/cue");
         if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||key.length()<24)throw new IllegalArgumentException();
         if(textMode){caption=null;return;}
@@ -71,6 +73,17 @@ final class Spoken {
     }
     private void send(String input,int current){
         try{
+            if(closed||current!=seq)return;
+            if(direct){
+                String text="vi".equals(language)?input:Gemini.translate(owner.getApplicationContext(),input,game,style);
+                if(text==null||text.trim().isEmpty())throw new IOException();
+                owner.runOnUiThread(()->{
+                    if(closed||seq!=current)return;
+                    target.display(text);
+                    if(readAloud)owner.speakFallback(text);
+                });
+                return;
+            }
             byte[] payload=new JSONObject().put("seq",current).put("kind",textMode?"text":"pcm").put("game",game).put("source",language)
                 .put("engine","gemini").put("style",style).put("emotion",emotion)
                 .put("context",new org.json.JSONArray(history)).put("cast",new JSONObject(cast))
