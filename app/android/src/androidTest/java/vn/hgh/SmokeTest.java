@@ -61,12 +61,10 @@ public class SmokeTest {
  }
  @Test public void cloudTranslationIsOptIn(){
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    String cloud="Dịch Gemini · gửi chữ OCR tới Companion và dịch vụ AI đã cấu hình";
-    String audio="Thay OCR bằng gửi âm thanh game tới Companion để dịch";
+    String cloud="Dịch Gemini · gửi chữ OCR trực tiếp tới Google bằng khóa cá nhân";
     onView(withText(cloud)).check(matches(isNotChecked())).perform(scrollTo(),click());
-    onView(withText(audio)).check(matches(isNotChecked())).perform(scrollTo(),click());
-    onView(withText(cloud)).check(matches(isNotChecked()));
-    onView(withText(audio)).check(matches(isChecked()));
+    onView(withText(cloud)).check(matches(isChecked()));
+    onView(withText(cloud)).perform(click()).check(matches(isNotChecked()));
  }
  @Test public void localGameGuide() throws Exception {
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
@@ -117,13 +115,10 @@ public class SmokeTest {
     onView(withText("Lấy mã đăng nhập")).perform(scrollTo()).check(matches(isDisplayed()));
     if(BuildConfig.XBOX_CLIENT_ID.isEmpty()){
         onView(withText("Lấy mã đăng nhập")).perform(click());
-        onView(withText(containsString("Chưa cấu hình Client ID"))).check(matches(isDisplayed()));
+        onView(withText(containsString("Chưa cấu hình Client ID"))).perform(scrollTo()).check(matches(isDisplayed()));
     }
     onView(withText("Mở Xbox Remote Play")).perform(scrollTo()).check(matches(isDisplayed()));
     onView(withText("Bật dịch nổi")).perform(scrollTo()).check(matches(isDisplayed()));
-    onView(withHint("https://địa-chỉ-companion")).perform(scrollTo(),replaceText("192.168.1.20"),closeSoftKeyboard());
-    onView(withText("Mở trình phát Xbox")).perform(scrollTo(),click());
-    onView(withHint("https://địa-chỉ-companion")).check(matches(hasErrorText("Cần HTTPS")));
  }
  @Test public void invalidAddress(){
     onView(withText("Dò máy")).perform(scrollTo(),click());

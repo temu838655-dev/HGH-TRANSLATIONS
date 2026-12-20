@@ -5,13 +5,10 @@ import android.widget.*;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.HashMap;
 import java.util.Locale;
-import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -21,11 +18,11 @@ final class GamePicker {
     private AlertDialog dialog;
     private EditText query;
     private Spinner platform;
-    private Button search,previous,next,offline;
+    private Button previous,next,offline;
     private TextView status;
     private ListView rows;
     private int page,epoch;
-    private String term,system;
+    private String system;
     private static final int LOCAL_PAGE_SIZE=40;
     private JSONObject catalog;
     private final HashMap<String,JSONObject> profiles=new HashMap<>();
@@ -61,17 +58,6 @@ final class GamePicker {
         offline.setOnClickListener(v->local());
         LinearLayout actions=new LinearLayout(owner);
         actions.addView(offline,new LinearLayout.LayoutParams(0,-2,1));
-        search=owner.button("Tìm online");
-        search.setOnClickListener(v->{
-            if(owner.token.length()<24||!owner.companion.getText().toString().trim().startsWith("https://")){
-                status.setText("Điền HTTPS và mã Companion trong màn hình chơi");
-                return;
-            }
-            term=query.getText().toString().trim();
-            system=PLATFORMS[platform.getSelectedItemPosition()];
-            online(1);
-        });
-        actions.addView(search,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(controls);
         body.addView(actions);
         LinearLayout navigation=new LinearLayout(owner);
@@ -144,7 +130,6 @@ final class GamePicker {
         int ticket=++epoch;
         String filter=query.getText().toString().trim().toLowerCase(Locale.ROOT);
         String platformId=PLATFORMS[platform.getSelectedItemPosition()];
-        search.setEnabled(true);
         previous.setEnabled(false);next.setEnabled(false);rows.setEnabled(false);
         status.setText("Đang tìm trên máy…");
         new Thread(()->{
@@ -179,59 +164,12 @@ final class GamePicker {
     }
 
     private void go(int number){
-        if(matches==null){online(number);return;}
+        if(matches==null)return;
         int start=(number-1)*LOCAL_PAGE_SIZE;
         int end=Math.min(matches.size(),start+LOCAL_PAGE_SIZE);
         JSONArray result=new JSONArray();
         for(int i=start;i<end;i++)result.put(matches.get(i));
         render(result,number,end<matches.size());
-    }
-
-    private JSONObject get(String host,String token,String path,int timeout)throws Exception{
-        URL url=new URL(new URL(host),path);
-        if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||token.length()<24)throw new IOException();
-        HttpsURLConnection conn=(HttpsURLConnection)url.openConnection();
-        try{
-            conn.setInstanceFollowRedirects(false);
-            conn.setUseCaches(false);
-            conn.setConnectTimeout(3500);
-            conn.setReadTimeout(timeout);
-            conn.setRequestProperty("Authorization","Bearer "+token);
-            if(conn.getResponseCode()!=200)throw new IOException();
-            return new JSONObject(read(conn.getInputStream(),2097152));
-        }finally{conn.disconnect();}
-    }
-
-    private void online(int number){
-        String host=owner.companion.getText().toString().trim();
-        String token=owner.token.getText().toString();
-        if(!host.startsWith("https://")||token.length()<24){
-            status.setText("Điền HTTPS và mã Companion trong màn hình chơi");
-            return;
-        }
-        int id=++epoch;
-        String q=term,platformId=system;
-        previous.setEnabled(false);next.setEnabled(false);search.setEnabled(false);rows.setEnabled(false);
-        status.setText("Đang tải…");
-        new Thread(()->{
-            try{
-                String path="/v1/games?platform="+platformId+"&q="+URLEncoder.encode(q,"UTF-8")+"&page="+number;
-                JSONObject response=get(host,token,path,8000);
-                JSONArray games=response.getJSONArray("games");
-                owner.runOnUiThread(()->{
-                    if(id!=epoch||owner.isDestroyed())return;
-                    search.setEnabled(true);
-                    matches=null;
-                    render(games,number,response.optBoolean("more"));
-                });
-            }catch(Exception e){
-                owner.runOnUiThread(()->{
-                    if(id!=epoch||owner.isDestroyed())return;
-                    search.setEnabled(true);
-                    status.setText("Không tải được · kiểm tra Companion hoặc chọn Tìm trên máy");
-                });
-            }
-        }).start();
     }
 
     private void render(JSONArray games,int current,boolean more){
@@ -245,8 +183,8 @@ final class GamePicker {
         }
         page=current;
         previous.setEnabled(page>1);next.setEnabled(more);
-        String label=matches==null?"Online":"Trên máy";
-        String count=matches==null?"":"/"+Math.max(1,(matches.size()+LOCAL_PAGE_SIZE-1)/LOCAL_PAGE_SIZE)+" · "+matches.size()+" game";
+        String label="Trên máy";
+        String count="/"+Math.max(1,(matches.size()+LOCAL_PAGE_SIZE-1)/LOCAL_PAGE_SIZE)+" · "+matches.size()+" game";
         status.setText(label+" · "+system+" · trang "+page+count);
         rows.setEnabled(true);
         rows.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_list_item_1,titles));
@@ -269,14 +207,10 @@ final class GamePicker {
     }
 
     private void details(JSONObject game){
-        String host=owner.companion.getText().toString().trim();
-        String token=owner.token.getText().toString();
-        boolean load=host.startsWith("https://")&&token.length()>=24&&(game.isNull("guide")||game.optString("guide","").trim().isEmpty());
         String missing="Chưa có dữ liệu được xác minh";
         String id=game.optString("id");
-        int ticket=epoch;
-        AlertDialog detail=new AlertDialog.Builder(owner).setTitle(game.optString("title"))
-                .setMessage(description(game,load?"Đang tải hướng dẫn…":missing))
+        new AlertDialog.Builder(owner).setTitle(game.optString("title"))
+                .setMessage(description(game,missing))
                 .setNegativeButton("Quay lại",null)
                 .setPositiveButton("Chọn game",(d,which)->{
                     android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
@@ -286,21 +220,5 @@ final class GamePicker {
                     owner.game.setText(id);
                     dialog.dismiss();
                 }).show();
-        if(!load)return;
-        new Thread(()->{
-            String message;
-            try{
-                JSONObject result=get(host,token,"/v1/games/"+id,24000);
-                if(!id.equals(result.optString("id")))throw new IOException();
-                message=description(result,missing);
-            }catch(Exception e){
-                message=description(game,missing+" · không tải được hướng dẫn");
-            }
-            String updated=message;
-            owner.runOnUiThread(()->{
-                if(ticket==epoch&&!owner.isDestroyed()&&dialog.isShowing()&&detail.isShowing())
-                    detail.setMessage(updated);
-            });
-        }).start();
     }
 }

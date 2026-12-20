@@ -142,18 +142,10 @@ enum SettingsPage: String, CaseIterable {
                 row(.catalog,"books.vertical")
                 row(.tv,"tv")
             }
-            Section("HGH-TRAÁNLATOR") {
-                Text("Tìm game ngoại tuyến. Gemini dịch trực tiếp với khóa cá nhân hoặc qua Companion.").font(.footnote).foregroundStyle(.secondary)
+            Section("HGH Translator") {
+                Text("Tìm game ngoại tuyến. Gemini dịch trực tiếp với khóa cá nhân.").font(.footnote).foregroundStyle(.secondary)
                 Link("Giấy phép dữ liệu Wikipedia",destination:URL(string:"https://creativecommons.org/licenses/by-sa/4.0/")!)
             }
-        }
-    }
-    private var serverFields: some View {
-        Section("Companion") {
-            TextField("https://máy-chủ", text:$live.server).keyboardType(.URL)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-            SecureField("Mã Companion trong phiên",text:$live.token)
-            Text("Mã Companion chỉ giữ trong bộ nhớ khi ứng dụng đang chạy.").font(.footnote).foregroundStyle(.secondary)
         }
     }
     private var translation: some View {
@@ -173,7 +165,6 @@ enum SettingsPage: String, CaseIterable {
             }
             if engine == "gemini" {
                 PersonalGeminiSettings(configured:$live.personalKey)
-                if !live.personalKey { serverFields }
             }
             row(.profiles,"gamecontroller",GameProfiles.title(game))
         }
@@ -274,7 +265,7 @@ enum SettingsPage: String, CaseIterable {
                     HStack {
                         Text(name)
                         Spacer()
-                        Text(voice > 0 && engine == "gemini" && !live.personalKey
+                        Text(voice > 0
                              ? (casting[name] ?? "") : String(format:"%.0f%%",(timbres[name]?.pitch ?? 1)*100))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -297,7 +288,7 @@ enum SettingsPage: String, CaseIterable {
                     ForEach(1..<live.names.count,id:\.self) { i in Text(live.names[i]).tag(i) }
                 }
                 if voice > 0 {
-                    Text("Giọng ViNeu cần Companion. Trong phiên dịch máy, ứng dụng dùng giọng hệ thống.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Bật ViNeu bên dưới để đọc bằng giọng đã chọn.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             Section {
@@ -310,7 +301,7 @@ enum SettingsPage: String, CaseIterable {
                 Button(previewing ? "Đang chuẩn bị…" : "Nghe thử") { Task { await audition() } }.disabled(previewing)
                 if !prompt.isEmpty { Text(prompt).font(.footnote).foregroundStyle(.secondary) }
             }
-            if voice > 0 { serverFields }
+            if voice > 0 { DirectVoiceFields() }
             castEditor
         }
     }
@@ -326,26 +317,12 @@ enum SettingsPage: String, CaseIterable {
             preview.speak(speech)
             return
         }
-        guard let url = live.cueURL else { prompt = "Điền HTTPS và mã Companion để nghe giọng ViNeu."; return }
         previewing = true
         defer { previewing = false }
-        let session = URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
-        defer { session.invalidateAndCancel() }
-        do {
-            var req = URLRequest(url:url,timeoutInterval:6)
-            req.httpMethod = "POST"
-            req.setValue("Bearer "+live.token,forHTTPHeaderField:"Authorization")
-            req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            let body: [String:Any] = ["seq":0,"source":"vi","data":line,"speed":speed,"voice":live.names[voice].components(separatedBy:" · ").last ?? ""]
-            req.httpBody = try JSONSerialization.data(withJSONObject:body)
-            let (bytes,response) = try await session.data(for:req)
-            guard previewing else { return }
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  bytes.count < 5500000, let obj = try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
-                  let wav = obj["wav"] as? String, let data = Data(base64Encoded:wav) else { throw URLError(.badServerResponse) }
-            player = try AVAudioPlayer(data:data)
-            if player?.play() != true { prompt = "Không phát được bản mẫu." }
-        } catch { prompt = "ViNeu không trả về giọng đọc. Kiểm tra máy chủ và giọng đã chọn." }
+        let audio = await DirectVoice.shared.render(line,index:voice,override:nil,speed:speed)
+        guard previewing else { return }
+        if let audio, audio.play() { player = audio }
+        else { prompt = "Kiểm tra URL, khóa và trạng thái ViNeu. Bản mẫu cần WAV trong 800 ms." }
     }
     private var television: some View {
         Group {

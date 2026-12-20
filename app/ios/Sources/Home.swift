@@ -114,7 +114,7 @@ struct Home: View {
                 .shadow(color: sun.opacity(0.28), radius: 9)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("HGH-TRAÁNLATOR")
+                Text("HGH Translator")
                     .font(.system(size: 21, weight: .heavy, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.66)
                 Text("Hiểu từng lời thoại").font(.subheadline).foregroundStyle(.white.opacity(0.8))

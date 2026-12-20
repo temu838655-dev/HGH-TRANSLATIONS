@@ -15,7 +15,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Direct, text-only translation. Never forward this credential to Companion. */
+/** Direct, text-only translation. Uses a dedicated Android Keystore alias. */
 final class Gemini {
     private static final String ALIAS="hgh.gemini.personal.v1";
     private static final String API="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";

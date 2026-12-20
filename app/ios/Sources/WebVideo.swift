@@ -70,15 +70,14 @@ struct WebVideoView: View {
                         live.stop()
                         live.source = "en"
                         live.speak = UserDefaults.standard.bool(forKey: "hgh.speak")
-                        live.selected = 0
-                        if live.usesCompanion && live.endpoint == nil {
-                            warning = "Nhập khóa Gemini hoặc cấu hình Companion trong Cách dịch."; return
+                        if live.sendText && !live.personalKey {
+                            warning = "Nhập khóa Gemini trong Cách dịch hoặc chọn Dịch máy."; return
                         }
                         warning = ""
                         target = url
                     }.buttonStyle(.borderedProminent)
                 }
-                Text(live.sendText ? (live.personalKey ? "Phụ đề gửi trực tiếp đến Google Gemini." : "Gemini · Phụ đề đang bật sẽ được gửi tới Companion.") : "Dịch máy · cần iOS 18 và gói Anh → Việt.")
+                Text(live.sendText ? "Phụ đề gửi trực tiếp đến Google Gemini." : "Dịch máy · cần iOS 18 và gói Anh → Việt.")
                 Text("Bật phụ đề tiếng Anh của video HTML5. Không đọc được chữ dính trong ảnh hoặc trình phát nhúng khác trang.").font(.footnote)
                 if !warning.isEmpty { Text(warning).foregroundStyle(.orange) }
                 if let target {

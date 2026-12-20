@@ -26,7 +26,7 @@ def normalize(s):
 @lru_cache(maxsize=1)
 def index():
     data = json.loads(Path(__file__).with_name("titles.json").read_text(encoding="utf8"))
-    local = json.loads((Path(__file__).parent/"catalog/games.json").read_text(encoding="utf8"))
+    local = json.loads((Path(__file__).parent/"../app/catalog/games.json").read_text(encoding="utf8"))
     curated = {entry["title"]: entry for entry in local}
     platforms, entries = {}, {}
     for platform, games in data.items():

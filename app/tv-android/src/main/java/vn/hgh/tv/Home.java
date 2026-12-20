@@ -37,15 +37,15 @@ public class Home extends Activity {
         panel.setPadding(64,20,64,20);
         setContentView(panel);
         TextView title = new TextView(this);
-        title.setText("HGH-TRAÁNLATOR    /    PHỤ ĐỀ TV");
+        title.setText("HGH Translator");
         title.setTextColor(0xffffc565);
         title.setTextSize(24);
         panel.addView(title);
         address = new EditText(this);
         address.setSingleLine(true);
         address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        address.setHint("https://companion.example.com");
-        address.setText(getPreferences(0).getString("url",""));
+        address.setHint("http://192.168.1.20:8765");
+        address.setText(getPreferences(0).getString("lan",""));
         panel.addView(address, -1, -2);
         LinearLayout row = new LinearLayout(this);
         panel.addView(row);
@@ -60,15 +60,15 @@ public class Home extends Activity {
         });
         connect = action(row,"Lấy mã kết nối");
         connect.setOnClickListener(v -> {
-            HttpUrl url = HttpUrl.parse(address.getText().toString().trim());
-            if (url == null || !url.isHttps() || !url.encodedPath().equals("/") ||
-                url.query()!=null || url.fragment()!=null || !url.username().isEmpty() || !url.password().isEmpty()) {
-                address.setError("Nhập địa chỉ HTTPS gốc, không kèm đường dẫn hoặc mật khẩu");
+            String raw = address.getText().toString().trim();
+            HttpUrl url = lan(raw);
+            if (url == null) {
+                address.setError("Nhập địa chỉ HTTP nội bộ và cổng hiển thị trên điện thoại");
                 address.requestFocus();
                 return;
             }
             if (!Settings.canDrawOverlays(this)) return;
-            getPreferences(0).edit().putString("url",url.toString()).apply();
+            getPreferences(0).edit().putString("lan",raw).apply();
             startForegroundService(new Intent(this,Captions.class).putExtra("url",url.toString()));
         });
         action(row,"Dừng").setOnClickListener(v -> {
@@ -80,6 +80,17 @@ public class Home extends Activity {
         status.setTextSize(20);
         status.setPadding(10,24,10,10);
         panel.addView(status);
+    }
+
+    static HttpUrl lan(String raw) {
+        if (!raw.matches("http://([0-9]{1,3}[.]){3}[0-9]{1,3}:[1-9][0-9]{0,4}/?")) return null;
+        String[] parts = raw.substring(7).split(":")[0].split("[.]");
+        for (String part : parts) {
+            if (Integer.parseInt(part)>255 || (part.length()>1 && part.startsWith("0"))) return null;
+        }
+        int a=Integer.parseInt(parts[0]), b=Integer.parseInt(parts[1]);
+        if (a!=10 && !(a==172 && b>=16 && b<=31) && !(a==192 && b==168)) return null;
+        return HttpUrl.parse(raw);
     }
 
     @Override protected void onResume() {

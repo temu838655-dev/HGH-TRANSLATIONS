@@ -1,4 +1,4 @@
-# HGH-TRAÁNLATOR
+# HGH Translator
 
 ## 1. Kiến trúc
 
@@ -12,16 +12,11 @@ flowchart LR
   D --> R[Vùng phụ đề]
   R --> O[ML Kit / Vision]
   O --> L[Dịch trên thiết bị]
-  O -->|Bật gửi chữ| B[Companion]
-  C -->|Bật gửi audio| A[VAD + ASR]
-  A --> B
-  B --> P[Kho game và tách tên]
-  P -->|Không khớp| G[Cache / Gemini]
-  P -->|Khớp| S[Lời Việt + nhân vật]
-  G --> S
-  S --> TV[WSS tới trình duyệt TV]
+  O -->|Chọn Gemini| G[Google Gemini qua HTTPS]
+  G --> S[Lời Việt + nhân vật]
+  L --> S
+  S --> TV[HTTP trong Wi-Fi riêng có xác nhận trên điện thoại]
   S --> U[Phụ đề trong app]
-  L --> U
   S --> T[Cast + ViNeu hoặc TTS hệ thống]
   T --> M[Phát giọng và giảm âm game]
   C --> M
@@ -29,11 +24,11 @@ flowchart LR
   K --> E[Chiaki controller state]
   I[Nút ảo] --> E
   E --> PS
-  X[Xbox qua gateway riêng] -.-> W[WebRTC trong WebView]
+  X[Xbox qua xHome] --> W[Trình phát WebRTC tích hợp]
   PC[PC Sunshine dự kiến] -.-> N[Moonlight dự kiến]
 ```
 
-Đường dịch đang gắn vào trình phát PS. Android dùng PixelCopy từ SurfaceView của app, iOS dùng CVPixelBuffer. Ba dải quét trên, giữa, dưới cách nhau theo chiều dọc. Lấy mẫu tối đa khoảng 3 lần/giây. Android băm điểm ảnh, cả hai loại câu trùng, bỏ kết quả cũ theo số thứ tự. Cần quyền chủ máy để ghép PS bằng Account ID và PIN. Không có luồng đăng nhập PSN tự động. Xbox cần gateway được cấp quyền. Chưa tích hợp Moonlight, HEVC hay relay tự động.
+Đường dịch đang gắn vào trình phát PS. Android dùng PixelCopy từ SurfaceView của app, iOS dùng CVPixelBuffer. Ba dải quét trên, giữa, dưới cách nhau theo chiều dọc. Lấy mẫu tối đa khoảng 3 lần/giây. Android băm điểm ảnh, cả hai loại câu trùng, bỏ kết quả cũ theo số thứ tự. Cần quyền chủ máy để ghép PS bằng Account ID và PIN. Không có luồng đăng nhập PSN tự động. Xbox cần ứng dụng Microsoft được cấp quyền xHome. Chưa tích hợp Moonlight, HEVC hay relay tự động.
 
 ## 2. Mã nguồn và thư viện
 
@@ -43,37 +38,22 @@ flowchart LR
 | app/android | Java, Gradle, SDK 35, NDK/CMake, libhgh.so qua play.c JNI, MediaCodec, AudioTrack, ML Kit OCR Latin/Nhật/Hàn/Trung và dịch, Android Keystore |
 | app/ios | SwiftUI, GameController, Objective-C Playback.m, VideoToolbox, AVFoundation, Vision, Translation từ iOS 18, Keychain và ChiakiCore.xcframework qua Bridge.h |
 | app/controller.h | Logic nút dùng chung qua JNI và Swift bridging header |
-| app/xbox | WebRTC, WebView, giao diện gateway mô tả trong README riêng |
-| companion-server | Python 3.12, FastAPI, HTTPX, Pydantic, WebSocket, tùy chọn faster-whisper, ViNeu, Piper |
-| .github/workflows/build.yml | Build mobile, chạy Android Emulator và iOS Simulator, test Companion và Xbox |
+| app/xbox | WebRTC, WebView, giao tiếp với Android và iOS mô tả trong README riêng |
+| app/catalog | Danh mục trò chơi và hồ sơ ngoại tuyến |
+| app/tv-web và app/tv-android | Đầu nhận phụ đề trong mạng riêng |
+| .github/workflows/build.yml | Build mobile, chạy Android Emulator và iOS Simulator, kiểm tra tài nguyên và Xbox |
 
 Nếu thêm Flutter, đặt giao diện chọn máy, cấu hình và quản lý giọng ở Dart. Dùng PlatformView cho màn hình game, MethodChannel cho open, pair, stop và EventChannel cho trạng thái. Giữ video, PCM và điều khiển tần số cao ở native. Xem README để dựng bản hiện tại và REMOTE-PLAY.md để rà soát giấy phép trước phát hành.
 
 ## 3. Cách chạy và kiểm tra module
 
-### Gemini và kho game
+### Dịch, đọc và phụ đề
 
-Chạy trong companion-server. Đặt HGH_TOKEN ngẫu nhiên tối thiểu 24 ký tự và GEMINI_API_KEY bằng trình quản lý bí mật trên máy chủ. Không nhập khóa Google vào app. GEMINI_MODEL mặc định gemini-3.5-flash-lite, có thể đổi sang model khả dụng hỗ trợ JSON schema. Nếu thiếu khóa, câu chưa khớp sẽ báo lỗi Gemini để điện thoại có thể thử gói dịch máy. Ảnh JPEG gửi thủ công cũng dùng Gemini.
+[Hướng dẫn sử dụng](README.md) mô tả thiết lập dịch trên máy, Gemini và ViNeu. Dữ liệu game được đóng gói sẵn. Điện thoại mở cổng HTTP ở mạng riêng khi người dùng bật phụ đề TV. TV gửi yêu cầu ghép, người dùng xác nhận mã trên điện thoại trước khi TV nhận được phụ đề. Ngắt phiên khi dùng xong.
 
-```sh
-python -m pip install -r requirements.txt
-python -m unittest -v
-python -m uvicorn main:app --host 127.0.0.1 --port 8787 --ws-max-size 750000
-```
+### Xbox
 
-Đặt proxy HTTPS/WSS riêng như hướng dẫn Companion. Trong màn hình ghép PS chọn Anh, bật gửi chữ OCR đến Companion, điền HTTPS, mã Companion và mã game default. Chỉ bật gửi âm thanh khi muốn thay OCR bằng ASR. Văn bản không có trong kho có thể rời mạng LAN và phát sinh phí Google. Mỗi máy chủ dành cho một người chơi. Trong chế độ cục bộ, tải trước gói dịch trên Wi-Fi.
-
-Thử dữ liệu mẫu qua POST /v1/cue có Bearer HGH_TOKEN.
-
-```json
-{"seq":1,"kind":"text","source":"en","data":"Jason: Wait up!","game":"default","voice":"Mai Anh","speed":1.0}
-```
-
-Kết quả dự kiến là “Jason: Này, đợi đã!”. Tệp packs/default.json ghi đè giọng thành Minh Quân. Sao chép thành packs/<mã-game>.json, chỉnh context, lines theo ngôn ngữ và cast theo tên, rồi khởi động lại. Dùng chữ Latin, số, gạch ngang hoặc gạch dưới cho mã. Câu khớp vẫn cần một lượt mạng đến Companion. Thử câu khác để gọi Gemini. dialogue.py giữ kết nối HTTP, giảm mức suy luận trên Flash 2.5, yêu cầu speaker, text, emotion và nhớ tối đa 512 kết quả theo model, game, nguồn, câu. Chưa đánh giá tốc độ hay độ chính xác với API thật.
-
-### Giọng nói và TV
-
-main.py tách tên trước dấu hai chấm hoặc gạch ngang có khoảng trắng. Chọn giọng trên app mới bật đọc. Đặt TTS_BACKEND, TTS_TOKEN và HGH_VOICES theo [hướng dẫn](companion-server/README.md). Có sáu lựa chọn gắn nhãn Bắc, Trung, Nam. Cần nghe thử đúng phiên bản model để kiểm chứng vùng miền. Cache RAM tối đa 32 đoạn WAV ngắn. Sau 800 ms chờ tổng hợp, server trả phụ đề kèm yêu cầu dùng giọng hệ thống. Hạn này không tính ASR, Gemini và đường truyền. Tác vụ local đã chạy trong thread có thể tiếp tục sau timeout. Bản ViNeu local chưa chỉnh tốc độ. Android Spoken.java và iOS Live.swift phát WAV, giảm âm game khi đọc rồi khôi phục. TV nhận câu trước khi chờ giọng, điện thoại hiện nhận chung một phản hồi. Xem [cấu hình TV](companion-server/TV.md). Trang TV không thể tự phủ chữ lên HDMI.
+Xem [thiết lập Xbox](app/xbox/README.md). Trình phát WebRTC gọi các hàm gốc qua cầu nối thông điệp. Mỗi nền tảng tự giữ phiên Microsoft, kiểm tra địa chỉ vùng Xbox Live và giới hạn thao tác theo danh sách máy do dịch vụ trả về. Chế độ trang web chính thức dùng trình duyệt nhúng riêng, không có cầu nối này.
 
 ### Điều khiển và mạng
 
@@ -87,9 +67,3 @@ abr.h đo khung thiếu do Chiaki báo trong cửa sổ khoảng một giây. M�
 2. **Độ bền**. Chạy 30 phút ở 720p30, 720p60 và 1080p60. Đo nhiệt, pin, khung trễ bằng Perfetto và Instruments. Khi nóng, giảm OCR từ 3 xuống 1 lần/giây, thu nhỏ vùng quét, dừng tải model và hạ chất lượng phiên sau. Thử mất gói 1/3/5%, jitter 20–80 ms và chuyển Wi-Fi sang 5G. Đo tuổi hàng đợi trước khi bổ sung jitter buffer. Chỉ điều chỉnh FEC hoặc bitrate trực tiếp nếu giao thức hỗ trợ.
 3. **Mở rộng**. Thử HEVC theo khả năng từng thiết bị, ROI kéo thả, cỡ chữ, nền, điều khiển ảo tùy vị trí, pitch, quản lý cast và nghe thử từng giọng. Tách phản hồi phụ đề khỏi audio. Test trình duyệt webOS/Tizen/Google TV, đặc biệt TLS và WSS trên đời 2017. Xác minh quyền overlay từng hệ điều hành.
 4. **Production**. Tích hợp Moonlight Common C với Sunshine đã ghép, xác minh quyền Xbox và ICE/STUN/TURN cho WebRTC. Đánh giá cấp quyền PSN theo luồng được hỗ trợ. Không tự mở cổng router. Rà soát giấy phép, giới hạn API, lưu bí mật, quyền dữ liệu, chính sách cửa hàng và bản ký phát hành.
-
-## 5. Chọn trò chơi
-
-Mở màn hình ghép PS và chọn Kho game. Sáu hồ sơ cài sẵn trong catalog/games.json có nhân vật chính, bảng menu, mẹo chơi và phân vai mẫu. Chọn hệ máy rồi tìm tên ngay trên điện thoại, kể cả ngoại tuyến. Để tự tra cứu hồ sơ còn thiếu, cấu hình HTTPS và mã Companion rồi mở mục cần xem. Danh mục [có nguồn](companion-server/SOURCES.md) gồm 8.822 mục theo hệ máy, 5.774 chuỗi tên khác nhau.
-
-GET /v1/games cần Bearer, platform, q và page. Mỗi trang tối đa 30 game. Mở mục chưa có hướng dẫn sẽ gọi GET /v1/games/{id}. Nếu máy chủ có GEMINI_API_KEY, máy chủ gửi tên game và hệ máy tới Gemini với Google Search. Đặt GEMINI_SEARCH_MODEL để đổi model mặc định gemini-3.5-flash-lite. Tra cứu có thể phát sinh phí. Chỉ giữ kết quả có nguồn HTTPS và ghi nhãn AI. Nguồn không bảo đảm mọi chi tiết đúng. Kết quả nằm trong RAM tới khi khởi động lại. Khi không có kết quả, vẫn có thể chọn game để dịch theo tên. Chưa có quy trình kiểm duyệt tự động từng câu.

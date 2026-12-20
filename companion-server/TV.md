@@ -1,4 +1,4 @@
-# HGH-TRAÁNLATOR TV
+# HGH Translator TV
 
 ## Ghép bằng mã 8 số
 

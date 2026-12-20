@@ -45,15 +45,9 @@ public class Play extends Activity {
     LiveText live;
     volatile boolean duck;
     volatile Spoken spoken;
-    EditText companion,token,game;
+    EditText game;
     Spinner speaker,speed;
-    CheckBox stt,cloud,bilingual,useCompanion;
-    android.speech.tts.TextToSpeech fallback;
-    boolean ttsReady;
-    void speakFallback(String line){speakFallback(line,line);}
-    void speakFallback(String line,String source){
-        if(ttsReady&&fallback!=null)CharacterSpeech.speak(this,fallback,line,source,"vi");
-    }
+    CheckBox cloud,bilingual;
     TextView status;
     FrameLayout root;
     GameScreen screen;
@@ -156,27 +150,13 @@ public class Play extends Activity {
         language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
-        voice=new CheckBox(this);voice.setText("Đọc bằng giọng hệ thống nếu không chọn giọng máy chủ");fields.addView(voice);
-        stt=new CheckBox(this);stt.setText("Thay OCR bằng gửi âm thanh game tới Companion để dịch");fields.addView(stt);
-        cloud=new CheckBox(this);cloud.setText("Dịch Gemini · gửi chữ OCR tới Companion và dịch vụ AI đã cấu hình");fields.addView(cloud);
-        boolean personal=Gemini.has(this);
-        useCompanion=new CheckBox(this);
-        useCompanion.setText("Gửi chữ qua Companion thay cho khóa cá nhân để dùng giọng máy chủ và TV");
-        useCompanion.setVisibility(View.GONE);
-        if(personal){
-            cloud.setText("Dịch Gemini · gửi chữ OCR trực tiếp tới Google bằng khóa cá nhân");
-            fields.addView(useCompanion);
-        }
-        cloud.setOnCheckedChangeListener((v,on)->{
-            if(on)stt.setChecked(false);
-            useCompanion.setVisibility(personal&&on?View.VISIBLE:View.GONE);
-        });
-        stt.setOnCheckedChangeListener((v,on)->{if(on)cloud.setChecked(false);});
+        voice=new CheckBox(this);voice.setText("Đọc phụ đề");fields.addView(voice);
+        cloud=new CheckBox(this);cloud.setText("Dịch Gemini · gửi chữ OCR trực tiếp tới Google bằng khóa cá nhân");fields.addView(cloud);
+        Button engine=button("Cách dịch và khóa Gemini");fields.addView(engine);
+        engine.setOnClickListener(v->SettingsPanel.show(this,"engine"));
         game=field("Mã gói game · mặc định default");
         GamePicker picker=new GamePicker(this);
-        companion=field("https://máy-chủ-companion");token=field("Mã Companion");token.setInputType(129);
-        token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        speaker=pick("Không dùng giọng máy chủ","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh");
+        speaker=pick(SettingsPanel.VOICES);
         String[] rates=new String[13];
         for(int i=0;i<rates.length;i++)rates[i]=String.format(java.util.Locale.US,"Tốc độ đọc · %.1f×",(8+i)/10f);
         speed=pick(rates);
@@ -184,7 +164,6 @@ public class Play extends Activity {
         boolean narration=options.getBoolean("narration",false);
         boolean readVoice=narration||options.getBoolean("voice",false);
         game.setText(options.getString("game","default"));
-        companion.setText(options.getString("server",""));
         language.setSelection(narration?5:1);
         cloud.setChecked(options.getBoolean("gemini",false));
         voice.setChecked(readVoice);
@@ -232,9 +211,6 @@ public class Play extends Activity {
         String value=game.getText().toString().trim();
         return value.isEmpty()?"default":value;
     }
-    private boolean directGemini(){
-        return cloud.isChecked()&&!useCompanion.isChecked()&&Gemini.has(this);
-    }
     void connect(boolean pairing){connect(pairing,null);}
     void connect(boolean pairing,int[] previous){
         String ip=host.getText().toString().trim(),name=tag();
@@ -248,14 +224,14 @@ public class Play extends Activity {
             hosts.add(s);
         }
         String route=hosts.get(attempt%hosts.size());
-        if(!pairing&&(stt.isChecked()||cloud.isChecked())&&!gameId().matches("[a-zA-Z0-9_-]{1,64}")){
+        if(!pairing&&cloud.isChecked()&&!gameId().matches("[a-zA-Z0-9_-]{1,64}")){
             status.setText("Mã game gồm 1–64 chữ Latin, số, dấu - hoặc _");return;
         }
-        if(!pairing&&(stt.isChecked()||cloud.isChecked())&&language.getSelectedItemPosition()==0){
+        if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()==0){
             status.setText("Chọn ngôn ngữ trước khi dịch");return;
         }
-        if(!pairing&&(stt.isChecked()||cloud.isChecked()&&!directGemini())&&(!companion.getText().toString().startsWith("https://")||token.length()<24)){
-            status.setText("Chọn ngôn ngữ, HTTPS và mã Companion trước");return;
+        if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()!=5&&!Gemini.has(this)){
+            status.setText("Thêm khóa Gemini trong Cách dịch hoặc bỏ chọn Gemini để dịch trên máy.");return;
         }
         if(!pairing&&!gameId().equals(SettingsPanel.prefs(this).getString("game","default"))&&gameId().matches("[a-zA-Z0-9_-]{1,64}")){
             SettingsPanel.select(this,gameId(),gameId().equals("default")?"Mặc định":gameId());
@@ -308,26 +284,9 @@ public class Play extends Activity {
             public void surfaceDestroyed(SurfaceHolder holder){if(ticket==generation.get())stopPlay();}
         });
         root.addView(screen);
-        if(!ip.isEmpty()&&(stt.isChecked()||cloud.isChecked())){
-            try{
-                String lang=new String[]{"","en","ja","zh","ko","vi"}[language.getSelectedItemPosition()];
-                String preset=speaker.getSelectedItemPosition()==0?null:speaker.getSelectedItem().toString().split(" · ")[1];
-                spoken=new Spoken(this,screen.videoArea,companion.getText().toString(),token.getText().toString(),lang,preset,gameId(),cloud.isChecked(),directGemini());
-                fallback=new android.speech.tts.TextToSpeech(this,r->runOnUiThread(()->{
-                    if(ticket!=generation.get()||fallback==null||r!=0)return;
-                    ttsReady=fallback.setLanguage(java.util.Locale.forLanguageTag("vi-VN"))>=0;
-                    fallback.setSpeechRate(voiceSpeed());
-                    fallback.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
-                        void volume(boolean low){if(ticket==generation.get())duck=low;}
-                        public void onStart(String id){volume(true);}
-                        public void onDone(String id){volume(false);}
-                        public void onError(String id){volume(false);}
-                        public void onStop(String id,boolean interrupted){volume(false);}
-                    });
-                }));
-            }catch(Exception e){finishPlay(ticket,"Kiểm tra cấu hình Companion");return;}
-        }
-        if((spoken==null||spoken.textMode)&&language.getSelectedItemPosition()>0)live=new LiveText(this,view,screen.videoArea,language.getSelectedItemPosition(),spoken==null&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
+        int lang=language.getSelectedItemPosition();
+        if(!ip.isEmpty()&&cloud.isChecked()&&lang>0&&lang<5)spoken=new Spoken(this,gameId());
+        if(lang>0)live=new LiveText(this,view,screen.videoArea,lang,!ip.isEmpty()&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         GoldPad controls=screen.controls;
         Button back=GoldPad.key(this,"Kết thúc",12,true);
         back.setOnClickListener(v->stopPlay());
@@ -423,7 +382,6 @@ public class Play extends Activity {
 
     private void subtitleTools(View anchor){
         TextView text=screen.videoArea.findViewWithTag("captions");
-        if(text==null&&spoken!=null)text=spoken.caption;
         if(text==null){Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi",Toast.LENGTH_SHORT).show();return;}
         final TextView captions=text;
         PopupMenu popup=new PopupMenu(this,anchor);
@@ -489,8 +447,6 @@ public class Play extends Activity {
                 pcm.clear();int n=ptr==0?0:read(ptr,1,pcm);
                 if(n<0)break;
                 if(n>0)track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);
-                Spoken speech=spoken;
-                if(ptr!=0&&speech!=null)speech.poll(ptr);
                 if(slot<0)slot=codec.dequeueInputBuffer(0);
                 if(slot>=0){
                     ByteBuffer buf=codec.getInputBuffer(slot);buf.clear();
@@ -536,7 +492,6 @@ public class Play extends Activity {
     void stopPlay(){
         if(editor!=null)editor.cancel();
         if(spoken!=null){spoken.close();spoken=null;}
-        if(fallback!=null){fallback.shutdown();fallback=null;ttsReady=false;duck=false;}
         if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         slx=sly=srx=sry=tl=tr=0;

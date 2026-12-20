@@ -85,7 +85,7 @@ struct PersonalGeminiSettings: View {
     @State private var status = ""
     var body: some View {
         Section("Khóa API Gemini cá nhân") {
-            Text(configured ? "Đã lưu trong Keychain trên thiết bị này." : "Chưa lưu khóa. Bạn vẫn có thể dùng Companion.")
+            Text(configured ? "Đã lưu trong Keychain trên thiết bị này." : "Chưa lưu khóa. Bạn vẫn có thể dùng dịch máy.")
             SecureField(configured ? "Thay khóa API" : "Nhập khóa API", text:$draft)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
                 .accessibilityIdentifier("geminiKey")
@@ -106,7 +106,7 @@ struct PersonalGeminiSettings: View {
                 }
             }
             if !status.isEmpty { Text(status).font(.footnote) }
-            Text("Khi có khóa, Gemini 3.5 Flash-Lite nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí. Dùng giọng hệ thống. ViNeu, đồng bộ TV và dịch âm thanh vẫn cần Companion.").font(.footnote).foregroundStyle(.secondary)
+            Text("Khi có khóa, Gemini 3.5 Flash-Lite nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
         }.onDisappear { draft = "" }
     }
 }

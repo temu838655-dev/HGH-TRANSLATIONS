@@ -69,7 +69,7 @@ class TVTests(unittest.TestCase):
             page = client.get("/tv/pair")
             self.assertEqual(page.status_code,200)
             self.assertNotIn("NONCE",page.text)
-            self.assertIn("HGH-TRAÁNLATOR",page.text)
+            self.assertIn("HGH Translator",page.text)
             with client.websocket_connect("/tv/live",headers={"origin":"null"}) as ws:
                 ws.send_text("PAIR")
                 code = ws.receive_json()["code"]

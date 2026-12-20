@@ -50,7 +50,6 @@ private struct Monitor: UIViewRepresentable {
         guard let url = Bundle.main.url(forResource:"sample",withExtension:"h264"),
               let frame = try? Data(contentsOf:url) else { message = "Thiếu mẫu H.264"; return }
         sample = frame
-        live.sendAudio = false
         live.sendText = false
         live.source = "vi"
         live.band = 0
@@ -116,7 +115,9 @@ private struct Monitor: UIViewRepresentable {
                 }
             }
         } else {
-            if live.usesCompanion && live.endpoint == nil { message = "Kiểm tra ngôn ngữ, HTTPS, mã Companion và mã game"; return }
+            if live.sendText && !live.personalKey && !["vi","off"].contains(live.source) {
+                message = "Nhập khóa Gemini trong Cách dịch hoặc chọn Dịch máy."; return
+            }
             guard let data = Vault.read(name), data.count == 32 else { message = "Hãy ghép máy trước"; return }
             let hosts = [ip] + routes.filter { !$0.isEmpty }
             guard hosts.allSatisfy({ $0.count <= 253 && $0.range(of:"^[a-zA-Z0-9.-]+$", options:.regularExpression) != nil }) else { message = "Địa chỉ phải là IPv4 hoặc tên miền"; return }
@@ -171,7 +172,7 @@ private struct Monitor: UIViewRepresentable {
         if touch & 65536 != 0 { lt = 255 }
         if touch & 131072 != 0 { rt = 255 }
         hgh_input(ptr,mask & 65535,lx,ly,rx,ry,lt,rt)
-        live.poll(ptr)
+        live.poll()
         for _ in 0..<6 {
             let n = hgh_read(ptr,1,&pcm,23040)
             if n < 0 { disconnected(); return }
@@ -407,30 +408,22 @@ private struct LiveSettings: View {
             Text("Menu").tag(4)
             Text("Tùy chỉnh").tag(5)
         }
-        Toggle("Thay OCR bằng gửi âm thanh game đến Companion",isOn:$live.sendAudio)
-        if !live.sendAudio {
-            Toggle("Song ngữ", isOn: $live.bilingual)
-            Picker("Bộ dịch",selection:$live.sendText) {
-                Text("Dịch máy").tag(false)
-                Text(live.personalKey ? "Gemini trực tiếp" : "Gemini qua Companion").tag(true)
-            }
+        Toggle("Song ngữ", isOn: $live.bilingual)
+        Picker("Bộ dịch",selection:$live.sendText) {
+            Text("Dịch máy").tag(false)
+            Text("Gemini trực tiếp").tag(true)
         }
         NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")
         TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
         PadSettings(game:live.game)
-        if live.usesCompanion {
-            Text("Máy chủ có thể chuyển lời thoại đến dịch vụ AI đã cấu hình.").font(.footnote).foregroundColor(.secondary)
-            TextField("https://máy-chủ-companion",text:$live.server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            SecureField("Mã Companion",text:$live.token)
-            if live.selected > 0 {
-                Stepper(String(format: "Tốc độ đọc · %.1f×", live.speed), value: $live.speed, in: 0.8...2.0, step: 0.1)
-            }
-            Picker("Giọng máy chủ",selection:$live.selected) {
+        Toggle("Đọc phụ đề",isOn:$live.speak)
+        if live.speak {
+            Stepper(String(format: "Tốc độ đọc · %.1f×", live.speed), value: $live.speed, in: 0.8...2.0, step: 0.1)
+            Picker("Giọng đọc",selection:$live.selected) {
                 ForEach(live.names.indices,id:\.self) { i in Text(live.names[i]).tag(i) }
             }
-        } else {
-            Toggle("Đọc phụ đề",isOn:$live.speak)
+            if live.selected > 0 { DirectVoiceFields() }
         }
     }
 }

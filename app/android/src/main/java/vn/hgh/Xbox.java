@@ -17,6 +17,11 @@ public class Xbox extends Activity {
     private static final Uri REMOTE=Uri.parse("https://play.xbox.com/remoteplay");
     private XboxLogin login;
     private WebView browser;
+    private XboxHome home;
+    private CheckBox portrait;
+    private Button shareButton;
+    private XboxLogin.Listener loginStatus;
+    private boolean projection;
     private Spinner region;
     private CheckBox gemini;
     private TextView notice;
@@ -54,38 +59,51 @@ public class Xbox extends Activity {
         TextView status=text(panel,"",14,0xffffd48e);
         TextView code=text(panel,"",24,-1);
         code.setGravity(Gravity.CENTER);code.setTextIsSelectable(true);
-        Button verify=button(panel,"Mở microsoft.com/devicelogin",false);
+        EditText appId=new EditText(this);
+        appId.setHint("Client ID công khai của ứng dụng Microsoft");appId.setSingleLine(true);
+        appId.setText(BuildConfig.XBOX_CLIENT_ID);
+        if(BuildConfig.XBOX_CLIENT_ID.isEmpty()){
+            panel.addView(appId);
+            text(panel,"Chỉ dùng ID ứng dụng công khai của bạn có quyền Xbox. Không nhập Client Secret.",14,0xffc5c0bc);
+        }
+        CheckBox consent=new CheckBox(this);
+        consent.setText("Cho phép dùng phiên Microsoft để xem máy Xbox và yêu cầu quyền chuyển phiên khi kết nối.");
+        panel.addView(consent);
         Button action=button(panel,"Lấy mã đăng nhập",true);
         GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffffdc9f,0xfff4a251});
         fill.setCornerRadius(dp(28));action.setBackground(fill);action.setTextColor(0xff23180e);
         action.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         Button logout=button(panel,"Đăng xuất trên thiết bị",false);
-        verify.setOnClickListener(v->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.microsoft.com/devicelogin")));}
-            catch(ActivityNotFoundException e){status.setText("Hãy mở microsoft.com/devicelogin trên thiết bị khác.");}
-        });
         XboxLogin.Listener listener=(message,userCode,pending,signedIn)->{
             code.setText(userCode);
             status.setText(message);status.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
             code.setVisibility(userCode.isEmpty()?View.GONE:View.VISIBLE);
-            verify.setVisibility(code.getVisibility());
+            appId.setEnabled(!pending&&!login.saved());
+            consent.setEnabled(!pending);
             logout.setVisibility(!pending&&login.saved()?View.VISIBLE:View.GONE);
             action.setText(pending?"Hủy đăng nhập":login.saved()?"Kiểm tra phiên Microsoft":"Lấy mã đăng nhập");
             action.setTag(pending);
         };
+        loginStatus=listener;
         login=new XboxLogin(this,listener);
+        appId.setText(login.client());
         listener.update("","",false,login.saved());
         action.setOnClickListener(v->{
             if(Boolean.TRUE.equals(action.getTag())){
                 login.cancel();listener.update("Đã hủy.","",false,login.saved());return;
             }
-            if(!XboxLogin.valid(login.client())){
-                listener.update("Chưa cấu hình Client ID Microsoft. Bạn vẫn có thể mở Xbox Remote Play bên dưới.","",false,false);
+            String id=appId.getText().toString().trim();
+            if(!XboxLogin.valid(id)){
+                listener.update("Chưa cấu hình Client ID Microsoft. Bạn vẫn có thể mở Xbox Remote Play ở trên.","",false,false);
                 return;
             }
-            login.start(login.client(),login.saved());
+            if(!consent.isChecked()){
+                listener.update("Cần đồng ý kiểm tra quyền Xbox trước khi đăng nhập.","",false,false);return;
+            }
+            stopCaptions();
+            login.start(id,login.saved());
         });
-        logout.setOnClickListener(v->login.logout());
+        logout.setOnClickListener(v->{login.logout();consent.setChecked(false);});
     }
     protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -100,6 +118,13 @@ public class Xbox extends Activity {
         Button close=button(header,"×",false);close.setContentDescription("Đóng");close.setTextSize(24);
         close.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));
         close.setOnClickListener(v->finish());
+        portrait=new CheckBox(this);portrait.setText("Chơi Xbox màn hình dọc");box.addView(portrait);
+        button(box,"Mở Xbox Remote Play",true).setOnClickListener(v->{
+            login.cancel();
+            loginStatus.update("","",false,login.saved());
+            play(null,null);
+        });
+        text(box,"Trang Xbox chính thức mở trong ứng dụng, không cần Client ID. Microsoft có thể giới hạn đăng nhập hoặc phát game trong WebView.",14,0xffaabed4);
         loginCard(box);
         LinearLayout steps=card(box);
         text(steps,"☷  Chuẩn bị trên Xbox",19,0xffffd48e);
@@ -107,13 +132,8 @@ public class Xbox extends Activity {
         text(steps,"2. Cài đặt → Chung → Tùy chọn nguồn. Chọn Ngủ (Sleep) để có thể đánh thức máy từ xa.",15,-1);
         text(steps,"3. Thử lần đầu trên cùng Wi-Fi. Kết nối tay cầm với điện thoại.",15,-1);
         text(steps,"Chạy Test remote play trên Xbox. Đăng nhập tài khoản có quyền trên máy rồi chọn console. Không cần nhập IP.",14,0xffc5c0bc);
-        button(box,"Mở Xbox Remote Play",true).setOnClickListener(v->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,REMOTE).addCategory(Intent.CATEGORY_BROWSABLE));}
-            catch(ActivityNotFoundException e){notice.setText("Cần trình duyệt hỗ trợ Xbox Remote Play.");}
-        });
-        text(box,"Đăng nhập trong trình duyệt. Ứng dụng không yêu cầu mật khẩu Microsoft.",14,0xffaabed4);
         text(box,"Dịch nổi Anh → Việt",21,-1);
-        text(box,"Sau khi vào game, trở lại đây và bật dịch. Chỉ chia sẻ cửa sổ game khi có thể. Nếu chia sẻ toàn màn hình, mọi ứng dụng đều có thể được đọc. OCR chạy trên máy, không ghi video. Dừng dịch trước khi đăng nhập hoặc mở dữ liệu riêng.",14,0xffcfdaec);
+        text(box,"Khi đã vào game, chạm Dịch để chia sẻ cửa sổ Xbox. Dừng trước khi đăng nhập hay mở nội dung riêng. Nếu chia sẻ toàn màn hình, ứng dụng có thể đọc chữ ở cửa sổ khác.",14,0xffcfdaec);
         region=new Spinner(this);
         region.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"Quét phía dưới","Quét ở giữa","Quét phía trên"}));
@@ -122,27 +142,27 @@ public class Xbox extends Activity {
         gemini=new CheckBox(this);
         gemini.setText("Gửi chữ vùng quét tới Google Gemini cho lần chia sẻ này · dùng khóa cá nhân, có thể mất phí");
         if(Gemini.has(this))box.addView(gemini);
-        button(box,"Bật dịch nổi",false).setOnClickListener(v->share());
-        button(box,"Dừng dịch nổi",false).setOnClickListener(v->{
-            stopService(new Intent(this,XboxCaptions.class));notice.setText("Đã dừng dịch nổi.");
+        button(box,"Bật dịch nổi",false).setOnClickListener(v->{
+            if(!Settings.canDrawOverlays(this)){
+                try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}
+                catch(ActivityNotFoundException error){notice.setText("Thiết bị không hỗ trợ quyền hiển thị nổi.");}
+            }else Toast.makeText(this,"Đã có quyền hiển thị. Vào game rồi bấm Dịch.",Toast.LENGTH_LONG).show();
         });
+        button(box,"Dừng dịch nổi",false).setOnClickListener(v->stopCaptions());
         notice=text(box,"Lần đầu cần mạng để tải mô hình dịch.",14,0xff73f4d3);
-        text(box,"WebRTC trong ứng dụng",21,-1);
-        text(box,"Chế độ nâng cao cần Companion và gateway Xbox đã cấp quyền. Nhập URL máy chủ HTTPS, không nhập IP của Xbox.",14,0xffcfdaec);
-        EditText host=new EditText(this);host.setHint("https://địa-chỉ-companion");host.setSingleLine(true);box.addView(host);
-        CheckBox portrait=new CheckBox(this);portrait.setText("Chơi Xbox màn hình dọc");box.addView(portrait);
-        button(box,"Mở trình phát Xbox",false).setOnClickListener(v->{
-            Uri base=Uri.parse(host.getText().toString().trim());
-            if(!"https".equals(base.getScheme())||base.getHost()==null||base.getHost().isEmpty()||base.getUserInfo()!=null){
-                host.setError("Cần HTTPS");return;
-            }
-            landscape=!portrait.isChecked();
-            play(base.buildUpon().path("/xbox/index.html").clearQuery().fragment(null).build());
-        });
+    }
+    private void stopCaptions(){
+        stopService(new Intent(this,XboxCaptions.class));
+        projection=false;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if(shareButton!=null)shareButton.setText("Dịch");
+    }
+    void authorized(String client,String access){
+        if(!isFinishing()&&browser==null)play(client,access);
     }
     private void share(){
         if(!Settings.canDrawOverlays(this)){
-            notice.setText("Cho phép hiển thị trên ứng dụng khác rồi quay lại bấm Bật dịch nổi.");
+            Toast.makeText(this,"Cho phép hiển thị trên ứng dụng khác rồi quay lại bấm Dịch.",Toast.LENGTH_LONG).show();
             try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}
             catch(ActivityNotFoundException e){notice.setText("Thiết bị không hỗ trợ quyền hiển thị nổi.");}
             return;
@@ -152,7 +172,8 @@ public class Xbox extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request!=SHARE)return;
+        if(request!=SHARE||browser==null)return;
+        if(home==null&&!trustedPlayer(browser.getUrl()))return;
         boolean direct=gemini.isChecked();
         gemini.setChecked(false);
         if(result!=RESULT_OK||data==null){notice.setText("Đã hủy chia sẻ.");return;}
@@ -161,24 +182,56 @@ public class Xbox extends Activity {
                 .putExtra("band",new int[]{70,38,5}[region.getSelectedItemPosition()]);
         try{
             startForegroundService(service);
-            notice.setText("Quay lại game. Bấm Dừng trên lớp dịch để kết thúc.");
+            projection=true;
+            shareButton.setText("Dừng dịch");
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }catch(IllegalStateException|SecurityException e){notice.setText("Không thể bắt đầu chia sẻ trên thiết bị này.");}
     }
     private void orient(){
         setRequestedOrientation(landscape?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
-    private void play(Uri uri){
+    static boolean trusted(Uri uri){
+        String host=uri.getHost();
+        if(!"https".equals(uri.getScheme())||host==null||uri.getUserInfo()!=null||
+                uri.getPort()!=-1&&uri.getPort()!=443)return false;
+        host=host.toLowerCase(java.util.Locale.ROOT);
+        for(String root:new String[]{"xbox.com","xboxlive.com","microsoft.com","microsoftonline.com",
+                "login.live.com","account.live.com","sisu.xboxlive.com","xboxservices.com","msauth.net",
+                "msftauth.net","msftauthimages.net","xboxcdn.com","microsoftonline-p.com","xboxgamepass.com"})
+            if(host.equals(root)||host.endsWith("."+root))return true;
+        return false;
+    }
+    private void play(String client,String access){
+        stopCaptions();
+        landscape=!portrait.isChecked();
+        boolean bundled=client!=null;
         browser=new WebView(this);
         WebSettings s=browser.getSettings();
         s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(!bundled);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         browser.setWebViewClient(new WebViewClient(){
-            public boolean shouldOverrideUrlLoading(WebView web,WebResourceRequest request){
-                return !uri.equals(request.getUrl());
+            @Override public boolean shouldOverrideUrlLoading(WebView web,WebResourceRequest request){
+                return bundled||!trusted(request.getUrl());
             }
-            public void onReceivedError(WebView web,WebResourceRequest req,WebResourceError err){
-                if(req.isForMainFrame())Toast.makeText(Xbox.this,"Không mở được Companion",Toast.LENGTH_LONG).show();
+            @Override public WebResourceResponse shouldInterceptRequest(WebView web,WebResourceRequest request){
+                if(!bundled&&trusted(request.getUrl()))return null;
+                return new WebResourceResponse("text/plain","UTF-8",new java.io.ByteArrayInputStream(new byte[0]));
+            }
+            @Override public void onPageStarted(WebView web,String url,android.graphics.Bitmap icon){
+                if(browser!=web)return;
+                if(!bundled){
+                    stopCaptions();
+                    if(!trusted(Uri.parse(url)))web.stopLoading();
+                }
+            }
+            @Override public void doUpdateVisitedHistory(WebView web,String url,boolean reload){
+                if(browser==web&&!bundled&&projection&&!trustedPlayer(url))stopCaptions();
+            }
+            @Override public void onReceivedError(WebView web,WebResourceRequest req,WebResourceError err){
+                if(req.isForMainFrame())Toast.makeText(Xbox.this,"Không mở được trình phát Xbox.",Toast.LENGTH_LONG).show();
             }
         });
         LinearLayout frame=new LinearLayout(this);frame.setOrientation(LinearLayout.VERTICAL);Play.safeArea(frame);
@@ -186,11 +239,37 @@ public class Xbox extends Activity {
         Button back=new Button(this);back.setText("Kết thúc");tools.addView(back);back.setOnClickListener(v->leave());
         Button rotate=new Button(this);rotate.setText("↻ Xoay");tools.addView(rotate);
         rotate.setOnClickListener(v->{landscape=!landscape;orient();});
+        shareButton=new Button(this);shareButton.setText("Dịch");tools.addView(shareButton);
+        shareButton.setOnClickListener(v->{
+            if(projection){stopCaptions();return;}
+            if(!bundled&&!trustedPlayer(browser.getUrl())){
+                Toast.makeText(this,"Hãy đăng nhập và mở game trên Xbox trước.",Toast.LENGTH_SHORT).show();return;
+            }
+            share();
+        });
         frame.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(frame);orient();browser.loadUrl(uri.toString());
+        setContentView(frame);orient();
+        if(!bundled){browser.loadUrl(REMOTE.toString());return;}
+        try(java.io.InputStream in=getAssets().open("xbox.html")){
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            byte[] buf=new byte[8192];int n;
+            while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            home=new XboxHome(browser,login,client,access);
+            browser.addJavascriptInterface(home,"HGH");
+            browser.loadDataWithBaseURL("https://appassets.androidplatform.net/",out.toString("UTF-8"),"text/html","UTF-8",null);
+        }catch(java.io.IOException e){leave();notice.setText("Thiếu trình phát Xbox trong bản cài đặt.");}
+    }
+    private static boolean trustedPlayer(String address){
+        if(address==null)return false;
+        Uri url=Uri.parse(address);
+        String path=url.getPath();
+        return trusted(url)&&path!=null&&("play.xbox.com".equals(url.getHost())||"www.xbox.com".equals(url.getHost()))
+                &&(path.contains("/play")||path.contains("/remoteplay"));
     }
     private void release(){
         if(browser==null)return;
+        stopCaptions();shareButton=null;
+        if(home!=null){home.close();home=null;browser.removeJavascriptInterface("HGH");}
         browser.stopLoading();
         if(browser.getParent() instanceof ViewGroup)((ViewGroup)browser.getParent()).removeView(browser);
         browser.destroy();browser=null;

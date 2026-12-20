@@ -35,7 +35,16 @@ final class XboxLogin {
     static boolean valid(String id){
         return id.matches("(?i)[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}");
     }
-    String client(){return BuildConfig.XBOX_CLIENT_ID;}
+    String client(){
+        return BuildConfig.XBOX_CLIENT_ID.isEmpty()?prefs.getString("id",""):BuildConfig.XBOX_CLIENT_ID;
+    }
+    String transfer(String id)throws Exception{
+        if(!valid(id)||!saved()||!client().equals(id))throw new IOException();
+        JSONObject result=post("transfer",id,"scope","service::http://Passport.NET/purpose::PURPOSE_XBOX_CLOUD_CONSOLE_TRANSFER_TOKEN",
+                "grant_type","refresh_token","refresh_token",decrypt(id));
+        if(result.has("error")||result.optString("access_token").isEmpty())throw new IOException();
+        return result.getString("access_token");
+    }
     boolean saved(){return prefs.contains("grant")&&client().equals(prefs.getString("id",""));}
     private void update(int ticket,String status,String code,boolean pending,boolean signedIn){
         owner.runOnUiThread(()->{
@@ -76,7 +85,7 @@ final class XboxLogin {
                     String code=device.getString("user_code"),secret=device.getString("device_code");
                     long deadline=SystemClock.elapsedRealtime()+Math.min(900,device.getInt("expires_in"))*1000L;
                     long wait=Math.max(5,device.optInt("interval",5))*1000L;
-                    update(ticket,"Mở microsoft.com/devicelogin và nhập mã này cho tài khoản của bạn.",code,true,false);
+                    update(ticket,"Trên thiết bị khác, mở microsoft.com/devicelogin và nhập mã sau. Xác nhận đúng ứng dụng của bạn.",code,true,false);
                     while(true){
                         long left=deadline-SystemClock.elapsedRealtime();
                         if(left<=0)throw new TimeoutException();
@@ -100,9 +109,14 @@ final class XboxLogin {
                     });
                     return;
                 }
+                String access=result.getString("access_token");
                 String token=result.optString("refresh_token",old);
                 if(token==null||token.isEmpty()){
-                    update(ticket,"Đã đăng nhập · chỉ phiên này.","",false,true);
+                    owner.runOnUiThread(()->{
+                        if(ticket!=generation)return;
+                        listener.update("Đã đăng nhập · chỉ phiên này.","",false,true);
+                        owner.authorized(id,access);
+                    });
                     return;
                 }
                 Cipher cipher=crypt(Cipher.ENCRYPT_MODE,id,null);
@@ -112,6 +126,7 @@ final class XboxLogin {
                     if(ticket!=generation)return;
                     prefs.edit().putString("id",id).putString("grant",data).putString("iv",iv).apply();
                     listener.update("Đã đăng nhập Microsoft.","",false,true);
+                    owner.authorized(id,access);
                 });
             }catch(InterruptedException ignored){Thread.currentThread().interrupt();}
             catch(TimeoutException e){update(ticket,"Mã đã hết hạn. Hãy lấy mã mới.","",false,false);}
@@ -144,7 +159,7 @@ final class XboxLogin {
     private static JSONObject post(String endpoint,String id,String...pairs)throws Exception{
         StringBuilder body=new StringBuilder("client_id=").append(id);
         for(int i=0;i<pairs.length;i+=2)body.append('&').append(pairs[i]).append('=').append(URLEncoder.encode(pairs[i+1],"UTF-8"));
-        HttpsURLConnection c=(HttpsURLConnection)new URL(BASE+endpoint).openConnection();
+        HttpsURLConnection c=(HttpsURLConnection)new URL("transfer".equals(endpoint)?"https://login.live.com/oauth20_token.srf":BASE+endpoint).openConnection();
         try{
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
             c.setRequestMethod("POST");c.setDoOutput(true);c.setReadTimeout(10000);c.setConnectTimeout(5000);

@@ -73,8 +73,8 @@ final class SettingsPanel {
             default:
                 card("TRẢI NGHIỆM");
                 link("Cách dịch","engine");link("Giọng đọc","voice");link("Phụ đề","captions");link("Hồ sơ game","profiles");link("Phụ đề trên TV","tv");
-                card("HGH-TRAÁNLATOR");
-                help("Nhận dạng chữ trên điện thoại bằng ML Kit. Dịch Gemini gửi lời thoại đến Google bằng khóa cá nhân hoặc qua Companion khi bạn chọn Gemini.");
+                card("HGH Translator");
+                help("Nhận dạng chữ trên điện thoại bằng ML Kit. Dịch Gemini gửi lời thoại đến Google bằng khóa cá nhân khi bạn chọn Gemini.");
         }
         sheet.show();
     }
@@ -144,7 +144,7 @@ final class SettingsPanel {
         help("Dịch máy chạy trên thiết bị. Chọn Gemini để dịch bằng AI. Google có thể tính phí theo mức sử dụng.");
         card("KHÓA GEMINI CÁ NHÂN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini 3.5 Flash-Lite. Không gửi khóa cho Companion.");
+        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini 3.5 Flash-Lite.");
         TextView status=label(Gemini.has(owner)?"Đã lưu khóa trên máy":"Chưa lưu khóa",15,GOLD);
         group.addView(status);
         EditText apiKey=new EditText(owner);
@@ -169,19 +169,6 @@ final class SettingsPanel {
             try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")));}
             catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
         });
-        card("COMPANION");
-        help("Ngữ cảnh hội thoại, ViNeu và đồng bộ TV cần máy chủ Companion.");
-        slider("Số câu trước gửi kèm","context",0,6,0," câu");
-        EditText url=new EditText(owner);url.setHint("https://máy-chủ-companion");url.setSingleLine(true);url.setText(p.getString("server",""));group.addView(url);
-        action("Lưu địa chỉ",()->{
-            String value=url.getText().toString().trim();
-            Uri u=Uri.parse(value);
-            if(!value.isEmpty()&&(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null)){
-                url.setError("Nhập URL HTTPS, không kèm mã truy cập");return;
-            }
-            p.edit().putString("server",value).apply();toast("Đã lưu địa chỉ");
-        });
-        help("Nhập mã Companion riêng trong màn hình ghép máy trước khi chơi.");
         link("Phong cách dịch theo game","profiles");
     }
     private static final java.util.concurrent.Executor keyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -222,33 +209,47 @@ final class SettingsPanel {
         card("GIỌNG ĐỌC");
         toggle("Đọc phụ đề","voice",false);
         choose(VOICES,p.getInt("speaker",0),n->p.edit().putInt("speaker",n).apply());
-        help("Giọng vùng miền cần Gemini qua Companion có ViNeu. Dịch máy dùng giọng hệ thống.");
+        help("Chọn giọng hệ thống để dùng TTS trên điện thoại. Giọng vùng miền cần API ViNeu tương thích. Nếu dịch vụ chậm, ứng dụng chuyển sang giọng máy.");
         link("Giọng theo nhân vật","cast");
         card("NHỊP ĐỌC");
         slider("Tốc độ đọc","speed",8,20,10,"×");
-        toggle("Nhịp theo cảm xúc khi dùng Gemini","emotion",false);
-        help("Khi lời thoại dồn dập, ứng dụng ưu tiên câu mới nhất.");
+        card("VINEU · TÙY CHỌN");
+        sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        help("Khi chọn giọng ViNeu, ứng dụng gửi câu tiếng Việt và tên giọng tới địa chỉ đã lưu. Chỉ dùng dịch vụ bạn tin cậy. Hỗ trợ API tương thích OpenAI trả WAV, model vieneu-v3-turbo.");
+        EditText url=new EditText(owner);url.setHint("https://…/v1/audio/speech");url.setSingleLine(true);
+        url.setText(ViNeu.url(owner));group.addView(url);
         EditText code=new EditText(owner);code.setInputType(129);code.setSingleLine(true);code.setSaveEnabled(false);
-        code.setHint("Mã Companion để nghe thử ViNeu");group.addView(code);
+        code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        code.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        code.setHint("Khóa ViNeu · để trống nếu không cần");group.addView(code);
+        help("Lưu với ô khóa trống sẽ xóa khóa cũ. Khóa được mã hóa bằng Android Keystore.");
+        action("Lưu cấu hình ViNeu",()->{
+            String address=url.getText().toString().trim(),secret=code.getText().toString().trim();
+            code.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    ViNeu.save(owner,address,secret);
+                    owner.runOnUiThread(()->toast("Đã lưu cấu hình ViNeu"));
+                }catch(Exception e){owner.runOnUiThread(()->toast("Kiểm tra URL HTTPS đầy đủ và khóa ViNeu"));}
+            });
+        });
+        action("Xóa cấu hình ViNeu",()->{
+            url.setText("");code.getText().clear();
+            keyWorker.execute(()->{
+                try{ViNeu.clear(owner);owner.runOnUiThread(()->toast("Đã xóa cấu hình ViNeu"));}
+                catch(Exception e){owner.runOnUiThread(()->toast("Chưa xóa được cấu hình"));}
+            });
+        });
         action("▶   Nghe thử",()->{
             int ticket=++generation;
             if(sample!=null){sample.release();sample=null;}
             int index=p.getInt("speaker",0);
-            if(index>0){
-                String server=p.getString("server","");
-                if(!server.startsWith("https://")||code.length()<24){toast("Cần địa chỉ HTTPS trong Cách dịch và mã Companion");return;}
-                String key=code.getText().toString();
+            if(index>0&&!ViNeu.url(owner).isEmpty()){
                 toast("Đang tải giọng mẫu…");
                 new Thread(()->{
-                    javax.net.ssl.HttpsURLConnection conn=null;
                     try{
-                        java.net.URL url=new java.net.URL(new java.net.URL(server),"/v1/cue");
-                        if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null)throw new IllegalArgumentException();
-                        conn=(javax.net.ssl.HttpsURLConnection)url.openConnection();
-                        byte[] payload=new JSONObject().put("seq",0).put("source","vi").put("engine","gemini")
-                            .put("voice",VOICES[index].split(" · ")[1]).put("speed",p.getFloat("speed",1f))
-                            .put("data","Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!").toString().getBytes("UTF-8");
-                        byte[] data=android.util.Base64.decode(Spoken.request(conn,key,payload,true).getString("wav"),android.util.Base64.DEFAULT);
+                        byte[] data=ViNeu.render(owner,"Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!",
+                                VOICES[index].split(" · ")[1],p.getFloat("speed",1f));
                         owner.runOnUiThread(()->{
                             if(ticket!=generation||!sheet.isShowing())return;
                             try{
@@ -257,11 +258,11 @@ final class SettingsPanel {
                                 sample.prepareAsync();
                             }catch(Exception ex){toast("Không phát được giọng mẫu");}
                         });
-                    }catch(Exception e){owner.runOnUiThread(()->{if(ticket==generation)toast("Chưa nhận được giọng mẫu từ Companion");});}
-                    finally{if(conn!=null)conn.disconnect();}
+                    }catch(Exception e){owner.runOnUiThread(()->{if(ticket==generation)toast("Chưa nhận được giọng mẫu ViNeu");});}
                 }).start();
                 return;
             }
+            if(index>0)toast("Chưa cấu hình ViNeu · dùng giọng hệ thống");
             if(preview!=null)preview.shutdown();
             preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
                 if(ticket!=generation||preview==null||!sheet.isShowing())return;
@@ -308,7 +309,7 @@ final class SettingsPanel {
         try{saved=new JSONObject(p.getString(key,"{}"));local=new JSONObject(p.getString(localKey,"{}"));}
         catch(Exception e){help("Không đọc được cấu hình giọng.");return;}
         EditText actor=new EditText(owner);actor.setHint("Tên nhân vật");actor.setSingleLine(true);group.addView(actor);
-        help("Giọng ViNeu qua Companion");
+        help("Giọng ViNeu trực tiếp");
         Spinner voices=choose(Arrays.copyOfRange(VOICES,1,VOICES.length),0,n->{});
         help("Giọng tiếng Việt trên thiết bị");
         Spinner installed=choose(new String[]{"Tự động"},0,n->{});
@@ -378,40 +379,8 @@ final class SettingsPanel {
         }
     }
     private void tv(){
-        sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        card("GHÉP ĐÔI VỚI TV");
-        help("Trên trình duyệt TV, mở địa chỉ HTTPS của Companion kèm /tv/pair. Nhập mã 8 chữ số hiện trên TV vào điện thoại.");
-        String connected=TvSender.address();
-        EditText host=new EditText(owner);
-        host.setSingleLine(true);host.setSaveEnabled(false);host.setHint("https://máy-chủ-companion");
-        host.setText(connected.isEmpty()?p.getString("server",""):connected);
-        group.addView(host);
-        EditText key=new EditText(owner);
-        key.setSingleLine(true);key.setSaveEnabled(false);key.setInputType(129);
-        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        key.setHint("Mã Companion (HGH_TOKEN)");group.addView(key);
-        EditText code=new EditText(owner);
-        code.setSingleLine(true);code.setSaveEnabled(false);code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
-        code.setHint("Mã TV 8 chữ số");group.addView(code);
-        help("Khi ghép, phụ đề game, video web và dịch nổi sẽ gửi tới TV qua máy chủ này cho đến khi ngắt hoặc phiên hết hạn. Không lưu mã trên máy.");
-        TextView status=label(connected.isEmpty()?"Chưa ghép TV":"Đã kết nối TV · "+connected,15,GOLD);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        group.addView(status);
-        TvSender.Report report=message->{if(sheet.isShowing())status.setText(message);};
-        action("Ghép TV",()->{
-            String token=key.getText().toString().trim();
-            String digits=code.getText().toString();
-            key.getText().clear();code.getText().clear();
-            TvSender.pair(host.getText().toString(),token,digits,report);
-        });
-        action("Gửi phụ đề thử",()->TvSender.test(owner,report));
-        action("Ngắt kết nối TV",()->TvSender.disconnect(report));
-        link("Kiểu phụ đề","captions");
-        help("Trang TV chỉ hiển thị phụ đề trong trình duyệt. Muốn phủ chữ lên hình HDMI cần thiết bị hỗ trợ lớp phủ.");
-        card("KÊNH COMPANION CŨ");
-        help("Nếu máy chủ đã đặt HGH_TV_GAME và HGH_TV_TOKEN riêng, mở /tv trên TV rồi nhập mã kênh. Chế độ này chỉ nhận câu dịch qua Companion.");
+        card("KẾT NỐI TV");
+        TvSender.settings(owner,group);
     }
     private void toast(String message){Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}
 }

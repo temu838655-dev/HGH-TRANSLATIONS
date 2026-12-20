@@ -15,10 +15,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-Xbox-WebRTC
-          path: |
-            app/xbox/build/index.html
-            app/xbox/build/xbox.js
-            app/xbox/build/NOTICE.txt
+          path: app/xbox/build/xbox.html
+          if-no-files-found: error
   fixture:
     runs-on: ubuntu-latest
     steps:
@@ -30,17 +28,11 @@ jobs:
         with:
           name: sample-h264
           path: sample.h264
-  companion:
+  mobile-resources:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - working-directory: companion-server
-        run: |
-          pip install -r requirements.txt
-          python -m unittest -v
+      - run: python3 app/check_mobile.py
   tv:
     runs-on: ubuntu-latest
     steps:
@@ -61,13 +53,21 @@ jobs:
   android:
     env:
       XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
-    needs: fixture
+    needs: [fixture, xbox]
     timeout-minutes: 18
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cc -Wall -Werror app/controller_test.c -o /tmp/controller && /tmp/controller
       - run: cc -Wall -Werror native-core/test.c -o /tmp/check && /tmp/check
+      - uses: actions/download-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: app/mobile-assets
+      - working-directory: ${{ github.workspace }}
+        run: |
+          cp app/tv-web/index.html app/mobile-assets/tv-pair.html
+          test -s app/mobile-assets/xbox.html
       - uses: actions/download-artifact@v4
         with:
           name: sample-h264
@@ -92,7 +92,7 @@ jobs:
       - name: Check Microsoft public client configuration
         run: |
           if [ -z "$XBOX_CLIENT_ID" ]; then
-            echo "::notice::No Xbox client ID configured. Official browser mode remains available."
+            echo "::notice::No Xbox client ID configured. Use Xbox in-app mode or supply an authorized public application ID in settings."
           else
             echo "Microsoft application ID configured"
           fi
@@ -120,7 +120,7 @@ jobs:
   ios:
     env:
       XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
-    needs: fixture
+    needs: [fixture, xbox]
     runs-on: macos-15
     timeout-minutes: 25
     defaults:
@@ -129,6 +129,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
+      - uses: actions/download-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: app/mobile-assets
+      - working-directory: ${{ github.workspace }}
+        run: |
+          cp app/tv-web/index.html app/mobile-assets/tv-pair.html
+          test -s app/mobile-assets/xbox.html
       - uses: actions/download-artifact@v4
         with:
           name: sample-h264

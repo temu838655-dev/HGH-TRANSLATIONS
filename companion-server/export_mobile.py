@@ -12,6 +12,6 @@ def mobile_index():
 
 
 if __name__ == "__main__":
-    path = Path(__file__).parent / "catalog/index.json"
+    path = Path(__file__).parent / "../app/catalog/index.json"
     path.write_text(json.dumps(mobile_index(), ensure_ascii=False, separators=(",", ":"))+"\n",
                     encoding="utf8")

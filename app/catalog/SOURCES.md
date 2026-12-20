@@ -7,6 +7,4 @@ Tệp titles.json lọc tên và thể loại, gộp hai phần bảng chữ cá
 - [Xbox One A–L](https://en.wikipedia.org/wiki/List_of_Xbox_One_games_(A–L)) và [M–Z](https://en.wikipedia.org/wiki/List_of_Xbox_One_games_(M–Z))
 - [Xbox Series X và S](https://en.wikipedia.org/wiki/List_of_Xbox_Series_X_and_Series_S_games)
 
-Tạo lại trong companion-server bằng Python có lxml và chạy python build_index.py. Khởi động lại Companion sau khi đổi danh mục. Các danh sách có thể thiếu game, có game sắp ra mắt và không liệt kê đầy đủ khả năng tương thích ngược. Tên trùng chưa chắc là cùng phiên bản. Việc có trong kho dịch không bảo đảm chơi được qua mạng.
-
-Sau khi tạo lại titles.json, chạy `python export_mobile.py` trong môi trường Companion rồi build lại cả hai app. Tệp catalog/index.json là bản rút gọn của cùng bộ dữ liệu, cùng giấy phép.
+Tệp index.json là bản rút gọn của titles.json và có cùng giấy phép. Các danh sách có thể thiếu trò chơi, có cả trò chơi sắp phát hành và không liệt kê đầy đủ khả năng tương thích ngược. Có tên trong danh mục không bảo đảm chơi được từ xa.

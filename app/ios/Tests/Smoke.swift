@@ -30,7 +30,7 @@ final class Smoke: XCTestCase {
     func testHomeSettings() {
         let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.staticTexts["HGH-TRAÁNLATOR"].waitForExistence(timeout:20))
+        XCTAssertTrue(app.staticTexts["HGH Translator"].waitForExistence(timeout:20))
         app.buttons["Thuyết minh"].tap()
         XCTAssertTrue(app.buttons["Thuyết minh"].isSelected)
         app.buttons["Dịch"].tap()

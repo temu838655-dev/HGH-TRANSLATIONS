@@ -13,6 +13,23 @@ final class CharacterSpeech {
         Matcher m=NAME.matcher(text);
         return m.matches()?m.group(1).trim():"";
     }
+    static String words(String text){
+        Matcher m=NAME.matcher(text);
+        return m.matches()?m.group(2):text;
+    }
+    static String remoteVoice(Context context,String line,String original,int index){
+        String name=speaker(original);
+        if(name.isEmpty())name=speaker(line);
+        android.content.SharedPreferences prefs=SettingsPanel.prefs(context);
+        try{
+            JSONObject cast=new JSONObject(prefs.getString("cast."+prefs.getString("game","default"),"{}"));
+            for(Iterator<String> it=cast.keys();it.hasNext();){
+                String key=it.next();
+                if(key.equalsIgnoreCase(name))return cast.getString(key);
+            }
+        }catch(Exception ignored){}
+        return SettingsPanel.VOICES[index].split(" · ")[1];
+    }
     static ArrayList<Voice> installed(TextToSpeech tts){
         ArrayList<Voice> voices=new ArrayList<>();
         Set<Voice> all=tts.getVoices();

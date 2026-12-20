@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HGH-TRAÁNLATOR TV</title>
-<style nonce="NONCE">
+<title>HGH Translator</title>
+<style>
 body{margin:0;background:#100e11;color:#f2f7ff;font:2vw sans-serif;text-align:center}
 body.video{background:transparent}
 main{padding:12vh 4vw 0;height:88vh;background:radial-gradient(ellipse at top,#473320,#100e11 70%)}
@@ -23,26 +23,26 @@ button{background:#ffca73;color:#091426;font-weight:bold}
 </head>
 <body>
 <main id="panel">
-<header>HGH-TRAÁNLATOR &nbsp; / &nbsp; TV</header>
+<header>HGH Translator</header>
 <h1>Phụ đề tiếng Việt</h1>
 <div id="join">
-<input id="url" aria-label="Máy chủ Companion" placeholder="https://companion.example" autocomplete="off">
+<input id="url" aria-label="Địa chỉ điện thoại" placeholder="http://192.168.1.20:8765" autocomplete="off">
 <select hidden id="input" aria-label="Nguồn hình"><option>Chỉ phụ đề</option></select>
 <button id="pair">Ghép TV</button>
 </div>
 <strong id="code"></strong>
-<p id="msg" role="status">Nhập địa chỉ HTTPS của Companion trong mạng riêng.</p>
+<p id="msg" role="status">Nhập địa chỉ trên điện thoại khi cả hai cùng dùng Wi-Fi riêng.</p>
 <button hidden id="cancel">Hủy</button>
 </main>
 <div hidden id="tip">Đã ghép · Nhấn OK để ngắt kết nối</div>
 <div id="caption" aria-live="polite"></div>
-<script nonce="NONCE">
+<script>
 (function(){
   'use strict';
   function el(id){return document.getElementById(id);}
   var sock, ready=false, timer, hint, watchdog, sources=[], tv;
   var host=el('url'), input=el('input'), cap=el('caption');
-  if(location.protocol==='https:')host.value=location.origin;
+  if(lan(location.origin))host.value=location.origin;
   function focusStart(){el(host.value?'pair':'url').focus();}
   focusStart();
   try{
@@ -90,7 +90,10 @@ button{background:#ffca73;color:#091426;font-weight:bold}
   function reset(reason){
     var old=sock;
     sock=null;ready=false;
-    if(old)old.close();
+    if(old){
+      clearTimeout(old.poll);
+      if(old.key)request(old,'disconnect').catch(function(){});
+    }
     clearTimeout(timer);clearTimeout(hint);clearTimeout(watchdog);
     hideVideo();
     cap.textContent='';el('code').textContent='';
@@ -110,39 +113,64 @@ button{background:#ffca73;color:#091426;font-weight:bold}
     clearTimeout(timer);
     timer=setTimeout(function(){cap.textContent='';},6000);
   }
+  function lan(url){
+    var m=/^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):([1-9]\d{0,4})$/.exec(url);
+    if(!m || +m[5]>65535)return false;
+    for(var i=1;i<=4;i++)if(+m[i]>255 || String(+m[i])!==m[i])return false;
+    return m[1]==='10'||(m[1]==='172' && +m[2]>=16 && +m[2]<=31)||(m[1]==='192' && m[2]==='168');
+  }
+  function request(state,action){
+    var endpoint=state.url+'/tv/'+action;
+    if(state.key)endpoint+='?session='+encodeURIComponent(state.key);
+    var opts={redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'};
+    if(action!=='caption'){
+      opts.method='POST';opts.headers={'Content-Type':'text/plain'};opts.body='{}';
+    }
+    if(action==='disconnect')opts.keepalive=true;
+    return fetch(endpoint,opts).then(function(r){
+      if(!r.ok || r.redirected)throw Error();
+      if(action!=='disconnect')return r.json();
+    });
+  }
+  function update(state){
+    if(sock!==state)return;
+    function failed(){
+      if(sock===state)reset('Đã ngắt kết nối · Kiểm tra Wi-Fi và ghép lại');
+    }
+    watchdog=setTimeout(failed,7000);
+    request(state,state.key?'caption':'pair').then(function(data){
+      if(sock!==state)return;
+      clearTimeout(watchdog);
+      if(!state.key){
+        if(!/^[0-9]{8}$/.test(data.code)||typeof data.session!=='string'||!data.session)throw Error();
+        state.key=data.session;
+        el('code').textContent=data.code;
+        el('msg').textContent='Xác nhận mã trùng khớp trên điện thoại.';
+      }else if(data.ready===true){
+        if(!ready){
+          ready=true;el('panel').hidden=true;el('code').textContent='';
+          tip('Đã ghép · Nhấn OK để ngắt kết nối');
+          if(state.source)video(state,state.source);
+        }
+        if(typeof data.seq!=='number'||typeof data.text!=='string')throw Error();
+        if(state.seq!==data.seq){state.seq=data.seq;draw(data);}
+      }else if(ready || data.ready!==false)throw Error();
+      state.poll=setTimeout(function(){update(state);},350);
+    }).catch(failed);
+  }
   el('pair').onclick=function(){
     if(sock)return;
     var url=host.value.trim().replace(/\/$/,'');
-    if(!/^https:\/\/([a-z0-9.-]+|\[[0-9a-f:]+\])(:[0-9]{1,5})?$/i.test(url)){
-      el('msg').textContent='Dùng https://tên-máy-chủ hoặc https://IP:cổng';return;
+    if(!lan(url)){
+      el('msg').textContent='Dùng địa chỉ HTTP nội bộ kèm cổng hiển thị trên điện thoại.';return;
     }
-    var ws,source=sources[input.selectedIndex-1];
-    try{ws=new WebSocket('wss://'+url.slice(8)+'/tv/live');}
-    catch(e){reset('Địa chỉ không hợp lệ');return;}
-    sock=ws;
+    if(!window.fetch || !window.Request || new Request(url,{redirect:'error'}).redirect!=='error'){
+      el('msg').textContent='Trình duyệt TV chưa hỗ trợ kết nối này.';return;
+    }
+    sock={url:url,source:sources[input.selectedIndex-1]};
     el('join').hidden=true;el('cancel').hidden=false;el('cancel').focus();
     el('msg').textContent='Đang kết nối…';
-    watchdog=setTimeout(function(){if(sock===ws)reset('Máy chủ chưa trả lời');},15000);
-    ws.onopen=function(){if(sock===ws)ws.send('PAIR');};
-    ws.onmessage=function(event){
-      if(sock!==ws)return;
-      var data;
-      try{data=JSON.parse(event.data);}catch(e){return;}
-      if(!data)return;
-      if(!ready && /^[0-9]{8}$/.test(data.code)){
-        clearTimeout(watchdog);
-        el('code').textContent=data.code;
-        el('msg').textContent='Nhập mã này trong ứng dụng trên điện thoại.';
-      }
-      if(!ready && data.ready===true){
-        clearTimeout(watchdog);ready=true;
-        el('panel').hidden=true;el('code').textContent='';
-        tip('Đã ghép · Nhấn OK để ngắt kết nối');
-        if(source)video(ws,source);
-      }
-      if(ready && typeof data.text==='string')draw(data);
-    };
-    ws.onclose=function(){if(sock===ws)reset('Đã ngắt kết nối · Ghép lại để tiếp tục');};
+    update(sock);
   };
   el('cancel').onclick=function(){reset('Đã hủy ghép TV');};
   document.onkeydown=function(e){

@@ -11,7 +11,36 @@ import Security
     private var operation: Task<Void, Never>?
     private let scope = "XboxLive.signin offline_access"
 
-    private var clientID: String? { Self.registeredID?.uuidString }
+    @Published var publicID = UserDefaults.standard.string(forKey:"hgh.xbox.publicID") ?? "" {
+        didSet { if oldValue != publicID { checkSaved() } }
+    }
+    @Published private(set) var ready = false
+    private(set) var access = ""
+    private var refresh = ""
+    private var clientID: String? {
+        (Self.registeredID ?? UUID(uuidString:publicID.trimmingCharacters(in:.whitespacesAndNewlines)))?.uuidString
+    }
+    func clearSession() {
+        ready = false
+        access = ""
+        refresh = ""
+    }
+
+    // This grant is restricted to registered clients with Xbox console transfer consent.
+    func transfer() async throws -> String {
+        guard ready, let id = clientID, !refresh.isEmpty else { throw URLError(.userAuthenticationRequired) }
+        let session = URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
+        defer { session.invalidateAndCancel() }
+        let grant = try await post("transfer", ["client_id":id, "grant_type":"refresh_token",
+            "refresh_token":refresh, "scope":"service::http://Passport.NET/purpose::PURPOSE_XBOX_CLOUD_CONSOLE_TRANSFER_TOKEN"],via:session)
+        guard ready, clientID == id, grant.error == nil, let value = grant.access_token,
+              !value.isEmpty else { throw URLError(.userAuthenticationRequired) }
+        if let rotated = grant.refresh_token, !rotated.isEmpty {
+            refresh = rotated
+            saved = store(rotated,id:id)
+        }
+        return value
+    }
     private func key(_ id: String) -> [String:Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "vn.hgh.xbox.microsoft",
@@ -45,6 +74,7 @@ import Security
         note = ""
     }
     func logout() {
+        clearSession()
         cancel()
         guard let id = clientID else { return }
         let status = SecItemDelete(key(id) as CFDictionary)
@@ -58,7 +88,7 @@ import Security
     }
     private func post(_ path: String, _ fields: [String:String], via session: URLSession) async throws -> Reply {
         let root = "https://login.microsoftonline.com/consumers/oauth2/v2.0/"
-        guard let url = URL(string: root + path) else { throw URLError(.badURL) }
+        guard let url = URL(string: path == "transfer" ? "https://login.live.com/oauth20_token.srf" : root + path) else { throw URLError(.badURL) }
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let body = fields.map { key, value in
             key + "=" + (value.addingPercentEncoding(withAllowedCharacters: safe) ?? "")
@@ -91,7 +121,14 @@ import Security
             note = "Microsoft chưa xác nhận đăng nhập."
             return
         }
-        if let refresh = reply.refresh_token ?? existing, !refresh.isEmpty, store(refresh, id: id) {
+        guard let refresh = reply.refresh_token ?? existing, !refresh.isEmpty else {
+            note = "Thiếu quyền offline_access. Hãy kiểm tra cấp quyền Microsoft."
+            return
+        }
+        access = reply.access_token ?? ""
+        self.refresh = refresh
+        ready = true
+        if store(refresh, id: id) {
             saved = true
             note = "Đăng nhập Microsoft thành công."
         } else {
@@ -101,9 +138,10 @@ import Security
     func start() {
         guard !busy else { return }
         guard let id = clientID else {
-            note = "Chưa cấu hình Client ID của ứng dụng. Bạn vẫn có thể mở Xbox Remote Play bên dưới."
+            note = "Nhập Application ID công khai hợp lệ hoặc mở Xbox Remote Play bên dưới."
             return
         }
+        if Self.registeredID == nil { UserDefaults.standard.set(id,forKey:"hgh.xbox.publicID") }
         busy = true
         note = "Đang liên hệ Microsoft…"
         operation = Task {

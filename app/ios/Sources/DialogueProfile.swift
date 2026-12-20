@@ -75,7 +75,7 @@ struct CharacterTimbre: Codable {
     }
 
     // An on-device translator may have translated the label or omitted it entirely.
-    static func dialogue(_ translation:String, source:String, game:String) -> (String,Self) {
+    static func dialogue(_ translation:String, source:String, game:String) -> (String,Self,String?) {
         let names = GameProfiles.cast(game).keys
         func parse(_ text:String) -> (label:String, body:String)? {
             guard let sep = text.range(of:#"^.{1,48}?(?:[:：]|\s+[-–—]\s+)\s*"#,options:.regularExpression) else { return nil }
@@ -87,10 +87,10 @@ struct CharacterTimbre: Codable {
         let original = parse(source)
         for label in [result?.label, original?.label].compactMap({ $0 }) {
             if let speaker = names.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }) {
-                return (result?.body ?? translation, all(game)[speaker] ?? Self())
+                return (result?.body ?? translation, all(game)[speaker] ?? Self(), GameProfiles.cast(game)[speaker])
             }
         }
-        return (translation, Self())
+        return (translation, Self(),nil)
     }
 }
 
@@ -106,14 +106,14 @@ struct CharacterEditor: View {
 
     var body: some View {
         Form {
-            Section("ViNeu qua Companion") {
-                Picker("Giọng máy chủ",selection:$serverVoice) {
+            Section("ViNeu trực tiếp") {
+                Picker("Giọng ViNeu",selection:$serverVoice) {
                     ForEach(choices,id:\.self) { label in
                         Text(label).tag(label.components(separatedBy:" · ").last ?? "")
                     }
                 }
             }
-            Section("Dịch máy và Gemini trực tiếp") {
+            Section("Giọng hệ thống") {
                 Picker("Giọng trên thiết bị",selection:$local.identifier) {
                     Text("Mặc định").tag("")
                     ForEach(installed,id:\.identifier) { option in Text(option.name).tag(option.identifier) }

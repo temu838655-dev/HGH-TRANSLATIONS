@@ -1,3 +1,4 @@
+import {nativeRequest,xhome} from "./xhome.mjs"
 import X from "./upstream/src/library"
 import {negotiate,provision,stickVector} from "./session.mjs"
 
@@ -5,20 +6,15 @@ const el = id => document.getElementById(id)
 const message = text => { el("status").textContent = text }
 const held = new Map()
 let live
-function request(key) {
-  return async (action, body) => {
-    const controller = new AbortController()
-    const timeout = setTimeout(()=>controller.abort(), action==="start" ? 65000 : 16000)
-    try {
-      const response = await fetch("/v1/xbox/"+action, {
-        method:"POST", redirect:"error", cache:"no-store", signal:controller.signal,
-        keepalive:action==="stop",
-        headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-        body:JSON.stringify(body)
-      })
-      if (!response.ok) throw Error(String(response.status))
-      return await response.json()
-    } finally { clearTimeout(timeout) }
+const call = xhome(nativeRequest(window),window.HGH ? "android" : "ios")
+function reason(error) {
+  switch (error?.message) {
+    case "401":return "Phiên đã hết hạn. Quay lại và đăng nhập Microsoft."
+    case "403":return "Microsoft chưa cấp quyền chơi từ xa cho tài khoản hoặc ứng dụng."
+    case "429":return "Xbox đang giới hạn yêu cầu. Hãy thử lại sau."
+    case "timeout":return "Xbox không phản hồi kịp. Kiểm tra nguồn và mạng của máy."
+    case "bridge":return "Trình phát cần chạy trong HGH Translator."
+    default:return "Không thể kết nối Xbox. Kiểm tra tính năng chơi từ xa và thử lại."
   }
 }
 function release() {
@@ -34,7 +30,7 @@ function stop(reason="Đã kết thúc phiên.") {
     clearTimeout(old.deadline)
     try {old.pad?.detach()} catch {}
     try {old.player?.destroy()} catch {}
-    if (old.id) old.call("stop",{id:old.id}).catch(()=>{})
+    old.call("stop",{id:old.id}).catch(()=>{})
   }
   el("screen").replaceChildren()
   el("pad").hidden = el("cancel").hidden = true
@@ -52,8 +48,8 @@ async function start(serverId, call) {
   if (live) return
   const run = busy(call,"Đang khởi tạo phiên Xbox…")
   const current = () => live===run
-  const fail = () => {
-    if (current()) stop("Không thể duy trì phiên Xbox. Kiểm tra kết nối và thử lại.")
+  const fail = error => {
+    if (current()) stop(reason(error))
   }
   try {
     run.id = await provision(call,serverId,current)
@@ -87,16 +83,11 @@ async function start(serverId, call) {
     run.pad.attach(player)
     await negotiate(player,exchange,fail)
     if (current()) run.ping = setInterval(()=>exchange("keepalive",{}).catch(fail),25000)
-  } catch {fail()}
+  } catch(error) {fail(error)}
 }
-el("connect").onsubmit = async e => {
-  e.preventDefault()
+async function discover() {
   if (live) return
-  const key = el("key").value
-  if (key.length < 24) return message("Mã Companion cần ít nhất 24 ký tự.")
-  el("key").value = ""
   el("hosts").replaceChildren()
-  const call = request(key)
   const run = busy(call,"Đang tìm Xbox của bạn…")
   try {
     const {results} = await call("consoles",{})
@@ -108,12 +99,12 @@ el("connect").onsubmit = async e => {
       b.onclick = () => start(host.serverId,call)
       el("hosts").append(b)
     }
-    stop(results.length ? "Chọn máy để chơi" : "Không có Xbox liên kết. Kiểm tra tài khoản trên máy chủ.")
+    stop(results.length ? "Chọn Xbox để bắt đầu chơi" : "Chưa tìm thấy Xbox. Kiểm tra tài khoản và cài đặt chơi từ xa trên máy.")
   } catch (error) {
-    if (live===run) stop(error.message==="401" ? "Mã Companion không hợp lệ." :
-      error.message==="503" ? "Companion chưa cấu hình dịch vụ Xbox." : "Không thể lấy danh sách Xbox. Hãy thử lại.")
+    if (live===run) stop(reason(error))
   }
 }
+el("connect").onsubmit = e => { e.preventDefault(); discover() }
 
 function add(side, key, label, stick=false) {
   const b = document.createElement("button")
@@ -160,3 +151,5 @@ el("cancel").onclick = () => stop("Đã hủy.")
 el("stop").onclick = () => stop()
 window.addEventListener("blur",release)
 window.addEventListener("pagehide",()=>{stop();el("hosts").replaceChildren()})
+
+discover()

@@ -15,7 +15,7 @@ from main import app
 
 class Games(unittest.IsolatedAsyncioTestCase):
     def test_mobile_parity(self):
-        index = json.loads(Path("catalog/index.json").read_text(encoding="utf8"))
+        index = json.loads(Path("../app/catalog/index.json").read_text(encoding="utf8"))
         self.assertEqual(index, mobile_index())
         for games in index.values():
             self.assertTrue(library.index()[1][games[0][0]]["guide"])

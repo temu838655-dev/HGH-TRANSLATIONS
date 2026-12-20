@@ -82,7 +82,7 @@ async def screen():
 
 _PAGE = """<!DOCTYPE html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Phụ đề TV · HGH-TRAÁNLATOR</title>
+<title>Phụ đề TV · HGH Translator</title>
 <style nonce="NONCE">
 body{background:#060912;color:white;font:2vw sans-serif;text-align:center;margin:0}
 header{color:#ffca73;letter-spacing:.15em;font-size:1.5vw;margin:6vh 0 18vh}
@@ -91,7 +91,7 @@ button{background:#ffca73;color:#061b22}
 #status{color:#adbbcf}#caption{position:fixed;bottom:10vh;left:6%;width:88%;font:bold 3.8vw/1.3 sans-serif;
 overflow-wrap:break-word;max-height:65vh;overflow:auto;white-space:pre-wrap}
 </style>
-<header>HGH-TRAÁNLATOR &nbsp; / &nbsp; PHỤ ĐỀ TV</header>
+<header>HGH Translator &nbsp; / &nbsp; PHỤ ĐỀ TV</header>
 <div id="join"><input aria-label="Mã TV" type="password" id="key" placeholder="Mã TV" autocomplete="off">
 <button id="connect">Kết nối</button></div>
 <div id="status" role="status">Nhập mã TV riêng của máy chủ Companion</div>

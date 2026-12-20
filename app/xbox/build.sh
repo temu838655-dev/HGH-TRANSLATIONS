@@ -11,7 +11,9 @@ if [ ! -d upstream/.git ]; then
 fi
 test "$(git -C upstream rev-parse HEAD)" = "$rev"
 npm install --no-audit --no-fund --ignore-scripts --no-save esbuild@0.25.12 uuid@11.1.0 ip-address@10.0.1
-cp ../player.js ../session.mjs .
+cp ../player.js ../session.mjs ../xhome.mjs .
 ./node_modules/.bin/esbuild player.js --bundle --platform=browser --target=es2020 --outfile=xbox.js --drop:console
 cp ../index.html .
 cp ../NOTICE.txt .
+
+node ../bundle.mjs

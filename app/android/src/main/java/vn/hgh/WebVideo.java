@@ -9,10 +9,7 @@ import android.webkit.*;
 import android.widget.*;
 import com.google.mlkit.nl.translate.*;
 import com.google.mlkit.common.model.DownloadConditions;
-import java.net.URL;
-import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
-import java.io.*;
 import java.util.concurrent.*;
 
 public final class WebVideo extends Activity {
@@ -22,8 +19,8 @@ public final class WebVideo extends Activity {
     private WebView site;
     private TextView output;
     private Translator local;
-    private boolean active,loaded,waiting,gemini,direct;
-    private String previous="",key,endpoint,game;
+    private boolean active,loaded,waiting,gemini;
+    private String previous="",game;
     private int generation;
     protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -37,13 +34,9 @@ public final class WebVideo extends Activity {
         Button open=new Button(this);open.setText("Mở");bar.addView(open);
         SharedPreferences settings=SettingsPanel.prefs(this);
         gemini=settings.getBoolean("gemini",false);
-        endpoint=settings.getString("server","");game=settings.getString("game","default");
-        EditText token=new EditText(this);token.setSaveEnabled(false);token.setInputType(129);
-        token.setHint("Mã Companion cho Gemini");token.setSingleLine(true);
-        direct=gemini&&Gemini.has(this);
-        if(gemini&&!direct)root.addView(token);
+        game=settings.getString("game","default");
         TextView note=new TextView(this);
-        note.setText((direct?"Gửi phụ đề trực tiếp tới Google Gemini. ":gemini?"Gemini gửi phụ đề tới Companion. ":"Dịch máy. ")+"Bật phụ đề Anh trên video HTML5. Không đọc chữ trong ảnh hoặc khung nhúng khác trang.");
+        note.setText((gemini?"Gửi phụ đề trực tiếp tới Google Gemini. ":"Dịch máy. ")+"Bật phụ đề Anh trên video HTML5. Không đọc chữ trong ảnh hoặc khung nhúng khác trang.");
         note.setPadding(20,12,20,12);root.addView(note);
         site=new WebView(this);
         site.getSettings().setJavaScriptEnabled(true);
@@ -60,10 +53,9 @@ public final class WebVideo extends Activity {
         open.setOnClickListener(v->{
             Uri target=Uri.parse(url.getText().toString().trim());
             if(!secure(target)){url.setError("Cần địa chỉ HTTPS");return;}
-            if(gemini&&!direct&&(!secure(Uri.parse(endpoint))||token.length()<24)){
-                output.setText("Kiểm tra địa chỉ trong Cách dịch và mã Companion");return;
+            if(gemini&&!Gemini.has(this)){
+                output.setText("Thêm khóa Gemini hoặc chọn Dịch máy trong Cách dịch.");return;
             }
-            key=token.getText().toString();
             generation++;previous="";output.setText("");site.loadUrl(target.toString());
             if(gemini){loaded=true;return;}
             if(local==null)local=Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage("en").setTargetLanguage("vi").build());
@@ -100,30 +92,10 @@ public final class WebVideo extends Activity {
         if(translated)TvSender.send(this,text);
     }
     private void remote(String line,int id){
-        HttpsURLConnection c=null;
         try{
-            if(direct){
-                String translated=Gemini.translate(this,line,game,SettingsPanel.prefs(this).getString("style."+game,"natural"));
-                ui.post(()->display(id,translated,true));
-                return;
-            }
-            c=(HttpsURLConnection)new URL(new URL(endpoint),"/v1/cue").openConnection();
-            c.setConnectTimeout(3000);c.setReadTimeout(5000);c.setInstanceFollowRedirects(false);
-            c.setDoOutput(true);c.setRequestMethod("POST");c.setRequestProperty("Content-Type","application/json");
-            c.setRequestProperty("Authorization","Bearer "+key);
-            JSONObject body=new JSONObject().put("seq",id).put("data",line).put("engine","gemini").put("game",game);
-            String style=SettingsPanel.prefs(this).getString("style."+game,"natural");
-            body.put("style",style);
-            if("custom".equals(style))body.put("custom_prompt",SettingsPanel.prefs(this).getString("prompt."+game,""));
-            try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes("UTF-8"));}
-            try(InputStream in=c.getInputStream()){
-                ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
-                while((n=in.read(buf))!=-1){if(b.size()+n>65536)throw new IOException();b.write(buf,0,n);}
-                String text=new JSONObject(b.toString("UTF-8")).getString("text");
-                ui.post(()->display(id,text,true));
-            }
+            String translated=Gemini.translate(this,line,game,SettingsPanel.prefs(this).getString("style."+game,"natural"));
+            ui.post(()->display(id,translated,true));
         }catch(Exception error){ui.post(()->display(id,"Gemini không khả dụng",false));}
-        finally{if(c!=null)c.disconnect();}
     }
     protected void onResume(){super.onResume();active=true;site.onResume();ui.post(tick);}
     protected void onPause(){active=false;ui.removeCallbacks(tick);site.onPause();super.onPause();}

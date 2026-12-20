@@ -1,77 +1,33 @@
 import SwiftUI
-import WebKit
 
-private struct XboxWeb: UIViewRepresentable {
-    let url: URL
-    final class Guard: NSObject, WKNavigationDelegate {
-        let url: URL
-        init(_ url: URL) { self.url = url }
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            decisionHandler(navigationAction.request.url == url ? .allow : .cancel)
-        }
-    }
-    func makeCoordinator() -> Guard { Guard(url) }
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        config.websiteDataStore = .nonPersistent()
-        let view = WKWebView(frame:.zero,configuration:config)
-        view.navigationDelegate = context.coordinator
-        view.load(URLRequest(url:url))
-        return view
-    }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
-}
 struct XboxView: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(\.openURL) private var openURL
     @StateObject private var login = XboxSignIn()
-    @State private var browserError = false
     @State private var landscape = false
-    @State private var address = ""
     @State private var url: URL?
     @State private var error = ""
     var body: some View {
         NavigationStack {
             Group {
                 if let url {
-                    XboxWeb(url:url)
+                    XboxPlayer(source:url,login:login)
                         .onAppear { DisplayPolicy.apply(landscape: landscape) }
                         .onDisappear { DisplayPolicy.apply(landscape: false) }
                 }
                 else {
                     ScrollView {
                         VStack(alignment:.leading, spacing:16) {
-                            loginCard
-                            setupCard
+                            GameOrientation(landscape:$landscape)
                             Button {
-                                guard let site = URL(string:"https://play.xbox.com/remoteplay") else { return }
-                                browserError = false
-                                openURL(site) { accepted in browserError = !accepted }
+                                url = URL(string:"https://play.xbox.com/remoteplay")
                             } label: {
-                                Label("Mở Xbox Remote Play", systemImage:"arrow.up.right.square")
+                                Label("Xbox Remote Play trong ứng dụng",systemImage:"gamecontroller.fill")
                                     .frame(maxWidth:.infinity,minHeight:38)
-                            }.buttonStyle(.bordered).accessibilityIdentifier("xboxOfficial")
-                            if browserError { Text("Không mở được trang Xbox.").foregroundStyle(.orange) }
-                            Text("Chơi trên trình duyệt bằng tài khoản Microsoft có quyền trên máy. iOS không dịch nổi trên trình duyệt.").font(.footnote).foregroundStyle(.secondary)
-                            DisclosureGroup("Chơi trong app qua Companion") {
-                                Text("Cần máy chủ Companion đã cấu hình cổng Xbox WebRTC. Nhập địa chỉ máy chủ, không nhập mật khẩu Microsoft.")
-                                TextField("https://địa-chỉ-companion", text: $address)
-                                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                                GameOrientation(landscape: $landscape)
-                                Button("Mở trình phát Xbox") {
-                                    let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard let base = URL(string: trimmed), base.scheme == "https",
-                                          base.host?.isEmpty == false, base.user == nil, base.password == nil,
-                                          let target = URL(string: "/xbox/index.html", relativeTo: base)?.absoluteURL
-                                    else { error = "Nhập địa chỉ HTTPS của Companion."; return }
-                                    error = ""
-                                    url = target
-                                }.buttonStyle(.bordered)
-                                if !error.isEmpty { Text(error).foregroundStyle(.orange) }
-                            }
+                            }.buttonStyle(.bordered).accessibilityIdentifier("xboxOfficial").disabled(login.busy)
+                            Text("Trang chính thức của Xbox dùng phiên riêng. Một số tài khoản hoặc phiên bản WebKit có thể không hỗ trợ đăng nhập hoặc phát game.").font(.footnote).foregroundStyle(.secondary)
+                            loginCard
+                            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+                            setupCard
                         }.padding(18).frame(maxWidth:620)
                     }.background(Color(white:0.08))
                 }
@@ -85,7 +41,18 @@ struct XboxView: View {
         .preferredColorScheme(.dark)
         .tint(.orange)
         .onAppear { login.checkSaved() }
-        .onDisappear { login.cancel() }
+        .onChange(of:login.ready) { ready in
+            if ready {
+                guard let file = Bundle.main.url(forResource:"xbox",withExtension:"html") else {
+                    error = "Thiếu trình phát Xbox trong bản cài đặt."
+                    login.clearSession()
+                    return
+                }
+                error = ""
+                url = file
+            }
+        }
+        .onDisappear { login.cancel(); login.clearSession() }
     }
 
     private let amber = Color(red:1,green:0.82,blue:0.53)
@@ -100,13 +67,18 @@ struct XboxView: View {
     private var loginCard: some View {
         card {
             Label("Đăng nhập bằng mã",systemImage:"key").font(.headline).foregroundStyle(amber)
-            Text("Chỉ nhập mật khẩu trên trang Microsoft").font(.subheadline.bold())
+            if XboxSignIn.registeredID == nil {
+                TextField("Application ID công khai (UUID)",text:$login.publicID)
+                    .textFieldStyle(.roundedBorder).textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().disabled(login.busy).accessibilityIdentifier("xboxClientID")
+                Text("Dùng ID ứng dụng Microsoft của bạn đã được cấp quyền Xbox và cho phép đăng nhập bằng mã. Không nhập khóa bí mật.").font(.footnote)
+            }
+            Text("Xác nhận trên thiết bị riêng tại www.microsoft.com/devicelogin. Chỉ chấp thuận ứng dụng bạn tin cậy. Khi kết nối, ứng dụng sẽ yêu cầu quyền chuyển phiên chơi sang điện thoại.").font(.subheadline.bold())
             Text("Ứng dụng không nhận mật khẩu. Phiên Microsoft được lưu trong Keychain trên thiết bị này và có thể xóa khi đăng xuất. Quyền chơi từ xa được kiểm tra riêng.")
                 .font(.subheadline).foregroundStyle(.secondary)
             if !login.note.isEmpty { Text(login.note).font(.callout).foregroundStyle(amber) }
             if !login.code.isEmpty {
                 Text(login.code).font(.title.monospaced().bold()).textSelection(.enabled)
-                Link("Mở microsoft.com/devicelogin", destination:URL(string:"https://www.microsoft.com/devicelogin")!)
             }
             if login.busy {
                 HStack { ProgressView(); Button("Hủy đăng nhập") { login.cancel() } }

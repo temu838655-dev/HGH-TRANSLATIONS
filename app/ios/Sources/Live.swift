@@ -26,20 +26,11 @@ import Translation
     @Published var speak = false
     @Published var text = ""
     @Published var pending = ""
-    @Published var sendAudio = false
+    let sendAudio = false
     @Published var sendText = false
     @Published var bilingual = false
     @Published var game = "default"
     @Published var personalKey = PersonalGemini.configured
-    var usesCompanion: Bool { (sendText && !personalKey) || sendAudio }
-    private static var address = ""
-    private static var credential = ""
-    @Published var server = "" {
-        didSet {
-            if server != oldValue { token = ""; Self.address = server; Self.credential = "" }
-        }
-    }
-    @Published var token = "" { didSet { if server == Self.address { Self.credential = token } } }
     @Published var fontScale = 1.0
     private var recent: [String] = []
     private var fast = false
@@ -56,9 +47,6 @@ import Translation
             custom = area
             band = 5
         }
-        let existingToken = Self.credential
-        server = Self.address
-        token = existingToken
         game = d.string(forKey:"hgh.game") ?? "default"
         let narrate = d.bool(forKey:"hgh.narrate")
         sendText = d.string(forKey:"hgh.engine") == "gemini"
@@ -78,6 +66,7 @@ import Translation
     func resetScan() {
         seq += 1
         request?.cancel(); request = nil
+        voiceTask?.cancel(); remote?.stop(); voice.stopSpeaking(at:.immediate)
         previous = ""; pending = ""; text = ""
         epoch = UUID(); analyzing = false
     }
@@ -88,11 +77,24 @@ import Translation
         return Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
     }
     private func readVietnamese(_ line:String) {
-        let (speech,timbre) = CharacterTimbre.dialogue(line,source:previous,game:game)
+        voiceTask?.cancel()
+        let (speech,timbre,overrideVoice) = CharacterTimbre.dialogue(line,source:previous,game:game)
+        let rate = speechRate(speech)
+        voice.stopSpeaking(at:.immediate)
+        remote?.stop()
+        voiceTask = Task {
+            let audio = await DirectVoice.shared.render(speech,index:selected,override:overrideVoice,
+                                                        speed:Double(rate/AVSpeechUtteranceDefaultSpeechRate))
+            guard !Task.isCancelled else { return }
+            if let audio, audio.play() { remote = audio; return }
+            systemSpeech(speech,timbre:timbre,rate:rate)
+        }
+    }
+    private func systemSpeech(_ speech:String, timbre:CharacterTimbre, rate:Float) {
         guard let vi = timbre.voice else { return }
         let utterance = AVSpeechUtterance(string:speech)
         utterance.voice = vi
-        utterance.rate = speechRate(speech)
+        utterance.rate = rate
         utterance.pitchMultiplier = Float(timbre.pitch) * ((emotion && speech.hasSuffix("?")) ? 1.12 : 1)
         remote?.stop()
         voice.stopSpeaking(at:.immediate)
@@ -100,87 +102,13 @@ import Translation
     }
     @Published var selected = 0
     @Published var speed = 1.0
-    let names = ["Không dùng giọng máy chủ","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"]
+    let names = DirectVoice.names
     private var remote: AVAudioPlayer?
     private var request: Task<Void,Never>?
-    private var buffer = [UInt8](repeating:0,count:128000)
     private var seq = 0
-    private var session: URLSession?
-    var endpoint: URL? { source == "off" ? nil : cueURL }
-    var cueURL: URL? {
-        guard game.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil,
-              let base = URL(string: server), base.scheme == "https",base.host != nil,base.user == nil,
-              token.count >= 24 else { return nil }
-        return URL(string:"/v1/cue",relativeTo:base)?.absoluteURL
-    }
-    func poll(_ ptr: OpaquePointer) {
+    private var voiceTask: Task<Void,Never>?
+    func poll() {
         view?.duck = remote?.isPlaying == true || voice.isSpeaking
-        guard sendAudio, request == nil else { return }
-        let count = hgh_read(ptr,2,&buffer,128000)
-        guard count > 0, let url = endpoint else { return }
-        submit(url, data: Data(buffer.prefix(Int(count))).base64EncodedString(), audio: true)
-    }
-    private func submit(_ url: URL, data payload: String, audio: Bool) {
-        request?.cancel()
-        seq += 1
-        let id = seq
-        let tag = epoch
-        if session == nil {
-            let config = URLSessionConfiguration.ephemeral
-            config.urlCache = nil
-            session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-        }
-        guard let session else { return }
-        request = Task {
-            defer { if tag == epoch && id == seq { request = nil } }
-            do {
-                if !audio { try await Task.sleep(nanoseconds: 90_000_000) }
-                try Task.checkCancellation()
-                var req = URLRequest(url: url, timeoutInterval: audio ? 16 : 5)
-                req.httpMethod = "POST"
-                req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-                req.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
-                var body: [String:Any] = ["seq":id, "kind":audio ? "pcm" : "text", "game":game, "speed":speed,
-                                          "source":source == "zh-Hans" ? "zh" : source, "data":payload]
-                body["engine"] = "gemini"
-                body["context"] = Array(recent.suffix(contextSize))
-                let style = GameProfiles.style(game)
-                body["style"] = style
-                if style == "custom" {
-                    body["custom_prompt"] = DialogueStyle.instruction(game)
-                }
-                body["cast"] = GameProfiles.cast(game)
-                body["emotion"] = emotion
-                if accelerate && (voice.isSpeaking || remote?.isPlaying == true) { body["speed"] = min(2,speed*1.2) }
-                if selected > 0 { body["voice"] = names[selected].components(separatedBy:" · ").last }
-                req.httpBody = try JSONSerialization.data(withJSONObject:body)
-                let (data,response) = try await session.data(for:req)
-                guard tag == epoch, id == seq, !Task.isCancelled else { return }
-                guard (response as? HTTPURLResponse)?.statusCode == 200,data.count <= 5500000,
-                      let result = try JSONSerialization.jsonObject(with:data) as? [String:Any],
-                      result["seq"] as? Int == id,let line = result["text"] as? String else { throw URLError(.badServerResponse) }
-                recent.append(String(line.prefix(200)))
-                recent = Array(recent.suffix(6))
-                lastShown = CACurrentMediaTime()
-                text = caption(line)
-                TvSender.shared.send(text)
-                voice.stopSpeaking(at:.immediate)
-                remote?.stop()
-                if selected > 0 {
-                    if let wav = result["wav"] as? String,let bytes = Data(base64Encoded:wav),
-                       let audio = try? AVAudioPlayer(data:bytes),audio.play() { remote = audio }
-                    else { readVietnamese(line) }
-                } else if speak { readVietnamese(line) }
-                guard audio else { return }
-                DispatchQueue.main.asyncAfter(deadline:.now()+6) {
-                    if self.epoch == tag && self.seq == id { self.text = "" }
-                }
-            } catch {
-                guard tag == epoch, id == seq, !Task.isCancelled else { return }
-                if audio { text = "Companion không khả dụng · thử lại ở câu sau" }
-                else { translateLocally(payload) }
-            }
-        }
     }
     private var last = 0.0
     private var analyzing = false
@@ -192,7 +120,6 @@ import Translation
     func attach(_ output: HGHPlayback) {
         guard source != "off" else { return }
         view = output
-        if sendAudio { return }
         output.frameHandler = { [weak self] buffer in self?.frame(buffer) }
     }
     func frame(_ image: CVPixelBuffer) {
@@ -243,7 +170,7 @@ import Translation
         if hold == 0 { text = "" }
         if sendText && personalKey {
             if source == "vi" { publish(line) } else { direct(line) }
-        } else if sendText, let url = endpoint { submit(url, data: line, audio: false) }
+        }
         else { translateLocally(line) }
     }
     private func direct(_ line: String) {
@@ -271,7 +198,7 @@ import Translation
         if source == "vi" { publish(line) } else { pending = line }
     }
     private func caption(_ result: String) -> String {
-        if bilingual && !sendAudio && source != "vi" && previous != result {
+        if bilingual && source != "vi" && previous != result {
             return previous + "\n" + result
         }
         return result
@@ -280,12 +207,12 @@ import Translation
         text = caption(result)
         TvSender.shared.send(text)
         lastShown = CACurrentMediaTime()
-        if speak || (usesCompanion && selected > 0) { readVietnamese(result) }
+        if speak { readVietnamese(result) }
     }
     func stop() {
         request?.cancel(); request = nil; remote?.stop(); remote = nil
         recent.removeAll()
-        session?.invalidateAndCancel(); session = nil
+        voiceTask?.cancel(); voiceTask = nil
         empty = 0
         epoch = UUID()
         view?.frameHandler = nil

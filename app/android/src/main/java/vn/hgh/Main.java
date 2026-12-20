@@ -119,7 +119,7 @@ public class Main extends Activity {
         add(header,mark,50,50,0,0);
         LinearLayout brand=stack(true);
         add(header,brand,0,-2,11,0);
-        TextView title=label("HGH-TRAÁNLATOR",22,Color.WHITE,true);
+        TextView title=label("HGH Translator",22,Color.WHITE,true);
         title.setAutoSizeTextTypeUniformWithConfiguration(12,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         title.setSingleLine(true);title.setShadowLayer(dp(5),0,1,Color.BLACK);
         add(brand,title,-1,30,0,0);
@@ -157,7 +157,7 @@ public class Main extends Activity {
         add(console,card("xbox","Xbox One / Series X|S",null,false,
                 v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,7);
 
-        add(page,card("tv","Phụ đề trên TV","Kết nối màn hình qua Companion",false,
+        add(page,card("tv","Phụ đề trên TV","Ghép màn hình và gửi phụ đề",false,
                 v->SettingsPanel.show(this,"tv")),-1,-2,0,12);
         add(page,card("video","Dịch video trên web","Mở video và đọc phụ đề tiếng Việt",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,9);
