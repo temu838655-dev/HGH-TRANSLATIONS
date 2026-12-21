@@ -34,7 +34,7 @@ struct ConnectDashboard: View {
         case machines, phone, catalog, tv, translate
         var id: String { rawValue }
     }
-    private var console: String { ps5 ? "PS5" : "PS4" }
+    private var console: String { ps5 ? "PS5" : "Xbox" }
     private var connectedRecord: Bool { paired.contains(ip) && !ip.isEmpty }
 
     private func refresh() {
@@ -47,6 +47,7 @@ struct ConnectDashboard: View {
         var records: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary,&records) == errSecSuccess,
               let rows = records as? [[String:Any]] else { paired = []; return }
+        if !ps5 { paired = []; ip = ""; return }
         let prefix = console + ":"
         paired = rows.compactMap {
             guard let name = $0[kSecAttrAccount as String] as? String,
@@ -300,7 +301,7 @@ struct ConnectDashboard: View {
                 VStack(spacing:11) {
                     line(connectedRecord ? console + " · Đã ghép" : console + " · Chưa kết nối",
                          ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : "Địa chỉ: " + ip,
-                         "gamecontroller") { panel = .machines }
+                         "gamecontroller") { if ps5 { panel = .machines } else { xbox = true } }
                     line("Game đang chơi",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
                     HStack(spacing:10) {
                         Button { panel = .translate } label: {
