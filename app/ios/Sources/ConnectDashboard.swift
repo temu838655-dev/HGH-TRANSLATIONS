@@ -320,6 +320,12 @@ struct ConnectDashboard: View {
                                 .overlay(RoundedRectangle(cornerRadius:20).stroke(gold.opacity(0.6)))
                         }
                     }
+                    Button { play = true } label: {
+                        Label("Thiết lập chơi và kiểm tra H.264",systemImage:"wrench.and.screwdriver")
+                            .font(.subheadline.bold()).foregroundStyle(gold)
+                            .frame(maxWidth:.infinity,minHeight:44)
+                    }
+                    .accessibilityIdentifier("legacyPlaySettings")
                     Button { if ps5 { panel = .phone } else { xbox = true } } label: {
                         Label("Chơi trên điện thoại",systemImage:"gamecontroller.fill")
                             .font(.title3).foregroundStyle(.white)
