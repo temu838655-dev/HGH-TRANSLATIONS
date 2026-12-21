@@ -148,7 +148,7 @@ public class Main extends Activity {
         interact(scan,v->discoverDialog());
         add(connection,scan,-2,44,4,0);
         add(console,connection,-1,-2,0,0);
-        LinearLayout play=card("gamepad","Ghép và chơi PS4 / PS5",null,true,v->openPlay(false));
+        LinearLayout play=card("gamepad","Ghép và chơi PS4 / PS5",null,true,v->startActivity(new Intent(this,ConnectDashboard.class)));
         if(android.os.Build.VERSION.SDK_INT>=28){
             play.setOutlineSpotShadowColor(0xffeb9e31);
             play.setOutlineAmbientShadowColor(0xffffca64);

@@ -146,6 +146,19 @@ public class Play extends Activity {
         reconnect=new CheckBox(this);reconnect.setText("Thử nối lại qua LAN → WAN → VPN");reconnect.setChecked(true);fields.addView(reconnect);
         portrait=new CheckBox(this);portrait.setText("Chơi màn hình dọc");fields.addView(portrait);
         quality=pick("720p 30","720p 60","540p 30","540p 60","1080p 30","1080p 60");
+        if(getIntent().getBooleanExtra("connectDashboard",false)){
+            SharedPreferences cp=SettingsPanel.prefs(this);
+            int q=cp.getInt("connect.quality",0),f=cp.getInt("connect.fps",0);
+            int height=q==1?540:q==3?1080:720;
+            int frame=f==2?60:30;
+            int index=(height==540?2:height==1080?4:0)+(frame==60?1:0);
+            quality.setSelection(index);
+            String remote=cp.getString("connect.location","home");
+            if(!remote.equals("home")){
+                wan.setText(cp.getString("connect.wan",""));
+                mesh.setText(cp.getString("connect.vpn",""));
+            }
+        }
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
         language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
