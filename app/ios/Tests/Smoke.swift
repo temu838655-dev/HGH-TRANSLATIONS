@@ -65,6 +65,9 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(play.waitForExistence(timeout:20))
         if !play.isHittable { app.swipeUp() }
         play.tap()
+        let legacy = app.buttons["legacyPlaySettings"]
+        XCTAssertTrue(legacy.waitForExistence(timeout:10))
+        legacy.tap()
         let demo = app.buttons["Thử H.264 và Vietsub"]
         XCTAssertTrue(demo.waitForExistence(timeout:10))
         demo.tap()
@@ -96,6 +99,9 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(play.waitForExistence(timeout:20))
         if !play.isHittable { app.swipeUp() }
         play.tap()
+        let legacy = app.buttons["legacyPlaySettings"]
+        XCTAssertTrue(legacy.waitForExistence(timeout:10))
+        legacy.tap()
         let link = app.buttons["gameCatalog"]
         for _ in 0..<10 {
             if link.isHittable { break }
