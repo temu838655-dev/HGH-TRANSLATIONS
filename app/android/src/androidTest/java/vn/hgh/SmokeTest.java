@@ -197,5 +197,22 @@ public class SmokeTest {
     onView(withText("Dịch trên thiết bị")).perform(scrollTo(),click());
     onView(allOf(withText("Xin chào"),not(isAssignableFrom(android.widget.EditText.class)))).perform(scrollTo()).check(matches(isDisplayed()));
  }
+ @Test public void geminiErrorClassificationDoesNotRevokeOnServerFailure() throws Exception {
+    org.json.JSONObject misleading=new org.json.JSONObject()
+        .put("error",new org.json.JSONObject()
+            .put("message","Invalid API key while upstream service failed"));
+    java.io.IOException failure=GeminiKeys.failure(500,null,misleading,1700000000000L);
+    org.junit.Assert.assertFalse(failure instanceof GeminiKeys.Refusal);
+    org.json.JSONObject invalid=new org.json.JSONObject()
+        .put("error",new org.json.JSONObject().put("details",
+            new org.json.JSONArray().put(new org.json.JSONObject().put("reason","API_KEY_INVALID"))));
+    java.io.IOException refused=GeminiKeys.failure(403,null,invalid,1700000000000L);
+    org.junit.Assert.assertTrue(refused instanceof GeminiKeys.Refusal);
+    org.junit.Assert.assertEquals(Long.MAX_VALUE,((GeminiKeys.Refusal)refused).until);
+    java.io.IOException throttle=GeminiKeys.failure(429,"30",new org.json.JSONObject(),1700000000000L);
+    org.junit.Assert.assertTrue(throttle instanceof GeminiKeys.Refusal);
+    org.junit.Assert.assertEquals(1700000030000L,((GeminiKeys.Refusal)throttle).until);
+ }
+
 }
 
