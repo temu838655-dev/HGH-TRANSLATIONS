@@ -203,6 +203,7 @@ public final class ConnectDashboard extends Activity {
   buttons.addView(captions,new LinearLayout.LayoutParams(0,dp(65),1));
   LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(dp(94),dp(65));small.leftMargin=dp(9);buttons.addView(tv,small);
   add(page,buttons,12);
+  add(page,action("⚙  Thiết lập chơi và thử H.264",this::startPlay),10);
   add(page,action("🎮  Chơi trên điện thoại",()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showPlaySheet();
   }),12);
