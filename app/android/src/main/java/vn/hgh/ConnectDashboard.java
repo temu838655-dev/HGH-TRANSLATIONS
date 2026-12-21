@@ -151,7 +151,11 @@ public final class ConnectDashboard extends Activity {
   add(content,picture,12);
   LinearLayout pad=section("Tay cầm");
   option(pad,"Độ rung","connect.rumble",new String[]{"Tắt","Thường","Mạnh"});
-  add(pad,action("Gán phím",()->new PadSettings(this).edit(this)),8);
+  add(pad,action("Gán phím trong màn hình chơi",()->{
+   if(activeDialog!=null)activeDialog.dismiss();
+   startPlay();
+   Toast.makeText(this,"Mở mục Tay cầm · Đổi nút và vùng chết trước khi bắt đầu chơi",Toast.LENGTH_LONG).show();
+  }),8);
   option(pad,"Cỡ nút ảo","connect.buttonSize",new String[]{"Nhỏ","Vừa","Lớn"});
   TextView opacity=text("Độ rõ nút ảo",16,WHITE,false);add(pad,opacity,8);
   SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(pref.getInt("connect.opacity",55));
