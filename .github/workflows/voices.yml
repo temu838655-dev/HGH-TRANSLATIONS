@@ -2,7 +2,7 @@ name: Offline Vietnamese speech
 on:
   workflow_dispatch:
   push:
-    paths: ['companion-server/providers.py','companion-server/check_voice.py','.github/workflows/voices.yml']
+    paths: ['companion-server/providers.py','companion-server/check_voice.py','companion-server/requirements-vieneu.txt','.github/workflows/voices.yml']
 permissions:
   contents: read
 jobs:
