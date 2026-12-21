@@ -124,9 +124,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            gradle -p app/android connectedDebugAndroidTest
-            adb pull /sdcard/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png || echo "No catalog screenshot"
-            adb pull /sdcard/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png || echo "No cast screenshot"
+            gradle -p app/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.captureHghDialog=true
+            adb pull /sdcard/Pictures/HGH-tests/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png
+            adb pull /sdcard/Pictures/HGH-tests/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -143,6 +143,8 @@ jobs:
         working-directory: app/ios
     steps:
       - uses: actions/checkout@v4
+      - name: Check Gemini key failover without network access
+        run: swiftc -swift-version 5 Sources/GeminiRotation.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
       - run: brew install xcodegen
       - uses: actions/download-artifact@v4
         with:

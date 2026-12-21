@@ -145,8 +145,14 @@ final class SettingsPanel {
         card("KHÓA GEMINI CÁ NHÂN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini 3.5 Flash-Lite.");
-        TextView status=label(Gemini.has(owner)?"Đã lưu khóa trên máy":"Chưa lưu khóa",15,GOLD);
+        help("Thêm tối đa 8 khóa của bạn. Khi một khóa hết hạn mức, ứng dụng tạm ngưng khóa đó và thử khóa kế tiếp. Các khóa cùng dự án có thể dùng chung hạn mức.");
+        LinearLayout rows=new LinearLayout(owner);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        group.addView(rows);
+        TextView status=label("Đang đọc danh sách khóa…",15,GOLD);
         group.addView(status);
+        GeminiKeys keys=GeminiKeys.get(owner);
+        updateKeys(status,rows,null);
         EditText apiKey=new EditText(owner);
         apiKey.setHint("Khóa API Gemini");
         apiKey.setSingleLine(true);
@@ -155,16 +161,13 @@ final class SettingsPanel {
         apiKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         group.addView(apiKey);
-        action("Lưu khóa Gemini",()->{
+        action("Thêm khóa Gemini",()->{
             String key=apiKey.getText().toString().trim();
             if(!key.matches("[A-Za-z0-9_-]{20,256}")){apiKey.setError("Kiểm tra định dạng khóa API");return;}
             apiKey.getText().clear();
-            updateKey(status,key);
+            updateKeys(status,rows,()->keys.add(key)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
         });
-        action("Xóa khóa Gemini",()->{
-            apiKey.getText().clear();
-            updateKey(status,null);
-        });
+        action("Cập nhật trạng thái",()->updateKeys(status,rows,null));
         action("Lấy khóa tại Google AI Studio  ↗",()->{
             try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")));}
             catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
@@ -172,16 +175,39 @@ final class SettingsPanel {
         link("Phong cách dịch theo game","profiles");
     }
     private static final java.util.concurrent.Executor keyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private void updateKey(TextView status,String key){
+    private void updateKeys(TextView status,LinearLayout rows,java.util.concurrent.Callable<String> change){
         status.setText("Đang cập nhật…");
+        GeminiKeys keys=GeminiKeys.get(owner);
         keyWorker.execute(()->{
-            String message;
             try{
-                if(key==null)Gemini.clear(owner);else Gemini.save(owner,key);
-                message=key==null?"Đã xóa khóa":"Đã lưu khóa trên máy";
-            }catch(Exception e){message="Không thể cập nhật khóa. Kiểm tra Android Keystore.";}
-            String result=message;
-            owner.runOnUiThread(()->{if(sheet.isShowing())status.setText(result);});
+                String result=change==null?"":change.call();
+                List<GeminiKeys.Summary> list=keys.summaries();
+                owner.runOnUiThread(()->{
+                    if(!sheet.isShowing())return;
+                    rows.removeAllViews();
+                    int index=0;
+                    for(GeminiKeys.Summary item:list){
+                        LinearLayout row=new LinearLayout(owner);row.setGravity(Gravity.CENTER_VERTICAL);
+                        String title="Khóa "+(++index)+"   "+item.mask;
+                        TextView detail=label(title+"\n"+item.state(System.currentTimeMillis()),16,item.active?GOLD:WHITE);
+                        row.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
+                        TextView remove=label("Xóa",16,0xffff9086);
+                        remove.setMinWidth(dp(48));remove.setMinHeight(dp(48));remove.setGravity(Gravity.CENTER);
+                        remove.setContentDescription("Xóa "+title);
+                        remove.setOnClickListener(v->new AlertDialog.Builder(owner).setTitle("Xóa khóa này?")
+                            .setMessage(title).setNegativeButton("Hủy",null)
+                            .setPositiveButton("Xóa",(d,w)->updateKeys(status,rows,()->{
+                                keys.remove(item.id);return "Đã xóa khóa";
+                            })).show());
+                        row.addView(remove);rows.addView(row);
+                    }
+                    status.setText(result.isEmpty()?(list.isEmpty()?"Chưa lưu khóa":list.size()+" / "+GeminiKeys.MAX+" khóa"):result);
+                });
+            }catch(Exception error){
+                String message=error instanceof IllegalStateException?"Đã lưu đủ 8 khóa. Hãy xóa một khóa trước khi thêm.":
+                        "Không thể cập nhật khóa. Kiểm tra Android Keystore.";
+                owner.runOnUiThread(()->{if(sheet.isShowing())status.setText(message);});
+            }
         });
     }
     private void captions(){

@@ -7,33 +7,48 @@ enum PersonalGemini {
          kSecAttrService as String: "vn.hgh.translation",
          kSecAttrAccount as String: "gemini.personal"]
     }
-    private static func key() -> String? {
+    private static let lock = NSLock()
+
+    // Re-read the current list inside each transaction. A late 429 must not
+    // reinsert a key the user just removed or overwrite another key's delay.
+    private static func withKeys<T>(_ action:(inout GeminiRotation) throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
         var search = query
         search[kSecReturnData as String] = true
         var item: CFTypeRef?
-        guard SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-    static var configured: Bool { key() != nil }
-    static func save(_ value: String) -> Bool {
-        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (16...256).contains(value.utf8.count),
-              value.utf8.allSatisfy({ (33...126).contains($0) }) else { return false }
-        let attributes: [String:Any] = [
-            kSecValueData as String: Data(value.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        ]
-        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            return SecItemAdd(query.merging(attributes) { _, value in value } as CFDictionary, nil) == errSecSuccess
+        let status = SecItemCopyMatching(search as CFDictionary, &item)
+        var keys = GeminiRotation()
+        var legacy = false
+        if status == errSecSuccess, let data = item as? Data {
+            keys = try GeminiRotation.restore(data)
+            legacy = data.first != 123
+        } else if status != errSecItemNotFound { throw GeminiRotation.Failure.storage }
+        let old = keys
+        let result = try action(&keys)
+        guard legacy || old != keys else { return result }
+        let saved: OSStatus
+        if keys.entries.isEmpty {
+            saved = SecItemDelete(query as CFDictionary)
+        } else {
+            let changes: [String:Any] = [
+                kSecValueData as String: try JSONEncoder().encode(keys),
+                kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            ]
+            if status == errSecItemNotFound {
+                saved = SecItemAdd(query.merging(changes) { _, value in value } as CFDictionary, nil)
+            } else {
+                saved = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+            }
         }
-        return status == errSecSuccess
+        guard saved == errSecSuccess else { throw GeminiRotation.Failure.storage }
+        return result
     }
-    static func remove() -> Bool {
-        let status = SecItemDelete(query as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
-    }
+
+    static var configured: Bool { (try? withKeys { !$0.entries.isEmpty }) ?? false }
+    static func labels() throws -> [GeminiRotation.Label] { try withKeys { $0.labels() } }
+    static func save(_ value:String) throws { try withKeys { try $0.add(value) } }
+    static func remove(_ id:UUID) throws { try withKeys { $0.remove(id) } }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -92,16 +107,37 @@ enum PersonalGemini {
     }
 
     private static func generate(_ body:[String:Any], timeout:TimeInterval) async throws -> String {
-        guard let credential = key() else { throw URLError(.badURL) }
         let endpoint = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")!
-        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
-        request.httpMethod = "POST"
-        request.setValue(credential, forHTTPHeaderField: "x-goog-api-key")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject:body)
-        let (data, response) = try await session.data(for:request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 256_000,
-              let obj = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+        let payload = try JSONSerialization.data(withJSONObject:body)
+        let expires = ProcessInfo.processInfo.systemUptime + timeout
+        var permitted = try withKeys { $0.ids }
+        while !permitted.isEmpty {
+            try Task.checkCancellation()
+            let remaining = expires - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else { throw URLError(.timedOut) }
+            guard let key = try withKeys({ $0.choose(in:permitted) }) else { break }
+            permitted.remove(key.id)
+            var request = URLRequest(url:endpoint, timeoutInterval:remaining)
+            request.httpMethod = "POST"
+            request.setValue(key.secret,forHTTPHeaderField:"x-goog-api-key")
+            request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            request.httpBody = payload
+            let (data,response) = try await session.data(for:request)
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse, data.count <= 256_000 else {
+                throw URLError(.badServerResponse)
+            }
+            if http.statusCode == 200 { return try parse(data) }
+            let retry = try withKeys {
+                $0.failed(key.id,status:http.statusCode,retryAfter:http.value(forHTTPHeaderField:"Retry-After"),body:data)
+            }
+            if !retry { throw URLError(.badServerResponse) }
+        }
+        throw GeminiRotation.Failure.unavailable
+    }
+
+    private static func parse(_ data:Data) throws -> String {
+        guard let obj = try JSONSerialization.jsonObject(with:data) as? [String:Any],
               let candidate = (obj["candidates"] as? [[String:Any]])?.first,
               candidate["finishReason"] as? String == "STOP",
               let answer = candidate["content"] as? [String:Any],
@@ -116,30 +152,83 @@ struct PersonalGeminiSettings: View {
     @Binding var configured: Bool
     @State private var draft = ""
     @State private var status = ""
-    var body: some View {
-        Section("Khóa API Gemini cá nhân") {
-            Text(configured ? "Đã lưu trong Keychain trên thiết bị này." : "Chưa lưu khóa. Bạn vẫn có thể dùng dịch máy.")
-            SecureField(configured ? "Thay khóa API" : "Nhập khóa API", text:$draft)
-                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
-                .accessibilityIdentifier("geminiKey")
-            Button("Lưu khóa") {
-                if PersonalGemini.save(draft) {
-                    configured = true
-                    draft = ""
-                    status = "Đã lưu. Khóa sẽ được kiểm tra khi dịch."
-                } else { status = "Không lưu được. Kiểm tra khóa và Keychain." }
-            }.disabled(draft.isEmpty)
-            if configured {
-                Button("Xóa khóa",role:.destructive) {
-                    if PersonalGemini.remove() {
-                        configured = false
-                        draft = ""
-                        status = "Đã xóa khóa khỏi thiết bị."
-                    } else { status = "Không xóa được khóa." }
+    @State private var keys = [GeminiRotation.Label]()
+
+    private func refresh() {
+        do {
+            keys = try PersonalGemini.labels()
+            configured = !keys.isEmpty
+        } catch {
+            status = "Không đọc được Keychain. Hãy mở khóa thiết bị rồi thử lại."
+        }
+    }
+
+    private func addKey() {
+        do {
+            try PersonalGemini.save(draft)
+            draft = ""
+            status = "Đã thêm khóa. Gemini sẽ kiểm tra khi sử dụng."
+            refresh()
+        } catch GeminiRotation.Failure.duplicate {
+            status = "Khóa này đã có trong danh sách."
+        } catch GeminiRotation.Failure.invalid {
+            status = "Khóa không đúng định dạng. Hãy kiểm tra lại."
+        } catch GeminiRotation.Failure.full {
+            status = "Đã đủ \(GeminiRotation.limit) khóa."
+        } catch { status = "Không lưu được khóa vào Keychain." }
+    }
+
+    private func row(_ key:GeminiRotation.Label) -> some View {
+        HStack {
+            VStack(alignment:.leading, spacing:4) {
+                Text(key.title).monospacedDigit().privacySensitive()
+                if key.revoked {
+                    Text("Khóa không hợp lệ hoặc đã bị thu hồi").font(.caption).foregroundStyle(.orange)
+                } else if let until = key.retryAt {
+                    Text("Chờ đến " + until.formatted(date:.abbreviated,time:.standard))
+                        .font(.caption).foregroundStyle(.orange)
+                } else if key.current {
+                    Label("Đang dùng",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                } else {
+                    Text("Dự phòng").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Spacer()
+            Button(role:.destructive) {
+                do {
+                    try PersonalGemini.remove(key.id)
+                    status = "Đã xóa khóa khỏi thiết bị."
+                    refresh()
+                } catch { status = "Không xóa được khóa." }
+            } label: { Image(systemName:"trash").padding(8) }
+            .buttonStyle(.borderless).accessibilityLabel("Xóa " + key.title)
+        }
+    }
+
+    var body: some View {
+        Section("Khóa API Gemini cá nhân") {
+            if keys.isEmpty {
+                Text("Chưa lưu khóa. Bạn vẫn có thể dùng dịch máy.")
+            }
+            ForEach(keys) { item in row(item) }
+            if keys.count < GeminiRotation.limit {
+                SecureField(keys.isEmpty ? "Nhập khóa API" : "Nhập khóa dự phòng", text:$draft)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                    .accessibilityIdentifier("geminiKey")
+                Button(keys.isEmpty ? "Lưu khóa" : "Thêm khóa", action:addKey).disabled(draft.isEmpty)
+            }
             if !status.isEmpty { Text(status).font(.footnote) }
-            Text("Khi có khóa, Gemini 3.5 Flash-Lite nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
+            Text("Chỉ thêm khóa bạn có quyền dùng. Khi Google báo hết hạn mức, ứng dụng tạm dừng khóa đó và thử khóa tiếp theo. Các khóa cùng dự án có thể dùng chung hạn mức.").font(.footnote).foregroundStyle(.secondary)
+            Text("Khóa lưu trong Keychain. Gemini 3.5 Flash-Lite nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
+        }.task {
+            refresh()
+            while !Task.isCancelled {
+                guard let next = keys.compactMap(\.retryAt).min() else { break }
+                let delay = min(3600, max(1,next.timeIntervalSinceNow))
+                do { try await Task.sleep(nanoseconds:UInt64(delay * 1_000_000_000)) }
+                catch { break }
+                refresh()
+            }
         }.onDisappear { draft = "" }
     }
 }

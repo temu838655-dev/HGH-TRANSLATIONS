@@ -37,9 +37,15 @@ Chọn **Dịch máy** với ML Kit trên Android hoặc Apple Translation từ 
 Ứng dụng dùng Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`).
 
 1. Tạo khóa tại [Google AI Studio](https://aistudio.google.com/apikey). Giới hạn quyền cho Gemini API và kiểm tra hạn mức của dự án Google.
-2. Mở **Cách dịch → Google Gemini**, dán khóa và lưu. Android mã hóa khóa bằng Android Keystore. iPhone lưu trong Keychain. Có thể thay hoặc xóa khóa tại đây. Lưu thành công chỉ xác nhận lưu trữ trên máy.
+2. Mở **Cách dịch → Google Gemini**, dán khóa và lưu. Android mã hóa khóa bằng Android Keystore. iPhone lưu trong Keychain. Có thể thêm tối đa tám khóa được phép sử dụng hoặc xóa từng khóa. Khóa cũ được giữ khi nâng cấp. Lưu thành công chỉ xác nhận lưu trữ trên máy.
 3. Mở **Dịch phụ đề từ ảnh hoặc văn bản**, nhập “Wait for me!” rồi chọn dịch với Gemini để kiểm tra kết nối. Google có thể tính phí theo tài khoản API. Chọn Dịch máy để dịch cục bộ.
 4. Chỉ văn bản và ngữ cảnh được gửi trực tiếp đến Google. Chất lượng và tốc độ tùy mô hình, hạn mức và kết nối mạng.
+
+### Tự chuyển khóa Gemini
+
+- Sau khi thêm khóa đầu tiên, nhập các khóa dự phòng trong cùng màn hình. Ứng dụng chỉ hiện bốn ký tự cuối. Chức năng dịch và tra nhân vật dùng chung danh sách này.
+- Khi Google trả về lỗi hạn mức HTTP 429, ứng dụng giữ nguyên nội dung cần dịch, tạm dừng khóa vừa dùng và thử khóa khả dụng tiếp theo. Thời gian chờ dựa trên Retry-After hoặc RetryInfo của Google, mặc định 60 giây. Khóa Google xác nhận không hợp lệ hoặc đã thu hồi sẽ bị bỏ qua.
+- Mỗi yêu cầu thử mỗi khóa tối đa một lần và có giới hạn thời gian. Lỗi mạng, lỗi nội dung hoặc giới hạn chung của dịch vụ không kích hoạt chuyển khóa. Khóa thuộc cùng dự án Google có thể dùng chung hạn mức. Nếu tất cả khóa đều phải chờ, ứng dụng chỉ thử lại khi có yêu cầu mới và đã hết thời gian chờ.
 
 ## Dùng khi chơi
 

@@ -79,13 +79,34 @@ public class SmokeTest {
     }
     org.junit.Assert.fail("No result for "+expected);
  }
+ // Render only the isolated catalog dialog with the fixture game selected.
+ // Never include the underlying pairing screen or the rest of the desktop.
  private void catalogScreenshot(String file)throws Exception{
-    android.app.Instrumentation runner=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
-    runner.waitForIdleSync();
-    try(android.os.ParcelFileDescriptor.AutoCloseInputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
-            runner.getUiAutomation().executeShellCommand("screencap -p /sdcard/"+file))){
-        while(input.read()!=-1){}
-    }
+    if(!"true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureHghDialog"))
+            || android.os.Build.VERSION.SDK_INT<29)return;
+    android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+    java.util.concurrent.atomic.AtomicReference<android.graphics.Bitmap> rendered=new java.util.concurrent.atomic.AtomicReference<>();
+    onView(isRoot()).check((root,missing)->{
+        if(missing!=null)throw missing;
+        android.view.View dialog=root.findViewById(android.R.id.content);
+        org.junit.Assert.assertNotNull(dialog);
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(dialog.getWidth(),dialog.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);
+        canvas.drawColor(0xff141214);
+        dialog.draw(canvas);
+        rendered.set(bitmap);
+    });
+    android.graphics.Bitmap bitmap=rendered.get();
+    android.content.ContentValues values=new android.content.ContentValues();
+    values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,file);
+    values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,"image/png");
+    values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,"Pictures/HGH-tests/");
+    android.content.ContentResolver storage=context.getContentResolver();
+    android.net.Uri uri=storage.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+    org.junit.Assert.assertNotNull(uri);
+    try(java.io.OutputStream out=storage.openOutputStream(uri)){
+        org.junit.Assert.assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out));
+    }finally{bitmap.recycle();}
  }
  @Test public void catalogCoverAndCharacters()throws Exception{
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());

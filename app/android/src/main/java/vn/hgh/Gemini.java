@@ -1,58 +1,17 @@
 package vn.hgh;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.util.Base64;
 import java.io.*;
 import java.net.URL;
-import java.security.KeyStore;
 import java.nio.charset.StandardCharsets;
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Direct, text-only translation. Uses a dedicated Android Keystore alias. */
 final class Gemini {
-    private static final String ALIAS="hgh.gemini.personal.v1";
     private static final String API="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
-    private static SharedPreferences prefs(Context c){return c.getSharedPreferences(ALIAS,Context.MODE_PRIVATE);}
-    static boolean has(Context c){return prefs(c).contains("encrypted")&&prefs(c).contains("nonce");}
-    private static KeyStore store()throws Exception{
-        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
-        ks.load(null);
-        return ks;
-    }
-    static synchronized void save(Context c,String key)throws Exception{
-        if(!key.matches("[A-Za-z0-9_-]{20,256}"))throw new IllegalArgumentException();
-        KeyStore ks=store();
-        if(!ks.containsAlias(ALIAS)){
-            KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
-            gen.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-            gen.generateKey();
-        }
-        Cipher aes=Cipher.getInstance("AES/GCM/NoPadding");
-        aes.init(Cipher.ENCRYPT_MODE,ks.getKey(ALIAS,null));
-        byte[] ciphertext=aes.doFinal(key.getBytes(StandardCharsets.UTF_8));
-        if(!prefs(c).edit().putString("encrypted",Base64.encodeToString(ciphertext,Base64.NO_WRAP))
-                .putString("nonce",Base64.encodeToString(aes.getIV(),Base64.NO_WRAP)).commit())throw new IOException();
-    }
-    static synchronized void clear(Context c)throws Exception{
-        try{store().deleteEntry(ALIAS);}
-        finally{if(!prefs(c).edit().clear().commit())throw new IOException();}
-    }
-    private static synchronized String read(Context c)throws Exception{
-        if(!has(c))throw new IllegalStateException();
-        Cipher aes=Cipher.getInstance("AES/GCM/NoPadding");
-        byte[] iv=Base64.decode(prefs(c).getString("nonce",""),Base64.NO_WRAP);
-        aes.init(Cipher.DECRYPT_MODE,store().getKey(ALIAS,null),new GCMParameterSpec(128,iv));
-        return new String(aes.doFinal(Base64.decode(prefs(c).getString("encrypted",""),Base64.NO_WRAP)),StandardCharsets.UTF_8);
-    }
+    static boolean has(Context c){return GeminiKeys.get(c).has();}
     private static JSONObject part(String value)throws Exception{
         return new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",value)));
     }
@@ -113,24 +72,44 @@ final class Gemini {
         return names;
     }
     private static String generate(Context context,byte[] data,int readTimeout)throws Exception{
+        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+2000L;
+        return GeminiKeys.get(context).execute(credential->{
+            int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
+            if(remaining<300)throw new java.net.SocketTimeoutException();
+            return send(data,credential,Math.min(2000,remaining),Math.min(readTimeout,remaining));
+        });
+    }
+    private static String send(byte[] data,String credential,int connectTimeout,int readTimeout)throws Exception{
         HttpsURLConnection conn=(HttpsURLConnection)new URL(API).openConnection();
         try{
             conn.setInstanceFollowRedirects(false);conn.setUseCaches(false);
-            conn.setConnectTimeout(2000);conn.setReadTimeout(readTimeout);
+            conn.setConnectTimeout(connectTimeout);conn.setReadTimeout(readTimeout);
             conn.setRequestMethod("POST");conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
-            conn.setRequestProperty("x-goog-api-key",read(context));
+            conn.setRequestProperty("x-goog-api-key",credential);
             try(OutputStream out=conn.getOutputStream()){out.write(data);}
-            if(conn.getResponseCode()!=200)throw new IOException("Gemini HTTP "+conn.getResponseCode());
-            try(InputStream input=conn.getInputStream()){
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-                byte[] block=new byte[4096];int n;
-                while((n=input.read(block))!=-1){
-                    if(bytes.size()+n>65536)throw new IOException();
-                    bytes.write(block,0,n);
+            int code=conn.getResponseCode();
+            if(code!=200){
+                JSONObject error=new JSONObject();
+                if(code==400||code==401||code==403||code==429){
+                    try(InputStream stream=conn.getErrorStream()){
+                        if(stream!=null)error=body(stream);
+                    }catch(Exception ignored){}
                 }
-                return result(new JSONObject(bytes.toString("UTF-8")));
+                throw GeminiKeys.failure(code,conn.getHeaderField("Retry-After"),error,System.currentTimeMillis());
+            }
+            try(InputStream input=conn.getInputStream()){
+                return result(body(input));
             }
         }finally{conn.disconnect();}
+    }
+    private static JSONObject body(InputStream input)throws Exception{
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        byte[] block=new byte[4096];int n;
+        while((n=input.read(block))!=-1){
+            if(bytes.size()+n>65536)throw new IOException();
+            bytes.write(block,0,n);
+        }
+        return new JSONObject(bytes.toString("UTF-8"));
     }
 }
