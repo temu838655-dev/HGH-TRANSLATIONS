@@ -3,6 +3,7 @@ package vn.hgh;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.*;
 import android.os.Bundle;
 import android.view.*;
