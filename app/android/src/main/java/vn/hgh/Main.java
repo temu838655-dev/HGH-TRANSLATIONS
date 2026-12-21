@@ -37,6 +37,12 @@ public class Main extends Activity {
   Button play=action("Ghép và chơi PS4 / PS5");
   box.addView(play);
   play.setOnClickListener(v->startActivity(new android.content.Intent(this,Play.class).putExtra("host",ip.getText().toString().trim())));
+  android.content.Intent tv=new android.content.Intent().setClassName(this,"vn.hgh.TvLab");
+  if(!getPackageManager().queryIntentActivities(tv,0).isEmpty()){
+   Button subtitles=action("Phụ đề trên TV · LAN thử nghiệm");
+   subtitles.setOnClickListener(v->startActivity(tv));
+   box.addView(subtitles);
+  }
   box.addView(lab);
   Button xbox=action("Xbox · WebRTC qua Companion");box.addView(xbox);
   xbox.setOnClickListener(v->startActivity(new android.content.Intent(this,Xbox.class)));

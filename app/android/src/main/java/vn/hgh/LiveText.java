@@ -101,6 +101,7 @@ final class LiveText implements Runnable {
     }
     private void show(String text){
         overlay.setText(text);
+        activity.tvCaption(text);
         if(ready)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"live");
         next();
     }

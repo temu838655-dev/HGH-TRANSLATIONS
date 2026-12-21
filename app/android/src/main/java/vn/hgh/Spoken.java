@@ -63,6 +63,7 @@ final class Spoken {
             owner.runOnUiThread(()->{
                 if(closed||seq!=current)return;
                 caption.setText(text);
+                owner.tvCaption(text);
                 if(wav!=null)play(wav);
                 else if(preset!=null)owner.speakFallback(text);
                 caption.postDelayed(()->{if(!closed&&seq==current)caption.setText("");},6000);

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+ id="https://hgh.invalid/tvlab" version="0.2.0" viewmodes="maximized">
+ <tizen:application id="HghLabTv01.Receiver" package="HghLabTv01" required_version="4.0"/>
+ <content src="index.html"/>
+ <icon src="icon.png"/>
+ <name>HGH TV Lab</name>
+ <tizen:profile name="tv-samsung"/>
+ <tizen:privilege name="http://tizen.org/privilege/internet"/>
+ <tizen:privilege name="http://tizen.org/privilege/tv.window"/>
+ <access origin="*" subdomains="true"/>
+</widget>

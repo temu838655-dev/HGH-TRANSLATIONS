@@ -339,7 +339,16 @@ public class Play extends Activity {
         }
     }
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
+    void tvCaption(String text) {
+        android.os.ResultReceiver output = getIntent().getParcelableExtra("vn.hgh.TV_OUTPUT");
+        if (output == null) return;
+        Bundle cue = new Bundle();
+        cue.putString("text", text);
+        cue.putString("source", new String[]{"","en","ja","zh","ko","vi"}[language.getSelectedItemPosition()]);
+        output.send(1, cue);
+    }
     void stopPlay(){
+        if (playing) tvCaption("");
         if(spoken!=null){spoken.close();spoken=null;}
         if(fallback!=null){fallback.shutdown();fallback=null;ttsReady=false;}
         if(live!=null){live.close();live=null;}
