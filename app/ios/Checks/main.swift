@@ -39,7 +39,7 @@ for code in [400,401,403,404,500,503] {
     precondition(choose(ready) == ids[0])
 }
 // A server or transport failure mentioning an invalid key must not revoke it.
-let misleading = response(#"{\"error\":{\"message\":\"Invalid API key while upstream service failed\"}}"#)
+let misleading = response(#"{"error":{"message":"Invalid API key while upstream service failed"}}"#)
 precondition(!keys.failed(ids[0],status:500,retryAfter:nil,body:misleading,now:ready))
 precondition(!keys.labels(now:ready)[0].revoked)
 let invalid = response(#"{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}"#)
