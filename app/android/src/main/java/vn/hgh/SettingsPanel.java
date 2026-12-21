@@ -13,7 +13,13 @@ import java.util.*;
 import org.json.JSONObject;
 
 final class SettingsPanel {
-    static final String[] VOICES={"Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"};
+    // Selections are saved by position: only append, and keep PITCH the same length.
+    static final String[] VOICES={"Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh",
+        "Bắc · Anh Khôi","Bắc · Minh Đức","Bắc · Mạnh Dũng","Bắc · Ngọc Huyền","Bắc · Ngọc Linh","Bắc · Phạm Tuyên","Bắc · Quỳnh Anh","Bắc · Thanh Bình","Bắc · Trúc Ly","Bắc · Xuân Vĩnh","Bắc · Đoan Trang",
+        "Nam · Minh Triết","Nam · Mỹ Duyên","Nam · Thái Sơn","Nam · Thùy Dung","Nam · Thục Đoan","Nam · Đức Trí"};
+    static final float[] PITCH={1f,.90f,1.08f,.96f,1.15f,.84f,1.03f,
+        .93f,.88f,.86f,1.10f,1.06f,.91f,1.12f,.95f,1.14f,.98f,1.05f,
+        .89f,1.09f,.92f,1.07f,1.13f,.87f};
     private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","humorous","custom"};
     private static final int GOLD=0xffffd48c, INK=0xff131316, WHITE=0xfff8f6f2;
     private final Activity owner;

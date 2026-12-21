@@ -7,7 +7,7 @@ import numpy as np
 
 out = Path("voice-check")
 out.mkdir(exist_ok=True)
-names = ["Minh Quân","Mai Anh","Quang Sơn","Ngọc Trân","Adam","Kim Thanh"]
+names = list(providers.VOICES)
 if os.environ["HGH_LOCAL_TTS"] == "piper":
     names = ["piper"]
 for i, name in enumerate(names):

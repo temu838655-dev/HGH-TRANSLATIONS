@@ -53,7 +53,13 @@ struct CharacterTimbre: Codable {
     static func all(_ game: String) -> [String:Self] {
         var result = [String:Self]()
         let pitch: [String:Double] = ["Minh Quân":0.90, "Mai Anh":1.08, "Quang Sơn":0.96,
-                                      "Ngọc Trân":1.15, "Adam":0.84, "Kim Thanh":1.03]
+                                      "Ngọc Trân":1.15, "Adam":0.84, "Kim Thanh":1.03,
+                                      "Anh Khôi":0.93, "Minh Đức":0.88, "Mạnh Dũng":0.86,
+                                      "Ngọc Huyền":1.10, "Ngọc Linh":1.06, "Phạm Tuyên":0.91,
+                                      "Quỳnh Anh":1.12, "Thanh Bình":0.95, "Trúc Ly":1.14,
+                                      "Xuân Vĩnh":0.98, "Đoan Trang":1.05, "Minh Triết":0.89,
+                                      "Mỹ Duyên":1.09, "Thái Sơn":0.92, "Thùy Dung":1.07,
+                                      "Thục Đoan":1.13, "Đức Trí":0.87]
         for (name, voice) in GameProfiles.cast(game) {
             result[name] = Self(identifier:"", pitch:pitch[voice] ?? 1.0)
         }

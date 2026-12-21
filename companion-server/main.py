@@ -191,7 +191,7 @@ async def process(cue, client):
 
 
 async def synthesize(voice, line, cue, client, answer):
-    defaults = "Minh Quân,Mai Anh,Quang Sơn,Ngọc Trân,Adam,Kim Thanh" if os.getenv("HGH_LOCAL_TTS") else ""
+    defaults = ",".join(providers.VOICES) if os.getenv("HGH_LOCAL_TTS") else ""
     allowed = os.getenv("HGH_VOICES", defaults).split(",")
     if voice not in allowed:
         answer["fallback"] = "system"

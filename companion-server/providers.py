@@ -9,6 +9,20 @@ from pathlib import Path
 
 model_lock = threading.Lock()
 
+# VieNeu v3 Turbo preset voices as (region, name), in the order the apps list
+# them. Saved selections are stored by position, so only ever append.
+CATALOG = (
+    ("Bắc", "Minh Quân"), ("Bắc", "Mai Anh"), ("Trung", "Quang Sơn"),
+    ("Trung", "Ngọc Trân"), ("Nam", "Adam"), ("Nam", "Kim Thanh"),
+    ("Bắc", "Anh Khôi"), ("Bắc", "Minh Đức"), ("Bắc", "Mạnh Dũng"),
+    ("Bắc", "Ngọc Huyền"), ("Bắc", "Ngọc Linh"), ("Bắc", "Phạm Tuyên"),
+    ("Bắc", "Quỳnh Anh"), ("Bắc", "Thanh Bình"), ("Bắc", "Trúc Ly"),
+    ("Bắc", "Xuân Vĩnh"), ("Bắc", "Đoan Trang"),
+    ("Nam", "Minh Triết"), ("Nam", "Mỹ Duyên"), ("Nam", "Thái Sơn"),
+    ("Nam", "Thùy Dung"), ("Nam", "Thục Đoan"), ("Nam", "Đức Trí"),
+)
+VOICES = tuple(name for _, name in CATALOG)
+
 
 @lru_cache(maxsize=1)
 def recognizer():

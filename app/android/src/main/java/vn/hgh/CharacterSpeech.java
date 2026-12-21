@@ -74,7 +74,7 @@ final class CharacterSpeech {
             Matcher m=NAME.matcher(line);
             if(m.matches())line=m.group(2);
         }
-        tts.setPitch(pitch>0?pitch:new float[]{1f,.90f,1.08f,.96f,1.15f,.84f,1.03f}[index]);
+        tts.setPitch(pitch>0?pitch:SettingsPanel.PITCH[index]);
         return tts.speak(line,TextToSpeech.QUEUE_FLUSH,null,utterance);
     }
 }
