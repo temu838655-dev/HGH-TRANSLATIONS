@@ -28,7 +28,7 @@ flowchart LR
   PC[PC Sunshine dự kiến] -.-> N[Moonlight dự kiến]
 ```
 
-Đường dịch đang gắn vào trình phát PS. Android dùng PixelCopy từ SurfaceView của app, iOS dùng CVPixelBuffer. Ba dải quét trên, giữa, dưới cách nhau theo chiều dọc. Lấy mẫu tối đa khoảng 3 lần/giây. Android băm điểm ảnh, cả hai loại câu trùng, bỏ kết quả cũ theo số thứ tự. Cần quyền chủ máy để ghép PS bằng Account ID và PIN. Không có luồng đăng nhập PSN tự động. Xbox cần ứng dụng Microsoft được cấp quyền xHome. Chưa tích hợp Moonlight, HEVC hay relay tự động.
+Đường dịch PS dùng PixelCopy trên Android và CVPixelBuffer trên iOS. Xbox Android chụp cửa sổ người dùng chọn qua MediaProjection. iOS Xbox dùng ReplayKit chỉ trong ứng dụng, rồi đi cùng pipeline Live: OCR, Gemini hoặc Translation, giọng và phụ đề TV. Ba dải quét trên, giữa, dưới cách nhau theo chiều dọc. Lấy mẫu tối đa khoảng 3 lần/giây. Android băm điểm ảnh, cả hai loại câu trùng, bỏ kết quả cũ theo số thứ tự. Cần quyền chủ máy để ghép PS bằng Account ID và PIN. Không có luồng đăng nhập PSN tự động. Xbox cần ứng dụng Microsoft được cấp quyền xHome. Chưa tích hợp Moonlight, HEVC hay relay tự động.
 
 ## 2. Mã nguồn và thư viện
 

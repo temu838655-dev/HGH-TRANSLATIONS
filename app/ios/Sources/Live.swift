@@ -52,7 +52,7 @@ import Translation
         sendText = d.string(forKey:"hgh.engine") == "gemini"
         source = narrate ? "vi" : "en"
         speak = narrate || d.bool(forKey:"hgh.speak")
-        selected = speak ? min(6,max(0,d.integer(forKey:"hgh.voice"))) : 0
+        selected = speak ? min(names.count - 1, max(0, d.integer(forKey:"hgh.voice"))) : 0
         speed = d.object(forKey:"hgh.speed") as? Double ?? 1
         bilingual = d.bool(forKey:"hgh.bilingual")
         fontScale = d.object(forKey:"hgh.size") as? Double ?? 1
@@ -224,26 +224,33 @@ import Translation
 
 struct LiveOutput: View {
     @ObservedObject var live: Live
+    var pinTop = false
     var body: some View {
-        VStack {
-            Spacer()
-            if !live.pending.isEmpty {
-                if #available(iOS 18.0, *) {
-                    let line = live.pending
-                    Color.clear.frame(height: 1).id(line)
-                        .translationTask(source: Locale.Language(identifier:live.source),target:Locale.Language(identifier:"vi")) { session in
-                            do {
-                                let answer = try await session.translate(line)
-                                if live.pending == line { live.publish(answer.targetText) }
-                            } catch { if live.pending == line { live.text = line } }
-                        }
-                } else { CaptionText(line:live.pending,scale:live.fontScale).background(.black.opacity(0.75)) }
-            }
-            if !live.text.isEmpty {
-                CaptionText(line:live.text,scale:live.fontScale)
-                    .accessibilityIdentifier("captions")
-                    .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
-            }
-        }.padding(.bottom,10).allowsHitTesting(false)
+        VStack(spacing: 6) {
+            if pinTop { content }
+            Spacer(minLength: 0)
+            if !pinTop { content }
+        }
+        .padding(pinTop ? .top : .bottom, 10)
+        .allowsHitTesting(false)
+    }
+    @ViewBuilder private var content: some View {
+        if !live.pending.isEmpty {
+            if #available(iOS 18.0, *) {
+                let line = live.pending
+                Color.clear.frame(height: 1).id(line)
+                    .translationTask(source: Locale.Language(identifier:live.source),target:Locale.Language(identifier:"vi")) { session in
+                        do {
+                            let answer = try await session.translate(line)
+                            if live.pending == line { live.publish(answer.targetText) }
+                        } catch { if live.pending == line { live.text = line } }
+                    }
+            } else { CaptionText(line:live.pending,scale:live.fontScale).background(.black.opacity(0.75)) }
+        }
+        if !live.text.isEmpty {
+            CaptionText(line:live.text,scale:live.fontScale)
+                .accessibilityIdentifier("captions")
+                .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
+        }
     }
 }

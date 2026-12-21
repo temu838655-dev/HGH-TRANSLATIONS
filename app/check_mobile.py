@@ -24,6 +24,10 @@ assert set(index) == {"ps4","ps5"} and games
 for platform, rows in index.items():
     assert len(rows) == len({key for key, title in rows if key and title}), platform
 print(brand, sum(map(len, index.values())), "platform listings,", len(games), "profiles")
+live = (root / "ios/Sources/Live.swift").read_text()
+assert 'min(names.count - 1, max(0, d.integer(forKey:"hgh.voice")))' in live
+assert "XboxCaptions" in (root / "ios/Sources/Xbox.swift").read_text()
+assert (root / "ios/Sources/XboxCaptions.swift").is_file()
 
 art = json.loads((root / "catalog/library.json").read_text())
 titles = {key: title for rows in index.values() for key, title in rows}

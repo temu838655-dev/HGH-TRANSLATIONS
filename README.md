@@ -7,7 +7,7 @@
 1. Trên Xbox, vào **Settings → Devices & connections → Remote features**, bật **Enable remote features** và chạy **Test remote play**. Chọn chế độ **Sleep** để đánh thức từ xa. Ghép tay cầm với điện thoại.
 2. Chọn **Xbox One / Series X|S** và hướng màn hình. **Đăng nhập bằng mã** dùng trình phát WebRTC tích hợp. Cần [ID ứng dụng Microsoft có quyền Xbox và xHome](app/xbox/README.md). Xác nhận mã tại Microsoft trên thiết bị tin cậy. Chọn máy trong danh sách của tài khoản. Không cần nhập IP.
 3. **Xbox Remote Play** mở trang chính thức ngay bên trong ứng dụng bằng phiên web riêng. Microsoft có thể giới hạn đăng nhập hoặc phát game trong khung web. Cả hai cách cần được xác minh trên máy thật.
-4. Android hỗ trợ **Dịch** trong trình phát. Chỉ chia sẻ cửa sổ sau khi đã vào game, dừng dịch trước khi xem nội dung riêng. Khi chia sẻ toàn màn hình, chữ ở ứng dụng khác cũng có thể bị đọc. Mặc định dùng ML Kit. Nếu bật Gemini, chữ trong vùng quét sẽ được gửi đến Google. iOS chưa có lớp dịch Xbox.
+4. Cả Android và iOS đều có **Dịch** trong trình phát Xbox. Android chia sẻ cửa sổ sau khi đã vào game; dừng dịch trước khi xem nội dung riêng. Khi chia sẻ toàn màn hình, chữ ở ứng dụng khác cũng có thể bị đọc. iOS chỉ đọc hình của chính ứng dụng, không thu micro và không thấy ứng dụng khác. Máy ảo không hỗ trợ bước này. Mặc định dịch Anh → Việt trên máy. Nếu bật Gemini, chữ trong vùng quét được gửi đến Google. Phụ đề đặt phía đối diện vùng quét để không tự đọc lại bản Việt.
 
 ## Thử trước khi ghép máy
 Mở **Ghép và chơi PS4 / PS5 → Thử H.264 và Vietsub**. Ứng dụng lặp khung H.264 có chữ “Xin chào Việt Nam”. Chữ trên lớp phụ đề do OCR tạo từ khung hình. Chọn **Kết thúc** để quay lại. Mẫu không dùng mạng, không kiểm tra khả năng ghép hoặc độ trễ chơi game.

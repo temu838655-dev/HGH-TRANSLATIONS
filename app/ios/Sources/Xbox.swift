@@ -3,6 +3,7 @@ import SwiftUI
 struct XboxView: View {
     @Environment(\.dismiss) var dismiss
     @StateObject private var login = XboxSignIn()
+    @StateObject private var captions = XboxCaptions()
     @State private var landscape = false
     @State private var url: URL?
     @State private var error = ""
@@ -10,9 +11,25 @@ struct XboxView: View {
         NavigationStack {
             Group {
                 if let url {
-                    XboxPlayer(source:url,login:login)
-                        .onAppear { DisplayPolicy.apply(landscape: landscape) }
-                        .onDisappear { DisplayPolicy.apply(landscape: false) }
+                    ZStack {
+                        XboxPlayer(source:url,login:login)
+                        if captions.on {
+                            LiveOutput(live:captions.live, pinTop:captions.band != 2)
+                                .padding(.horizontal, 12)
+                            if captions.live.text.isEmpty && captions.live.pending.isEmpty {
+                                Text("Đang đọc phụ đề Anh trong ứng dụng…")
+                                    .font(.footnote).foregroundStyle(.white)
+                                    .padding(8)
+                                    .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 8))
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                                           alignment: captions.band == 2 ? .bottom : .top)
+                                    .padding()
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                    .onAppear { DisplayPolicy.apply(landscape: landscape) }
+                    .onDisappear { DisplayPolicy.apply(landscape: false); captions.stop() }
                 }
                 else {
                     ScrollView {
@@ -32,6 +49,22 @@ struct XboxView: View {
                     }.background(Color(white:0.08))
                 }
             }.navigationTitle("Xbox").navigationBarTitleDisplayMode(.inline).toolbar {
+                ToolbarItemGroup(placement: .navigationBarLeading) {
+                    if url != nil {
+                        Button(captions.on ? "Dừng dịch" : "Dịch") { captions.toggle() }
+                            .accessibilityIdentifier("xboxTranslate")
+                        if captions.on {
+                            Menu {
+                                Picker("Vùng quét", selection: $captions.band) {
+                                    Text("Dưới").tag(0)
+                                    Text("Giữa").tag(1)
+                                    Text("Trên").tag(2)
+                                }
+                            } label: { Image(systemName:"viewfinder") }
+                            .accessibilityLabel("Vùng quét")
+                        }
+                    }
+                }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     if url != nil { GameRotationButton(landscape: $landscape) }
                     Button { dismiss() } label: { Image(systemName:"xmark.circle.fill").font(.title2) }.accessibilityLabel("Đóng")
@@ -52,7 +85,14 @@ struct XboxView: View {
                 url = file
             }
         }
-        .onDisappear { login.cancel(); login.clearSession() }
+        .onChange(of: url) { value in if value == nil { captions.stop() } }
+        .onDisappear { captions.stop(); login.cancel(); login.clearSession() }
+        .overlay(alignment: .bottom) {
+            if url != nil && !captions.note.isEmpty {
+                Text(captions.note).font(.footnote).foregroundStyle(.black)
+                    .padding(10).background(.orange, in: Capsule()).padding(.bottom, 12)
+            }
+        }
     }
 
     private let amber = Color(red:1,green:0.82,blue:0.53)
@@ -99,6 +139,7 @@ struct XboxView: View {
             Text("1. Cài đặt → Thiết bị và kết nối → Tính năng từ xa. Bật Enable remote features.")
             Text("2. Cài đặt → Chung → Tùy chọn nguồn. Chọn Ngủ (Sleep) để có thể đánh thức máy từ xa.")
             Text("3. Kết nối điện thoại và Xbox cùng mạng khi thử lần đầu. Ghép tay cầm với điện thoại.")
+            Text("Trong trình phát, chạm Dịch. Ứng dụng đọc chữ Anh trên hình của chính nó rồi hiện tiếng Việt. Không thu micro. Chọn Dưới, Giữa hoặc Trên. Máy ảo không làm được bước này.")
             Text("Chọn Test remote play trên Xbox để kiểm tra mạng trước khi chơi qua 5G.").foregroundStyle(.secondary)
         }.font(.subheadline)
     }
