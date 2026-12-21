@@ -207,6 +207,7 @@ final class LiveText implements Runnable {
             String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
             overlay.setText(shown);
             TvSender.send(overlay.getContext(),shown);
+            activity.tvCaption(shown);
             readAloud(text,previous);
         }
     }

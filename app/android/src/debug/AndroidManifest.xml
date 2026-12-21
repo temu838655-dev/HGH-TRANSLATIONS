@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <application>
+  <activity android:name=".TvLab" android:screenOrientation="sensorLandscape"
+            android:label="HGH TV Lab" android:exported="false"/>
+ </application>
+</manifest>

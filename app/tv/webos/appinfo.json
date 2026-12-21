@@ -1,0 +1,10 @@
+{
+  "id": "vn.hgh.tv.lab",
+  "version": "0.1.0",
+  "vendor": "HGH",
+  "type": "web",
+  "requiredACG": [],
+  "main": "index.html",
+  "title": "HGH TV Lab",
+  "icon": "icon.png"
+}
