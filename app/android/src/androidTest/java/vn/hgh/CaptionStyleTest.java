@@ -20,6 +20,14 @@ public class CaptionStyleTest {
             try(java.io.InputStream stream=context.getAssets().open(file)){ assertTrue(stream.available()>500); }
         }
     }
+    @Test public void catalogSearchAndCharacterValidation()throws Exception{
+        assertEquals("grand theft auto vi",GamePicker.searchTerm(" GTA 6 "));
+        assertEquals("grand theft auto v",GamePicker.searchTerm("gta-v"));
+        assertEquals("Jason",Gemini.characterList("[\" Jason \",\"Lucia\"]").getString(0));
+        for(String invalid:new String[]{"[null]","[1]","[\"\"]","[\"Jason: Hey!\"]"}){
+            try{Gemini.characterList(invalid);fail("Accepted "+invalid);}catch(java.io.IOException expected){}
+        }
+    }
     @Test public void promptAndSpeaker()throws Exception{
         JSONObject data=Gemini.payload("Jason: Wait!", "test", "custom","Giữ tên kỹ năng");
         assertTrue(data.getJSONObject("systemInstruction").toString().contains("Giữ tên kỹ năng"));

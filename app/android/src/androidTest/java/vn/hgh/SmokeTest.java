@@ -66,23 +66,65 @@ public class SmokeTest {
     onView(withText(cloud)).check(matches(isChecked()));
     onView(withText(cloud)).perform(click()).check(matches(isNotChecked()));
  }
- @Test public void localGameGuide() throws Exception {
-    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText(containsString("Kho game"))).perform(scrollTo(),click());
-    onView(withHint("Tìm tên game")).perform(replaceText("Elden Ring"),closeSoftKeyboard());
-    onView(withText("Tìm trên máy")).perform(click());
+ private void awaitFirstGame(String expected)throws Exception{
     for(int i=0;i<50;i++){
         java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
         onView(isAssignableFrom(android.widget.ListView.class)).check((view,missing)->{
             if(missing!=null)throw missing;
             android.widget.ListView list=(android.widget.ListView)view;
-            ready.set(list.isEnabled()&&list.getCount()>0&&"Elden Ring".equals(list.getItemAtPosition(0)));
+            ready.set(list.isEnabled()&&list.getCount()>0&&(expected==null||expected.equals(list.getItemAtPosition(0))));
         });
-        if(ready.get())break;
+        if(ready.get())return;
         Thread.sleep(100);
     }
+    org.junit.Assert.fail("No result for "+expected);
+ }
+ private void catalogScreenshot(String file)throws Exception{
+    android.app.Instrumentation runner=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+    runner.waitForIdleSync();
+    try(android.os.ParcelFileDescriptor.AutoCloseInputStream input=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            runner.getUiAutomation().executeShellCommand("screencap -p /sdcard/"+file))){
+        while(input.read()!=-1){}
+    }
+ }
+ @Test public void catalogCoverAndCharacters()throws Exception{
+    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
+    onView(withText(containsString("Kho game"))).perform(scrollTo(),click());
+    onView(withText("PS4")).check(matches(isDisplayed()));
+    onView(withText("PS5")).check(matches(isDisplayed()));
+    onView(withText("Xbox One")).check(doesNotExist());
+    awaitFirstGame(null);
+    Thread.sleep(450);
+    catalogScreenshot("HGH-catalog.png");
+    onView(withHint("Tìm tên game")).perform(replaceText("GTA 6"),closeSoftKeyboard());
+    onView(withText("Tìm trên máy")).perform(click());
+    awaitFirstGame("Grand Theft Auto VI");
     onData(anything()).inAdapterView(isAssignableFrom(android.widget.ListView.class)).atPosition(0).perform(click());
-    onView(withText(containsString("Melina"))).check(matches(isDisplayed()));
+    onView(withTagValue(is((Object)"gameCharacters"))).check(matches(allOf(isDisplayed(),withText(containsString("Jason")))));
+    onView(withTagValue(is((Object)"gameCharacters"))).check(matches(allOf(isDisplayed(),withText(containsString("Lucia")))));
+    for(int n=0;n<40;n++){
+        java.util.concurrent.atomic.AtomicBoolean loaded=new java.util.concurrent.atomic.AtomicBoolean();
+        onView(withContentDescription("Ảnh bìa Grand Theft Auto VI")).check((image,missing)->loaded.set(missing==null));
+        if(loaded.get())break;
+        Thread.sleep(100);
+    }
+    onView(withContentDescription("Ảnh bìa Grand Theft Auto VI")).check(matches(isDisplayed()));
+    catalogScreenshot("HGH-cast.png");
+    onView(withText("Chọn game")).perform(click());
+    android.content.Context ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+    android.content.SharedPreferences prefs=SettingsPanel.prefs(ctx);
+    String id=prefs.getString("game","");
+    org.json.JSONObject cast=new org.json.JSONObject(prefs.getString("cast."+id,"{}"));
+    org.junit.Assert.assertTrue(cast.has("Jason")&&cast.has("Lucia"));
+ }
+ @Test public void localGameGuide() throws Exception {
+    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
+    onView(withText(containsString("Kho game"))).perform(scrollTo(),click());
+    onView(withHint("Tìm tên game")).perform(replaceText("Elden Ring"),closeSoftKeyboard());
+    onView(withText("Tìm trên máy")).perform(click());
+    awaitFirstGame("Elden Ring");
+    onData(anything()).inAdapterView(isAssignableFrom(android.widget.ListView.class)).atPosition(0).perform(click());
+    onView(withTagValue(is((Object)"gameCharacters"))).check(matches(allOf(isDisplayed(),withText(containsString("Melina")))));
     onView(withText("Chọn game")).perform(click());
     onView(withText("elden-ring")).check(matches(isAssignableFrom(android.widget.EditText.class)));
     android.content.Context ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();

@@ -29,6 +29,11 @@ targets:
         buildPhase: resources
       - path: ../catalog/index.json
         buildPhase: resources
+      - path: ../catalog/library.json
+        buildPhase: resources
+      - path: ../catalog/covers
+        type: folder
+        buildPhase: resources
       - path: ../catalog/games.json
         buildPhase: resources
       - path: ../mobile-assets/tv-pair.html

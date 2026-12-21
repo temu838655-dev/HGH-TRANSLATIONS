@@ -20,7 +20,32 @@ for folder in ("android/src/main", "ios/Sources", "tv-android/src/main", "tv-web
         if set(file.parts) & {"build","upstream","node_modules"}: continue
         assert not re.search(r"\bcompanion\b|HGH[- ]TRAÁ|HGH-TRANSLATOR", file.read_text(), re.I), file
 index, games = (json.loads((root / "catalog" / name).read_text()) for name in ("index.json", "games.json"))
-assert index and games
+assert set(index) == {"ps4","ps5"} and games
 for platform, rows in index.items():
     assert len(rows) == len({key for key, title in rows if key and title}), platform
 print(brand, sum(map(len, index.values())), "platform listings,", len(games), "profiles")
+
+art = json.loads((root / "catalog/library.json").read_text())
+titles = {key: title for rows in index.values() for key, title in rows}
+assert art.keys() <= titles.keys()
+files = set()
+for key, entry in art.items():
+    cast = entry.get("names", [])
+    assert isinstance(cast, list) and len(cast) <= 128
+    assert all(0 < len(name.strip()) <= 48 and "\n" not in name for name in cast), key
+    assert len({name.casefold() for name in cast}) == len(cast), key
+    if "file" in entry:
+        filename = entry["file"]
+        assert re.fullmatch(r"[a-zA-Z0-9_-]+\.(?:png|jpg)", filename)
+        data = (root / "catalog/covers" / filename).read_bytes()
+        assert data.startswith((b"\x89PNG", b"\xff\xd8")) and len(data) <= 2_000_000
+        assert entry["image"].startswith(("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/"))
+        files.add(filename)
+assert files == {p.name for p in (root / "catalog/covers").iterdir() if p.is_file()}
+characters = {titles[key] for key, entry in art.items() if entry.get("names")}
+for rows in index.values():
+    for key, _ in rows[:5]:
+        assert art[key].get("file") and art[key].get("names"), key
+gta6 = next(key for key, title in index["ps5"] if title == "Grand Theft Auto VI")
+assert {"Jason", "Lucia"} <= set(art[gta6]["names"])
+print(len(files), "packaged images,", len(characters), "titles with a roster")

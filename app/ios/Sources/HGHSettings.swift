@@ -23,7 +23,23 @@ enum GameProfiles {
     }
     static func cast(_ id:String) -> [String:String] {
         UserDefaults.standard.dictionary(forKey:"hgh.cast."+id) as? [String:String]
-            ?? featured.first { $0.id == id }?.cast ?? [:]
+            ?? catalogCast(id)
+    }
+    static func nextVoice(_ index:Int) -> String {
+        let voice = DirectVoice.names[1 + index % (DirectVoice.names.count - 1)]
+        return voice.components(separatedBy:" · ").last ?? "Minh Quân"
+    }
+    // Reopen a catalog entry with its complete roster, retaining the player's
+    // existing assignments. A profile's own deletions persist until reselected.
+    static func catalogCast(_ id:String) -> [String:String] {
+        var cast = UserDefaults.standard.dictionary(forKey:"hgh.cast."+id) as? [String:String] ?? [:]
+        var seen = Set(cast.keys.map { $0.lowercased() })
+        let featuredCast = featured.first { $0.id == id }?.cast ?? [:]
+        let names = (GameArtwork.library[id]?.names ?? []) + featuredCast.keys.sorted()
+        for name in names where cast.count < 128 && seen.insert(name.lowercased()).inserted {
+            cast[name] = featuredCast[name] ?? nextVoice(cast.count)
+        }
+        return cast
     }
     static func style(_ id:String) -> String {
         UserDefaults.standard.string(forKey:"hgh.style."+id) ?? "natural"

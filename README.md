@@ -20,7 +20,13 @@ Mở **Ghép và chơi PS4 / PS5 → Thử H.264 và Vietsub**. Ứng dụng l�
 
 ## Chọn game và chiều màn hình
 
-Ứng dụng mở theo chiều dọc. Trong phần ghép PS, chọn **Kho game**, chọn hệ máy rồi tìm tên. [Danh mục đóng gói sẵn](app/catalog/SOURCES.md) gồm 8.822 mục tính theo từng hệ máy, với sáu hồ sơ có thông tin nhân vật và hướng dẫn. Mỗi game lưu cấu hình tay cầm và phong cách dịch riêng. Có thể chọn dọc hoặc ngang trước khi chơi hoặc đổi trong phiên. Kết thúc phiên để trở về chiều dọc.
+Mở **Kho game**, chọn **PS4** hoặc **PS5** rồi tìm tựa game. Có 3.610 mục PS4 và 1.153 mục PS5, tương ứng 4.298 tên riêng sau khi gộp theo tên. Các mục mô tả trò chơi, không bao gồm tệp cài game.
+
+- Tìm **GTA 6** trên PS5, mở **Grand Theft Auto VI** để xem ảnh bìa và tên nhân vật. Trên iPhone chạm tên để đặt giọng. Trên Android dùng **Chọn game và gán giọng**. Khi chọn lại game, phân vai đã chỉnh được giữ lại.
+- Một số ảnh bìa đã đóng gói sẵn, các ảnh khác dùng Wikipedia và Wikimedia nếu có dữ liệu. Ảnh và tên có thể khác giữa các phiên bản. Đối với game thiếu tên nhân vật, nhập tên trong phụ đề hoặc dùng **Tìm nhân vật bằng Gemini**. Việc tra cứu gửi tên game và hệ máy đến Google bằng khóa cá nhân, có thể phát sinh phí. Kiểm tra gợi ý trước khi lưu.
+- [Nguồn dữ liệu](app/catalog/SOURCES.md) và danh sách nhân vật chưa bao quát mọi nhân vật hoặc ngôn ngữ. Sáu hồ sơ còn có menu và hướng dẫn chơi bằng tiếng Việt. Kiểm tra quyền sử dụng hình ảnh với nhà phát hành trước khi phân phối thương mại.
+
+Ứng dụng mở theo chiều dọc. Có thể chọn dọc hoặc ngang trước khi chơi hoặc đổi trong phiên. Kết thúc phiên để trở về chiều dọc. Mục kết nối Xbox vẫn nằm trên màn hình chính.
 
 ## Cách dịch
 

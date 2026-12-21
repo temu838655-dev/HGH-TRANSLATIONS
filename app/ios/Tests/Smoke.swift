@@ -115,6 +115,50 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout:5))
         XCTAssertEqual(title.label,"Kết quả đầu tiên · Astro Bot")
     }
+    func testGameCastAndCover() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let library = app.buttons["Kho game"]
+        XCTAssertTrue(library.waitForExistence(timeout:20))
+        if !library.isHittable { app.swipeUp() }
+        library.tap()
+        let search = app.textFields["gameSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout:10))
+        XCTAssertTrue(app.buttons["PS4"].exists)
+        XCTAssertTrue(app.buttons["PS5"].exists)
+        XCTAssertFalse(app.buttons["Xbox One"].exists)
+        XCTAssertFalse(app.buttons["Xbox Series"].exists)
+        let rows = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@", "catalogRow."))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout:8))
+        try capture("library.png")
+        search.tap()
+        search.typeText("GTA 6\n")
+        let game = app.buttons.matching(NSPredicate(format:"label == %@", "Grand Theft Auto VI")).firstMatch
+        XCTAssertTrue(game.waitForExistence(timeout:10))
+        if !game.isHittable { app.swipeUp() }
+        game.tap()
+        let all = app.descendants(matching:.any)
+        for prefix in ["cast.Jason", "cast.Lucia"] {
+            let actor = all.matching(NSPredicate(format:"identifier BEGINSWITH %@",prefix)).firstMatch
+            XCTAssertTrue(actor.waitForExistence(timeout:8),prefix)
+        }
+        XCTAssertTrue(all.matching(identifier:"gameCover").firstMatch.waitForExistence(timeout:8))
+        try capture("catalog.png")
+        let jason = all.matching(NSPredicate(format:"identifier BEGINSWITH %@", "cast.Jason")).firstMatch
+        jason.tap()
+        XCTAssertTrue(app.buttons["Nghe thử giọng trên thiết bị"].waitForExistence(timeout:8))
+    }
+
+    private func capture(_ filename:String) throws {
+        let shot = XCUIScreen.main.screenshot()
+        let copy = XCTAttachment(screenshot:shot)
+        copy.name = filename
+        copy.lifetime = .keepAlways
+        add(copy)
+        let folder = try FileManager.default.url(for:.documentDirectory, in:.userDomainMask,
+                                                 appropriateFor:nil,create:true)
+        try shot.pngRepresentation.write(to:folder.appendingPathComponent(filename))
+    }
     func testVietnamese() {
         let app = XCUIApplication()
         app.launch()

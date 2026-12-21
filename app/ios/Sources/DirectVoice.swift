@@ -3,7 +3,7 @@ import AVFoundation
 
 @MainActor final class DirectVoice: ObservableObject {
     static let shared = DirectVoice()
-    static let names = ["Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"]
+    nonisolated static let names = ["Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh"]
     @Published var address = "" {
         didSet { if address != oldValue { token = ""; enabled = false } }
     }

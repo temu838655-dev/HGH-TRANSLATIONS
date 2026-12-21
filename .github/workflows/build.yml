@@ -123,7 +123,10 @@ jobs:
           api-level: 33
           arch: x86_64
           disable-animations: true
-          script: gradle -p app/android connectedDebugAndroidTest
+          script: |
+            gradle -p app/android connectedDebugAndroidTest
+            adb pull /sdcard/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png || echo "No catalog screenshot"
+            adb pull /sdcard/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png || echo "No cast screenshot"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -187,3 +190,17 @@ jobs:
             app/ios/preview.png
             app/ios/out/Build/Products/Debug-iphonesimulator/HGH.app
       - run: xcodebuild test -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+
+      - if: always() && env.SIM_ID != ''
+        name: Collect game catalog previews
+        run: |
+          for name in library.png catalog.png; do
+            find "$HOME/Library/Developer/CoreSimulator/Devices/$SIM_ID/data/Containers/Data/Application" -path "*/Documents/$name" -exec cp {} "$name" \;
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SIM_ID != ''
+        with:
+          name: HGH-iOS-catalog
+          path: |
+            app/ios/library.png
+            app/ios/catalog.png
