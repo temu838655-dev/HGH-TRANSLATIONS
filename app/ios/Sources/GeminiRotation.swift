@@ -117,9 +117,9 @@ struct GeminiRotation: Codable, Equatable {
                 return false
             }
             entries[index].retryAt = max(entries[index].retryAt ?? .distantPast,until)
-        } else if [400,401,403].contains(status),
+        } else if [400,401,403].contains(status) && (
                   !reasons.isDisjoint(with:["API_KEY_INVALID","API_KEY_EXPIRED","API_KEY_REVOKED"]) ||
-                  ["api key not valid","invalid api key","api key expired","api key has been revoked"].contains(where:{ message.contains($0) }) {
+                  ["api key not valid","invalid api key","api key expired","api key has been revoked"].contains(where:{ message.contains($0) })) {
             entries[index].revoked = true
         } else {
             return false
