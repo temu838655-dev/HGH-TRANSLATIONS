@@ -216,13 +216,13 @@ struct PlayView: View {
     @AppStorage("hgh.ps5") private var ps5 = true
     @State private var account = ""
     @State private var code = ""
-    @State private var quality = 720
-    @State private var fps = 30
+    @State private var quality = { let value = UserDefaults.standard.integer(forKey:"hgh.connect.quality"); return value == 0 ? 720 : value }()
+    @State private var fps = { let value = UserDefaults.standard.integer(forKey:"hgh.connect.fps"); return value == 0 ? 30 : value }()
     @State private var showPad = true
     @State private var landscape = false
     @State private var bitrate = ""
-    @State private var wan = ""
-    @State private var mesh = ""
+    @State private var wan = UserDefaults.standard.string(forKey:"hgh.connect.wan") ?? ""
+    @State private var mesh = UserDefaults.standard.string(forKey:"hgh.connect.vpn") ?? ""
     @State private var autoRetry = true
     func connect(_ pairing: Bool) {
         player.padProfile = PadProfile.load(player.live.game)

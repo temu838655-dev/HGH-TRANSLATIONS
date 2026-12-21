@@ -59,6 +59,7 @@ struct Home: View {
     @State private var sheet: DashboardPage?
     @State private var showPlay = false
     @State private var showXbox = false
+    @State private var showConnect = false
     @State private var addresses: [String] = []
     @State private var ip = ""
 
@@ -163,7 +164,7 @@ struct Home: View {
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }.padding(.horizontal, 5)
             }.accessibilityLabel("Tìm PlayStation")
-            Button { showPlay = true } label: {
+            Button { showConnect = true } label: {
                 HStack(spacing: 9) {
                     Image(systemName: paired ? "play.fill" : "link")
                     Text(paired ? "Chơi trên \(model)" : "Ghép và chơi PS4 / PS5")
@@ -267,6 +268,7 @@ struct Home: View {
         .preferredColorScheme(.dark)
         .sheet(item: $sheet) { route in page(route).tint(sun) }
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }
+        .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard() }
         .fullScreenCover(isPresented:$showXbox) { XboxView() }
         .onAppear(perform:reloadAddresses)
         .onChange(of: ps5) { _ in ip = ""; reloadAddresses() }
