@@ -3,6 +3,10 @@ on:
   push:
     paths-ignore: ['native-core/deps.sh', '.github/workflows/core.yml', '.gitignore']
   workflow_dispatch:
+# Keep only the newest mobile build per branch to avoid starving macOS/Android runners.
+concurrency:
+  group: mobile-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
