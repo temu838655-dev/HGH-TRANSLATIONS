@@ -1,0 +1,300 @@
+import SwiftUI
+import Network
+import Darwin
+
+// A single, opt-in Wi-Fi listener. Its connection callbacks and session state
+// are serialized on the main queue. No captions, codes or tickets go to disk.
+@MainActor final class TvSender: ObservableObject {
+    static let shared = TvSender()
+    @Published private(set) var base: URL?
+    @Published private(set) var status = ""
+    @Published private(set) var running = false
+    @Published private(set) var pending = ""
+    @Published private(set) var approved = false
+
+    private var listener: NWListener?
+    private var connections: [UUID:NWConnection] = [:]
+    private var timer: Timer?
+    private var page = Data()
+    private var ticket = ""
+    private var expires = 0.0
+    private var seq = 0
+    private var latest = ""
+    private var visibleUntil = 0.0
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    private init() {}
+
+    // Select only the phone's Wi-Fi IPv4 interface. Never use the cellular
+    // or VPN address, and do not fall back to an all-interfaces listener.
+    private static func wifi() -> String? {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0, let head = first else { return nil }
+        defer { freeifaddrs(head) }
+        var item: UnsafeMutablePointer<ifaddrs>? = head
+        while let node = item {
+            let entry = node.pointee
+            item = entry.ifa_next
+            guard let addr = entry.ifa_addr, addr.pointee.sa_family == sa_family_t(AF_INET),
+                  String(cString:entry.ifa_name) == "en0" else { continue }
+            var name = [CChar](repeating:0, count:Int(NI_MAXHOST))
+            if getnameinfo(addr,socklen_t(addr.pointee.sa_len),&name,socklen_t(name.count),nil,0,NI_NUMERICHOST) == 0 {
+                return String(cString:name)
+            }
+        }
+        return nil
+    }
+
+    func start() {
+        guard !running else { return }
+        guard let ip = Self.wifi(), let address = IPv4Address(ip) else {
+            status = "Hãy kết nối điện thoại với Wi-Fi của TV."
+            return
+        }
+        guard let resource = Bundle.main.url(forResource:"tv-pair",withExtension:"html"),
+              let html = try? Data(contentsOf:resource), !html.isEmpty else {
+            status = "Thiếu trang ghép TV trong bản ứng dụng này."
+            return
+        }
+        do {
+            let parameters = NWParameters.tcp
+            parameters.requiredInterfaceType = .wifi
+            parameters.requiredLocalEndpoint = .hostPort(host:.ipv4(address),port:.any)
+            let server = try NWListener(using:parameters)
+            listener = server
+            page = html
+            running = true
+            status = "Đang mở kết nối Wi-Fi…"
+            server.stateUpdateHandler = { [weak self,weak server] state in
+                Task { @MainActor in
+                    guard let self, let server, server === self.listener else { return }
+                    switch state {
+                    case .ready:
+                        guard let port = server.port, let url = URL(string:"http://\(ip):\(port.rawValue)") else {
+                            self.stop("Không lấy được địa chỉ Wi-Fi.")
+                            return
+                        }
+                        self.base = url
+                        self.status = "Đang chờ TV yêu cầu ghép nối."
+                    case .failed(_), .cancelled:
+                        self.stop("Không mở được kết nối. Kiểm tra quyền Mạng cục bộ của ứng dụng.")
+                    case .waiting(_):
+                        self.status = "Đang chờ mạng Wi-Fi và quyền Mạng cục bộ…"
+                    default: break
+                    }
+                }
+            }
+            server.newConnectionHandler = { [weak self,weak server] connection in
+                Task { @MainActor in
+                    guard let self, let server, server === self.listener else { connection.cancel(); return }
+                    self.accept(connection)
+                }
+            }
+            server.start(queue:.main)
+            timer = Timer.scheduledTimer(withTimeInterval:2,repeats:true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.running else { return }
+                    guard Self.wifi() == ip else {
+                        self.stop("Đã đổi mạng Wi-Fi. Hãy ghép lại TV.")
+                        return
+                    }
+                    self.expirePending()
+                }
+            }
+        } catch { stop("Không thể mở máy chủ TV trên Wi-Fi.") }
+    }
+
+    func stop(_ message:String = "Đã dừng chia sẻ.") {
+        timer?.invalidate()
+        timer = nil
+        listener?.cancel()
+        listener = nil
+        for connection in connections.values { connection.cancel() }
+        connections.removeAll()
+        page = Data()
+        base = nil
+        running = false
+        disconnect(message)
+    }
+
+    func disconnect(_ message:String = "Đã ngắt TV. Có thể ghép lại.") {
+        pending = ""
+        approved = false
+        ticket = ""
+        latest = ""
+        visibleUntil = 0
+        expires = 0
+        seq = 0
+        status = message
+    }
+
+    private func expirePending() {
+        if !pending.isEmpty && now >= expires {
+            disconnect("Mã đã hết hạn. Hãy yêu cầu mã mới trên TV.")
+        }
+    }
+
+    func approve(_ code:String) {
+        expirePending()
+        guard !pending.isEmpty, code == pending else { return }
+        pending = ""
+        approved = true
+        status = "Đã ghép TV. Có thể đóng bảng này và bắt đầu chơi."
+    }
+
+    func send(_ line:String) {
+        guard approved else { return }
+        latest = String(line.prefix(4096))
+        seq += 1
+        visibleUntil = now + 6
+    }
+
+    private static func style() -> [String:Any] {
+        let d = UserDefaults.standard
+        let scale = d.object(forKey:"hgh.size") as? Double ?? 1
+        let width = d.object(forKey:"hgh.caption.stroke") as? Double ?? 1
+        let fill = d.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
+        let edge = d.integer(forKey:"hgh.caption.edge")
+        return ["size":min(200,max(50,Int((scale*100).rounded()))),
+                "color":String(format:"#%06X",fill & 0xffffff),
+                "outline":String(format:"#%06X",edge & 0xffffff),
+                "width":min(8,max(0,Int(width.rounded())))]
+    }
+
+    private func accept(_ connection:NWConnection) {
+        guard connections.count < 16, base != nil else { connection.cancel(); return }
+        let id = UUID()
+        connections[id] = connection
+        connection.start(queue:.main)
+        DispatchQueue.main.asyncAfter(deadline:.now()+5) { [weak self] in self?.close(id) }
+        read(id,Data())
+    }
+
+    private func close(_ id:UUID) {
+        connections.removeValue(forKey:id)?.cancel()
+    }
+
+    private func read(_ id:UUID, _ buffer:Data) {
+        connections[id]?.receive(minimumIncompleteLength:1,maximumLength:8192) { [weak self] chunk,_,done,error in
+            Task { @MainActor in
+                guard let self, self.connections[id] != nil else { return }
+                guard error == nil, let chunk, !chunk.isEmpty else { self.close(id); return }
+                let bytes = buffer + chunk
+                guard bytes.count <= 16384 else { self.reply(id,403); return }
+                guard let separator = bytes.range(of:Data("\r\n\r\n".utf8)) else {
+                    if done { self.reply(id,403) } else { self.read(id,bytes) }
+                    return
+                }
+                let headers = String(decoding:bytes[..<separator.lowerBound],as:UTF8.self).components(separatedBy:"\r\n")
+                let line = headers.first?.split(separator:" ") ?? []
+                guard line.count == 3, line[2] == "HTTP/1.1" || line[2] == "HTTP/1.0" else {
+                    self.reply(id,403); return
+                }
+                var length:Int?
+                for header in headers.dropFirst() {
+                    let parts = header.split(separator:":",maxSplits:1,omittingEmptySubsequences:false)
+                    guard parts.count == 2 else { self.reply(id,403); return }
+                    let key = parts[0].trimmingCharacters(in:.whitespaces).lowercased()
+                    if key == "transfer-encoding" { self.reply(id,403); return }
+                    if key == "content-length" {
+                        guard length == nil, let n = Int(parts[1].trimmingCharacters(in:.whitespaces)),
+                              (0...256).contains(n) else { self.reply(id,403); return }
+                        length = n
+                    }
+                }
+                if bytes.count < separator.upperBound + (length ?? 0) {
+                    if done { self.reply(id,403) } else { self.read(id,bytes) }
+                    return
+                }
+                let body = Data(bytes[separator.upperBound...])
+                guard body.count == (length ?? 0) else { self.reply(id,403); return }
+                self.route(id,String(line[0]),String(line[1]),body)
+            }
+        }
+    }
+
+    private func route(_ id:UUID,_ method:String,_ target:String,_ body:Data) {
+        guard target.hasPrefix("/"), let url = URLComponents(string:target), url.host == nil,
+              url.fragment == nil, ["/","/tv/pair","/tv/caption","/tv/disconnect"].contains(url.path)
+        else { reply(id,404); return }
+        if method == "OPTIONS" { reply(id,204); return }
+        if method == "GET" && (url.path == "/" || url.path == "/tv/pair") {
+            reply(id,200,page,"text/html"); return
+        }
+        if method == "POST" && !body.isEmpty {
+            guard let object = (try? JSONSerialization.jsonObject(with:body)) as? [String:Any], object.isEmpty
+            else { reply(id,403); return }
+        }
+        expirePending()
+        if method == "POST" && url.path == "/tv/pair" {
+            guard ticket.isEmpty else { reply(id,403); return }
+            ticket = (0..<24).map { _ in String(format:"%02x",Int.random(in:0...255)) }.joined()
+            pending = String(format:"%08d",Int.random(in:0...99999999))
+            expires = now + 180
+            status = "Kiểm tra đủ 8 chữ số trên TV trước khi xác nhận."
+            json(id,["code":pending,"session":ticket])
+            return
+        }
+        guard !ticket.isEmpty, let query = url.queryItems, query.count == 1,
+              query[0].name == "session", query[0].value == ticket else { reply(id,403); return }
+        if method == "POST" && url.path == "/tv/disconnect" {
+            disconnect()
+            json(id,["ok":true])
+        } else if method == "GET" && url.path == "/tv/caption" {
+            guard approved else { json(id,["ready":false]); return }
+            if !latest.isEmpty && now >= visibleUntil { latest = ""; seq += 1 }
+            json(id,["ready":true,"seq":seq,"text":latest,"style":Self.style()])
+        } else { reply(id,404) }
+    }
+
+    private func json(_ id:UUID, _ object:[String:Any]) {
+        guard let body = try? JSONSerialization.data(withJSONObject:object) else { reply(id,403); return }
+        reply(id,200,body)
+    }
+
+    private func reply(_ id:UUID,_ code:Int,_ body:Data = Data(),_ type:String = "application/json") {
+        let reason = [200:"OK",204:"No Content",403:"Forbidden",404:"Not Found"][code] ?? "Error"
+        let headers = ["HTTP/1.1 \(code) \(reason)", "Content-Type: \(type); charset=utf-8",
+                       "Content-Length: \(body.count)", "Cache-Control: no-store", "Connection: close",
+                       "Referrer-Policy: no-referrer", "X-Content-Type-Options: nosniff",
+                       "Access-Control-Allow-Origin: *", "Access-Control-Allow-Methods: GET, POST, OPTIONS",
+                       "Access-Control-Allow-Headers: Content-Type", "Access-Control-Allow-Private-Network: true",
+                       "", ""].joined(separator:"\r\n")
+        connections[id]?.send(content:Data(headers.utf8)+body,completion:.contentProcessed { [weak self] _ in
+            Task { @MainActor in self?.close(id) }
+        })
+    }
+}
+
+@MainActor struct TVPairing: View {
+    @ObservedObject private var sender = TvSender.shared
+
+    var body: some View {
+        Section("Phụ đề trên TV") {
+            Text("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ ghép và phụ đề truyền qua HTTP không mã hóa. Người có quyền quan sát mạng có thể đọc được.")
+                .font(.footnote).foregroundStyle(.secondary)
+            if sender.running {
+                if let host = sender.base {
+                    Text("Mở địa chỉ này trong trình duyệt TV hoặc nhập vào ứng dụng TV khi cả hai thiết bị cùng mạng Wi-Fi.")
+                    Text(host.absoluteString).font(.headline.monospaced()).foregroundStyle(.orange).textSelection(.enabled)
+                }
+                if !sender.pending.isEmpty {
+                    let code = sender.pending
+                    Text(code).font(.largeTitle.monospacedDigit().bold()).privacySensitive()
+                    Text("Mã có hiệu lực 3 phút. Chỉ xác nhận nếu mã trên TV của bạn trùng khớp.")
+                    Button("Mã trùng khớp · Ghép TV") { sender.approve(code) }
+                    Button("Từ chối",role:.destructive) { sender.disconnect("Đã từ chối yêu cầu ghép.") }
+                }
+                if sender.approved {
+                    Button("Gửi thử") { sender.send("Xin chào! Phụ đề tiếng Việt đã sẵn sàng.") }
+                    Button("Ngắt kết nối",role:.destructive) { sender.disconnect() }
+                }
+                Button("Dừng chia sẻ",role:.destructive) { sender.stop() }
+            } else {
+                Button("Bật chia sẻ qua Wi-Fi") { sender.start() }
+            }
+            if !sender.status.isEmpty { Text(sender.status).font(.callout) }
+            Text("Giữ ứng dụng mở khi chơi. Khi đã ghép, TV nhận phụ đề game và video web. Trình duyệt TV không tự hiển thị đè lên nguồn HDMI.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}

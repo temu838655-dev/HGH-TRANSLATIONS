@@ -1,0 +1,211 @@
+package vn.hgh;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** One store shared by translation, character lookup and all players. Network I/O never holds its monitor. */
+final class GeminiKeys {
+    static final int MAX=8;
+    private final String alias;
+    private final SharedPreferences prefs;
+    private static GeminiKeys shared;
+    static synchronized GeminiKeys get(Context c){
+        if(shared==null)shared=new GeminiKeys(c.getApplicationContext(),"hgh.gemini.personal.v1");
+        return shared;
+    }
+    GeminiKeys(Context context,String alias){
+        this.alias=alias;
+        prefs=context.getSharedPreferences(alias,Context.MODE_PRIVATE);
+    }
+    boolean has(){return prefs.contains("encrypted")||!prefs.getString("ids","").isEmpty();}
+    private KeyStore store()throws Exception{
+        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        return ks;
+    }
+    // Version 1 used unprefixed "encrypted" and "nonce". Keep that sealed
+    // record in place as slot zero, including if the first update is a removal.
+    private List<String> ids(){
+        List<String> ids=new ArrayList<>();
+        if(prefs.contains("encrypted"))ids.add("");
+        String extra=prefs.getString("ids","");
+        if(!extra.isEmpty())ids.addAll(Arrays.asList(extra.split(",")));
+        return ids;
+    }
+    private static String encodedIds(List<String> ids){
+        List<String> extras=new ArrayList<>(ids);
+        extras.remove("");
+        return String.join(",",extras);
+    }
+    private String read(String id)throws Exception{
+        Cipher aes=Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] iv=Base64.decode(prefs.getString(id+"nonce",""),Base64.NO_WRAP);
+        aes.init(Cipher.DECRYPT_MODE,store().getKey(alias,null),new GCMParameterSpec(128,iv));
+        if(!id.isEmpty())aes.updateAAD(id.getBytes(StandardCharsets.UTF_8));
+        byte[] encrypted=Base64.decode(prefs.getString(id+"encrypted",""),Base64.NO_WRAP);
+        return new String(aes.doFinal(encrypted),StandardCharsets.UTF_8);
+    }
+    synchronized boolean add(String value)throws Exception{
+        if(!value.matches("[A-Za-z0-9_-]{20,256}"))throw new IllegalArgumentException();
+        List<String> ids=ids();
+        for(String id:ids)if(read(id).equals(value))return false;
+        if(ids.size()>=MAX)throw new IllegalStateException();
+        KeyStore ks=store();
+        if(!ks.containsAlias(alias)){
+            KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
+            gen.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+            gen.generateKey();
+        }
+        String id=UUID.randomUUID().toString()+".";
+        Cipher aes=Cipher.getInstance("AES/GCM/NoPadding");
+        aes.init(Cipher.ENCRYPT_MODE,ks.getKey(alias,null));
+        aes.updateAAD(id.getBytes(StandardCharsets.UTF_8));
+        byte[] encrypted=aes.doFinal(value.getBytes(StandardCharsets.UTF_8));
+        ids.add(id);
+        if(!prefs.edit().putString("ids",encodedIds(ids))
+                .putString(id+"encrypted",Base64.encodeToString(encrypted,Base64.NO_WRAP))
+                .putString(id+"nonce",Base64.encodeToString(aes.getIV(),Base64.NO_WRAP)).commit())throw new IOException();
+        return true;
+    }
+    synchronized void remove(String id)throws Exception{
+        List<String> ids=ids();
+        if(!ids.remove(id))return;
+        if(ids.isEmpty()){clear();return;}
+        SharedPreferences.Editor update=prefs.edit().putString("ids",encodedIds(ids))
+                .remove(id+"encrypted").remove(id+"nonce").remove(id+"until");
+        if(id.equals(prefs.getString("active",null)))update.remove("active");
+        if(!update.commit())throw new IOException();
+    }
+    synchronized void clear()throws Exception{
+        try{store().deleteEntry(alias);}
+        finally{if(!prefs.edit().clear().commit())throw new IOException();}
+    }
+
+    static final class Summary {
+        final String id,mask;
+        final long until;
+        final boolean active;
+        Summary(String id,String mask,long until,boolean active){
+            this.id=id;this.mask=mask;this.until=until;this.active=active;
+        }
+        String state(long now){
+            if(until==Long.MAX_VALUE)return "Khóa không hợp lệ";
+            if(until>now)return "Chờ "+((until-now+999)/1000)+" giây";
+            return active?"Đang dùng":"Sẵn sàng";
+        }
+    }
+    private long until(String id){
+        return Math.max(prefs.getLong("globalUntil",0),prefs.getLong(id+"until",0));
+    }
+    private String available(List<String> eligible){
+        List<String> order=ids();
+        int count=order.size();
+        if(count==0)return null;
+        int offset=Math.max(0,order.indexOf(prefs.getString("active",null)));
+        long now=System.currentTimeMillis();
+        for(int i=0;i<count;i++){
+            String id=order.get((offset+i)%count);
+            if(eligible.contains(id)&&until(id)<=now)return id;
+        }
+        return null;
+    }
+    synchronized List<Summary> summaries()throws Exception{
+        List<Summary> result=new ArrayList<>();
+        List<String> ids=ids();
+        String active=available(ids);
+        for(String id:ids){
+            String value=read(id);
+            result.add(new Summary(id,"•••• "+value.substring(value.length()-4),until(id),id.equals(active)));
+        }
+        return result;
+    }
+
+    // Never retain provider error messages. They may echo request data.
+    static final class Refusal extends IOException {
+        final long until;
+        final boolean global;
+        Refusal(long until,boolean global){this.until=until;this.global=global;}
+    }
+    private static long retryAt(String header,long now){
+        if(header==null)return 0;
+        try{
+            long seconds=Long.parseLong(header.trim());
+            return Math.addExact(now,Math.multiplyExact(1000L,seconds));
+        }catch(RuntimeException ignored){
+            try{return ZonedDateTime.parse(header.trim(),DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli();}
+            catch(RuntimeException malformed){return 0;}
+        }
+    }
+    static IOException failure(int code,String retryAfter,JSONObject response,long now){
+        JSONObject error=response.optJSONObject("error");
+        JSONArray details=error==null?null:error.optJSONArray("details");
+        long wait=retryAt(retryAfter,now);
+        boolean global=error!=null&&"UNAVAILABLE".equals(error.optString("status"));
+        String message=error==null?"":error.optString("message").toLowerCase(Locale.ROOT);
+        global|=message.contains("overloaded")||message.contains("global rate limit");
+        boolean invalid=message.contains("api key not valid")||message.contains("invalid api key")
+                ||message.contains("api key expired")||message.contains("api key has been revoked");
+        for(int i=0;details!=null&&i<details.length();i++){
+            JSONObject info=details.optJSONObject(i);
+            if(info==null)continue;
+            String reason=info.optString("reason");
+            if(reason.equals("API_KEY_INVALID")||reason.equals("API_KEY_EXPIRED")||reason.equals("API_KEY_REVOKED"))invalid=true;
+            if(reason.equals("SERVICE_UNAVAILABLE")||reason.equals("SERVICE_OVERLOADED")||reason.equals("GLOBAL_RATE_LIMIT_EXCEEDED")
+                    ||reason.equals("SERVICE_RATE_LIMIT_EXCEEDED"))global=true;
+            String delay=info.optString("retryDelay","");
+            if(delay.matches("[0-9]{1,10}(\\.[0-9]{1,9})?s")){
+                double seconds=Double.parseDouble(delay.substring(0,delay.length()-1));
+                wait=Math.max(wait,now+(long)Math.ceil(seconds*1000));
+            }
+        }
+        if(code==429)return new Refusal(wait>now?wait:now+60000L,global);
+        if((code==400||code==401||code==403)&&invalid)return new Refusal(Long.MAX_VALUE,false);
+        return new IOException("Gemini HTTP "+code);
+    }
+    interface Request {String send(String credential)throws Exception;}
+    String execute(Request request)throws Exception{
+        List<String> remaining;
+        synchronized(this){remaining=ids();}
+        while(!remaining.isEmpty()){
+            String id,credential;
+            synchronized(this){
+                id=available(remaining);
+                if(id==null)break;
+                remaining.remove(id);
+                credential=read(id);
+                if(!id.equals(prefs.getString("active",null)))prefs.edit().putString("active",id).apply();
+            }
+            try{
+                return request.send(credential);
+            }catch(Refusal limit){
+                synchronized(this){
+                    List<String> current=ids();
+                    if(!current.contains(id))throw limit;
+                    String field=limit.global?"globalUntil":id+"until";
+                    prefs.edit().putLong(field,Math.max(limit.until,prefs.getLong(field,0))).apply();
+                    String next=available(current);
+                    if(next!=null&&id.equals(prefs.getString("active",null)))
+                        prefs.edit().putString("active",next).apply();
+                }
+                if(limit.global)throw limit;
+            }
+        }
+        throw new IOException("Gemini unavailable");
+    }
+}

@@ -1,0 +1,302 @@
+package vn.hgh;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.Locale;
+import org.json.JSONObject;
+
+/** A foreground app's ephemeral IPv4 Wi-Fi listener. No saved client or account. */
+final class TvSender {
+    private static volatile TvSender running;
+    private static volatile boolean starting;
+    private static volatile String notice="";
+    private final ServerSocket server;
+    private final String url;
+    private final byte[] page;
+    private final Session session;
+    private final LinkAddress address;
+
+    private TvSender(Context app,LinkAddress address)throws IOException{
+        this.address=address;
+        session=new Session(SettingsPanel.prefs(app));
+        try(InputStream in=app.getAssets().open("tv-pair.html")){
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] bytes=new byte[8192];
+            int len;
+            while((len=in.read(bytes))!=-1)out.write(bytes,0,len);
+            page=out.toByteArray();
+        }
+        server=new ServerSocket(0,6,address.getAddress());
+        url="http://"+address.getAddress().getHostAddress()+":"+server.getLocalPort();
+    }
+
+    static void settings(Activity owner,LinearLayout group){
+        TextView info=new TextView(owner);
+        info.setText("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ, mã phiên và phụ đề được truyền qua HTTP không mã hóa. Dừng chia sẻ sau khi chơi.");
+        info.setTextColor(0xffdfd5c6);
+        info.setTextSize(15);
+        group.addView(info);
+        TextView status=new TextView(owner);
+        status.setTextSize(17);
+        status.setTextColor(0xffffd48e);
+        status.setTextIsSelectable(true);
+        status.setPadding(0,24,0,24);
+        group.addView(status);
+        Button start=button(owner,group,"Bật chia sẻ qua Wi-Fi");
+        Button approve=button(owner,group,"Mã trùng khớp · Kết nối");
+        Button test=button(owner,group,"Gửi phụ đề thử");
+        Button stop=button(owner,group,"Ngắt kết nối và dừng chia sẻ");
+        class Panel implements Runnable,View.OnAttachStateChangeListener {
+            String shown;
+            public void run(){
+                status.removeCallbacks(this);
+                TvSender tv=running;
+                String message=starting?"Đang mở chia sẻ…":notice;
+                shown=null;
+                boolean paired=false;
+                if(tv!=null){
+                    message="Mở trình duyệt TV cùng Wi-Fi và nhập\n"+tv.url+"\n\n";
+                    synchronized(tv.session){
+                        tv.session.expire(SystemClock.elapsedRealtime());
+                        paired=tv.session.approved;
+                        shown=paired?null:tv.session.code;
+                    }
+                    if(paired)message+="Đã kết nối TV. Hãy thử một câu phụ đề.";
+                    else if(shown!=null)message+="Mã trên TV phải là "+shown+". Chỉ xác nhận nếu hai mã giống nhau.";
+                    else message+="Đang chờ yêu cầu từ TV…";
+                }
+                if(!status.getText().toString().equals(message))status.setText(message);
+                start.setVisibility(tv==null&&!starting?View.VISIBLE:View.GONE);
+                approve.setVisibility(shown!=null?View.VISIBLE:View.GONE);
+                test.setVisibility(paired?View.VISIBLE:View.GONE);
+                stop.setVisibility(tv!=null?View.VISIBLE:View.GONE);
+                if(status.isAttachedToWindow())status.postDelayed(this,500);
+            }
+            public void onViewAttachedToWindow(View v){run();}
+            public void onViewDetachedFromWindow(View v){status.removeCallbacks(this);}
+        }
+        Panel panel=new Panel();
+        status.addOnAttachStateChangeListener(panel);
+        start.setOnClickListener(v->{start(owner.getApplicationContext());panel.run();});
+        approve.setOnClickListener(v->{
+            TvSender tv=running;
+            if(tv!=null)tv.session.approve(panel.shown,SystemClock.elapsedRealtime());
+            panel.run();
+        });
+        test.setOnClickListener(v->send(owner,"Xin chào! Phụ đề tiếng Việt đã sẵn sàng."));
+        stop.setOnClickListener(v->{
+            TvSender tv=running;
+            if(tv!=null){
+                tv.session.clear();
+                notice="Đã dừng chia sẻ.";
+                running=null;
+                try{tv.server.close();}catch(IOException ignored){}
+            }
+            panel.run();
+        });
+        panel.run();
+    }
+
+    private static Button button(Activity owner,LinearLayout group,String label){
+        Button button=new Button(owner);
+        button.setAllCaps(false);
+        button.setText(label);
+        group.addView(button);
+        return button;
+    }
+
+    private static LinkAddress wifi(Context app){
+        ConnectivityManager cm=app.getSystemService(ConnectivityManager.class);
+        Network network=cm.getActiveNetwork();
+        if(network==null)return null;
+        NetworkCapabilities caps=cm.getNetworkCapabilities(network);
+        if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                ||caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))return null;
+        LinkProperties links=cm.getLinkProperties(network);
+        if(links!=null)for(LinkAddress a:links.getLinkAddresses()){
+            if(a.getAddress() instanceof Inet4Address&&a.getAddress().isSiteLocalAddress()&&a.getPrefixLength()>0)return a;
+        }
+        return null;
+    }
+
+    private static void start(Context app){
+        if(starting||running!=null)return;
+        starting=true;
+        new Thread(()->{
+            TvSender tv=null;
+            try{
+                LinkAddress a=wifi(app);
+                if(a==null){notice="Hãy kết nối Wi-Fi riêng có IPv4 và tắt VPN trước khi chia sẻ.";return;}
+                tv=new TvSender(app,a);
+                running=tv;
+                starting=false;
+                tv.serve(app);
+            }catch(IOException|RuntimeException error){
+                if(tv==null||running==tv)notice="Không mở được chia sẻ TV. Kiểm tra mạng Wi-Fi.";
+            }finally{
+                if(tv==null)starting=false;
+                else{
+                    if(running==tv)running=null;
+                    tv.session.clear();
+                    try{tv.server.close();}catch(IOException ignored){}
+                }
+            }
+        },"HGH-TV").start();
+    }
+
+    private boolean local(InetAddress remote){
+        if(!(remote instanceof Inet4Address)||!remote.isSiteLocalAddress())return false;
+        byte[] peer=remote.getAddress(),host=address.getAddress().getAddress();
+        for(int i=0;i<address.getPrefixLength();i++)
+            if(((peer[i/8]^host[i/8])&(128>>(i%8)))!=0)return false;
+        return true;
+    }
+
+    private void serve(Context app)throws IOException{
+        server.setSoTimeout(1000);
+        long check=0;
+        while(running==this){
+            long now=SystemClock.elapsedRealtime();
+            if(now>=check){
+                if(!address.equals(wifi(app))){notice="Đã dừng do mạng Wi-Fi thay đổi.";break;}
+                session.expire(now);
+                check=now+1000;
+            }
+            Socket client;
+            try{client=server.accept();}catch(SocketTimeoutException timeout){continue;}
+            try(Socket socket=client){
+                socket.setSoTimeout(1800);
+                if(local(socket.getInetAddress()))handle(socket);
+            }catch(IOException ignored){/* A stalled or closed TV must not stop the listener. */}
+        }
+    }
+
+    private void handle(Socket socket)throws IOException{
+        InputStream in=new BufferedInputStream(socket.getInputStream());
+        OutputStream out=socket.getOutputStream();
+        long deadline=SystemClock.elapsedRealtime()+2000;
+        StringBuilder header=new StringBuilder();
+        while(header.length()<8192){
+            int next=in.read();
+            if(next<0||SystemClock.elapsedRealtime()>deadline)return;
+            header.append((char)next);
+            int n=header.length();
+            if(next=='\n'&&n>=4&&header.substring(n-4).equals("\r\n\r\n"))break;
+        }
+        String[] lines=header.toString().split("\r\n");
+        String[] request=lines.length==0?new String[0]:lines[0].split(" ");
+        if(header.length()>=8192||request.length!=3||running!=this){json(out,403,"{}");return;}
+        String method=request[0],path=request[1];
+        if(method.equals("OPTIONS")){json(out,204,"");return;}
+        if(method.equals("GET")&&(path.equals("/")||path.equals("/tv/pair"))){
+            respond(out,200,"text/html",page);return;
+        }
+        if(method.equals("POST")){
+            int length=-1;
+            for(String line:lines){
+                if(line.regionMatches(true,0,"Content-Length:",0,15)){
+                    try{length=Integer.parseInt(line.substring(15).trim());}catch(NumberFormatException e){length=-1;}
+                }
+            }
+            if(length<2||length>64){json(out,403,"{}");return;}
+            StringBuilder body=new StringBuilder();
+            for(int i=0;i<length;i++){
+                int b=in.read();
+                if(b<0||SystemClock.elapsedRealtime()>deadline)return;
+                body.append((char)b);
+            }
+            if(!body.toString().trim().matches("\\{\\s*\\}")){json(out,403,"{}");return;}
+        }
+        if(running!=this)return;
+        try{
+            String result=session.route(method,path,SystemClock.elapsedRealtime());
+            json(out,result==null?403:200,result==null?"{}":result);
+        }catch(Exception badRequest){json(out,403,"{}");}
+    }
+
+    private static void json(OutputStream out,int status,String value)throws IOException{
+        respond(out,status,"application/json",value.getBytes(StandardCharsets.UTF_8));
+    }
+    private static void respond(OutputStream out,int status,String type,byte[] data)throws IOException{
+        String headers="HTTP/1.1 "+status+(status==200?" OK":status==204?" No Content":" Forbidden")+
+                "\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer"+
+                "\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS"+
+                "\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true"+
+                "\r\nContent-Type: "+type+"; charset=utf-8\r\nContent-Length: "+data.length+"\r\n\r\n";
+        out.write(headers.getBytes(StandardCharsets.US_ASCII));
+        out.write(data);
+        out.flush();
+    }
+
+    static void send(Context context,String text){
+        TvSender tv=running;
+        if(tv!=null&&text!=null&&!text.trim().isEmpty())tv.session.publish(text,SystemClock.elapsedRealtime());
+    }
+
+    static final class Session {
+        private final SharedPreferences prefs;
+        private String code,token,text="";
+        private long issued,updated,seq;
+        private boolean approved;
+        Session(SharedPreferences prefs){this.prefs=prefs;}
+        synchronized void clear(){code=token=null;approved=false;text="";seq=0;}
+        synchronized void expire(long now){
+            if(token!=null&&!approved&&now-issued>=180000)clear();
+            if(!text.isEmpty()&&now-updated>=6000){text="";seq++;}
+        }
+        synchronized void approve(String shown,long now){
+            expire(now);
+            if(code!=null&&code.equals(shown)){approved=true;code=null;}
+        }
+        synchronized void publish(String line,long now){
+            if(!approved)return;
+            text=line;updated=now;seq++;
+        }
+        synchronized String route(String method,String path,long now)throws Exception{
+            expire(now);
+            if(method.equals("POST")&&path.equals("/tv/pair")&&token==null){
+                SecureRandom random=new SecureRandom();
+                byte[] bytes=new byte[24];
+                random.nextBytes(bytes);
+                token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+                code=String.format(Locale.ROOT,"%08d",random.nextInt(100000000));
+                issued=now;
+                return new JSONObject().put("code",code).put("session",token).toString();
+            }
+            if(token==null)return null;
+            if(method.equals("GET")&&path.equals("/tv/caption?session="+token)){
+                if(!approved)return new JSONObject().put("ready",false).toString();
+                return payload(prefs,text).put("ready",true).put("seq",seq).toString();
+            }
+            if(method.equals("POST")&&path.equals("/tv/disconnect?session="+token)){
+                clear();return "{}";
+            }
+            return null;
+        }
+    }
+    static JSONObject payload(SharedPreferences p,String text)throws Exception{
+        JSONObject style=new JSONObject()
+                .put("size",Math.max(50,Math.min(200,p.getInt("size",100))))
+                .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"captionColor",0)&0xffffff))
+                .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"captionEdge",1)&0xffffff))
+                .put("width",Math.max(0,Math.min(8,p.getInt("captionStroke",1))));
+        if(text.codePointCount(0,text.length())>4096)text=text.substring(0,text.offsetByCodePoints(0,4096));
+        return new JSONObject().put("text",text).put("style",style);
+    }
+}

@@ -38,6 +38,8 @@ private struct Monitor: UIViewRepresentable {
     @Published var message = "Bật Remote Play và chọn Liên kết thiết bị trên console."
     @Published var active = false
     @Published var busy = false
+    var muted = false
+    var padProfile = PadProfile()
     var touch: Int32 = 0
     var leftStick = CGPoint.zero
     var rightStick = CGPoint.zero
@@ -48,7 +50,7 @@ private struct Monitor: UIViewRepresentable {
         guard let url = Bundle.main.url(forResource:"sample",withExtension:"h264"),
               let frame = try? Data(contentsOf:url) else { message = "Thiếu mẫu H.264"; return }
         sample = frame
-        live.sendAudio = false
+        live.sendText = false
         live.source = "vi"
         live.band = 0
         live.attach(surface)
@@ -65,7 +67,7 @@ private struct Monitor: UIViewRepresentable {
     var routes: [String] = []
     var autoRetry = true
     private var attempt = 0
-    private var retry: (() -> Void)?
+    private var retry: ((HGHProfile?) -> Void)?
     func wake(ip: String, ps5: Bool) {
         guard let key = Vault.read((ps5 ? "PS5:" : "PS4:") + ip),key.count == 32 else { message = "Hãy ghép máy trước"; return }
         io.async {
@@ -76,6 +78,7 @@ private struct Monitor: UIViewRepresentable {
     func resetRoute() { attempt = 0; retry = nil }
     private func disconnected() {
         let resume = retry
+        let profile = handle.map { hgh_recommend($0) }
         stop()
         guard let resume, autoRetry, attempt < 4 else { return }
         let seconds = 1 << attempt
@@ -84,10 +87,10 @@ private struct Monitor: UIViewRepresentable {
         busy = true
         message = "Nối lại sau \(seconds) giây…"
         DispatchQueue.main.asyncAfter(deadline:.now() + .seconds(seconds)) {
-            if self.ticket == id { self.busy = false; resume() }
+            if self.ticket == id { self.busy = false; resume(profile) }
         }
     }
-    func begin(ip: String, ps5: Bool, account: String, pin: String, pairing: Bool, height: Int, fps: Int, kbps: Int) {
+    func begin(ip: String, ps5: Bool, account: String, pin: String, pairing: Bool, height: Int, fps: Int, kbps: Int, previous: HGHProfile? = nil) {
         var addr = in_addr()
         guard inet_pton(AF_INET, ip, &addr) == 1 else { message = "Nhập IPv4 hợp lệ"; return }
         guard kbps == 0 || (1000...50000).contains(kbps) else { message = "Bitrate từ 1000 đến 50000"; return }
@@ -112,16 +115,24 @@ private struct Monitor: UIViewRepresentable {
                 }
             }
         } else {
-            if live.sendAudio && live.endpoint == nil { message = "Chọn ngôn ngữ, HTTPS và mã Companion"; return }
+            if live.sendText && !live.personalKey && !["vi","off"].contains(live.source) {
+                message = "Nhập khóa Gemini trong Cách dịch hoặc chọn Dịch máy."; return
+            }
             guard let data = Vault.read(name), data.count == 32 else { message = "Hãy ghép máy trước"; return }
             let hosts = [ip] + routes.filter { !$0.isEmpty }
             guard hosts.allSatisfy({ $0.count <= 253 && $0.range(of:"^[a-zA-Z0-9.-]+$", options:.regularExpression) != nil }) else { message = "Địa chỉ phải là IPv4 hoặc tên miền"; return }
             let route = hosts[attempt % hosts.count]
-            retry = { [weak self] in self?.begin(ip:ip,ps5:ps5,account:"",pin:"",pairing:false,height:height,fps:fps,kbps:kbps) }
+            retry = { [weak self] profile in
+                self?.begin(ip:ip,ps5:ps5,account:"",pin:"",pairing:false,height:height,fps:fps,kbps:kbps,previous:profile ?? previous)
+            }
+            let adaptive = kbps == 0 ? previous : nil
+            let nextHeight = min(Int32(height), adaptive?.height ?? Int32(height))
+            let nextFps = min(Int32(fps), adaptive?.fps ?? Int32(fps))
+            let nextRate = adaptive?.kbps ?? Int32(kbps)
             busy = true
             message = "Đang mở phiên…"
             io.async {
-                let ptr = hgh_open(route, model, Array(data), Int32(height), Int32(fps), Int32(kbps))
+                let ptr = hgh_open(route, model, Array(data), nextHeight, nextFps, nextRate)
                 DispatchQueue.main.async {
                     guard self.ticket == id else { self.io.async { hgh_close(ptr) }; return }
                     self.busy = false
@@ -142,14 +153,17 @@ private struct Monitor: UIViewRepresentable {
         var mask = touch
         var lx: Int32 = 0, ly: Int32 = 0, rx: Int32 = 0, ry: Int32 = 0, lt: Int32 = 0, rt: Int32 = 0
         if let g = GCController.controllers().first?.extendedGamepad {
+            var physical: Int32 = 0
+            let pad = (g as? GCDualSenseGamepad)?.touchpadButton ?? (g as? GCDualShockGamepad)?.touchpadButton
             let controls: [GCControllerButtonInput?] = [g.buttonA,g.buttonB,g.buttonX,g.buttonY,
                 g.dpad.left,g.dpad.right,g.dpad.up,g.dpad.down,g.leftShoulder,g.rightShoulder,
-                g.leftThumbstickButton,g.rightThumbstickButton,g.buttonMenu,g.buttonOptions,nil,g.buttonHome]
-            for (i,b) in controls.enumerated() where b?.isPressed == true { mask |= 1 << i }
-            lx = Int32(g.leftThumbstick.xAxis.value * 32767)
-            ly = Int32(-g.leftThumbstick.yAxis.value * 32767)
-            rx = Int32(g.rightThumbstick.xAxis.value * 32767)
-            ry = Int32(-g.rightThumbstick.yAxis.value * 32767)
+                g.leftThumbstickButton,g.rightThumbstickButton,g.buttonMenu,g.buttonOptions,pad,g.buttonHome]
+            for (i,b) in controls.enumerated() where b?.isPressed == true { physical |= 1 << i }
+            mask |= pad_buttons(physical,padProfile.mapping,padProfile.chords ? 1 : 0)
+            lx = padProfile.axis(g.leftThumbstick.xAxis.value)
+            ly = padProfile.axis(-g.leftThumbstick.yAxis.value)
+            rx = padProfile.axis(g.rightThumbstick.xAxis.value)
+            ry = padProfile.axis(-g.rightThumbstick.yAxis.value)
             lt = Int32(g.leftTrigger.value * 255)
             rt = Int32(g.rightTrigger.value * 255)
         }
@@ -158,12 +172,12 @@ private struct Monitor: UIViewRepresentable {
         if touch & 65536 != 0 { lt = 255 }
         if touch & 131072 != 0 { rt = 255 }
         hgh_input(ptr,mask & 65535,lx,ly,rx,ry,lt,rt)
-        live.poll(ptr)
+        live.poll()
         for _ in 0..<6 {
             let n = hgh_read(ptr,1,&pcm,23040)
             if n < 0 { disconnected(); return }
             if n == 0 { break }
-            surface.playPCM(Data(pcm.prefix(Int(n))))
+            if !muted { surface.playPCM(Data(pcm.prefix(Int(n)))) }
         }
         for _ in 0..<3 {
             let n = hgh_read(ptr,0,&picture,2097152)
@@ -199,16 +213,19 @@ struct PlayView: View {
     @Environment(\.scenePhase) var phase
     @StateObject private var player = PSPlayer()
     @State var ip: String
-    @State private var ps5 = true
+    @AppStorage("hgh.ps5") private var ps5 = true
     @State private var account = ""
     @State private var code = ""
     @State private var quality = 720
     @State private var fps = 30
+    @State private var showPad = true
+    @State private var landscape = false
     @State private var bitrate = ""
     @State private var wan = ""
     @State private var mesh = ""
     @State private var autoRetry = true
     func connect(_ pairing: Bool) {
+        player.padProfile = PadProfile.load(player.live.game)
         player.resetRoute()
         player.routes = [wan,mesh]
         player.autoRetry = autoRetry
@@ -216,45 +233,132 @@ struct PlayView: View {
                      height: quality, fps: fps, kbps: bitrate.isEmpty ? 0 : Int(bitrate) ?? -1)
         code = ""
     }
-    func pad(_ names: [String], _ ids: [Int]) -> some View {
-        LazyVGrid(columns: [GridItem(.fixed(48)),GridItem(.fixed(48))], spacing: 8) {
-            ForEach(names.indices, id: \.self) { i in
-                Text(names[i]).font(.callout.bold()).frame(width: 48,height: 44)
-                    .background(.black.opacity(0.55), in: Capsule())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { _ in player.touch |= 1 << ids[i] }
-                        .onEnded { _ in player.touch &= ~(1 << ids[i]) })
-            }
-        }.frame(width: 110)
+    @State private var editingScan = false
+    @State private var draft = CGRect.zero
+    @State private var showCaptions = true
+    @State private var zoom = false
+    @State private var dim = false
+    @State private var muted = false
+    private func releasePad() {
+        player.touch = 0
+        player.leftStick = .zero
+        player.rightStick = .zero
     }
+
+    private func monitor(portrait: Bool) -> some View {
+        ZStack {
+            Monitor(surface:player.surface)
+                .allowsHitTesting(false)
+                .scaleEffect(zoom ? 1.25 : 1)
+                .overlay(Color.black.opacity(dim ? 0.28 : 0).allowsHitTesting(false))
+            LiveOutput(live:player.live)
+                .padding(.horizontal,portrait || !showPad ? 8 : 115)
+                .opacity(showCaptions ? 1 : 0)
+        }
+        .clipped()
+    }
+
+    private var tools: some View {
+        GoldPlayBar(player:player,live:player.live,landscape:$landscape,showPad:$showPad,
+                    showCaptions:$showCaptions,zoom:$zoom,dim:$dim,muted:$muted,release:releasePad,
+                    editScan: {
+                        releasePad()
+                        draft = player.live.scanArea
+                        player.live.editingScan = true
+                        player.live.resetScan()
+                        editingScan = true
+                    })
+            .frame(maxWidth:430)
+    }
+
+    private func upright(_ size: CGSize) -> some View {
+        let height = min(size.width * 9 / 16, size.height * 0.4)
+        return VStack(spacing:8) {
+            monitor(portrait:true)
+                .frame(height:height)
+                .clipShape(RoundedRectangle(cornerRadius:18))
+                .overlay(RoundedRectangle(cornerRadius:18).stroke(.orange.opacity(0.36)))
+            tools.zIndex(2)
+            if showPad {
+                GoldPad(player:player,portrait:true)
+                    .frame(maxWidth:540,maxHeight:495)
+                    .padding(.vertical,6)
+            }
+        }
+        .padding(.horizontal,8)
+        .frame(width:size.width,height:size.height,alignment:showPad ? .top : .center)
+        .background(RadialGradient(colors:[Color(red:0.14,green:0.10,blue:0.08),.black],
+                                   center:.bottom,startRadius:0,endRadius:440))
+    }
+
+    private var sideways: some View {
+        ZStack(alignment:.top) {
+            monitor(portrait:false)
+            if showPad {
+                GoldPad(player:player,portrait:false)
+                    .padding(.horizontal,6)
+                    .padding(.top,52)
+                    .padding(.bottom,5)
+                    .opacity(0.84)
+            }
+            VStack(spacing:6) {
+                tools
+                if showPad { GoldPad(player:player,portrait:false).utilityKeys }
+            }
+            .padding(.top,3)
+        }
+    }
+
+    private var scanEditor: some View {
+        VStack(spacing:4) {
+            Monitor(surface:player.surface)
+                .overlay { ScanEditor(draft:$draft,live:player.live) }
+            HStack {
+                Button("Hủy") { finishScan(false) }.buttonStyle(.bordered)
+                Spacer()
+                Text("Kéo khung để di chuyển, kéo góc vàng để đổi cỡ.")
+                    .font(.caption).multilineTextAlignment(.center)
+                Spacer()
+                Button("Xong") { finishScan(true) }.buttonStyle(.borderedProminent)
+            }.padding(.horizontal,8)
+        }
+    }
+
+    private func finishScan(_ save: Bool) {
+        if save { player.live.confirmScan(draft) }
+        player.live.editingScan = false
+        editingScan = false
+    }
+
+    private var gameplay: some View {
+        GeometryReader { proxy in
+            let portrait = proxy.size.height > proxy.size.width
+            Group {
+                if editingScan { scanEditor }
+                else if portrait { upright(proxy.size) }
+                else { sideways }
+            }
+            .onChange(of:portrait) { _ in releasePad() }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .onAppear {
+            muted = false
+            player.muted = false
+            showCaptions = true
+            DisplayPolicy.apply(landscape:landscape)
+        }
+        .onDisappear { finishScan(false); releasePad(); DisplayPolicy.apply(landscape:false) }
+    }
+
     var body: some View {
-        Group {
+        ZStack {
             if player.active {
-                ZStack {
-                    Monitor(surface: player.surface).ignoresSafeArea()
-                    LiveOutput(live: player.live)
-                    VStack {
-                        HStack {
-                            trigger("L2",16)
-                            Spacer()
-                            Button("Kết thúc") { player.stop() }.buttonStyle(.borderedProminent)
-                            Spacer()
-                            trigger("R2",17)
-                        }
-                        Spacer()
-                        HStack {
-                            pad(["L1","L3","↑","↓","←","→","PS","Pad"],[8,10,6,7,4,5,15,14])
-                            AnalogStick { player.leftStick = $0 }
-                            Spacer()
-                            AnalogStick { player.rightStick = $0 }
-                            pad(["R1","R3","△","□","×","○","☰","Share"],[9,11,3,2,0,1,12,13])
-                        }
-                    }
-                }
+                gameplay
             } else {
                 NavigationStack {
                     Form {
-                        Button("Thử H.264 và Vietsub") { player.preview() }
+                        Button("Thử H.264 và Vietsub") { landscape = false; player.preview() }
+                        GameOrientation(landscape: $landscape)
                         Text(player.message).foregroundColor(.mint)
                         TextField("IPv4", text: $ip).keyboardType(.decimalPad)
                         Picker("Console",selection:$ps5) { Text("PS5").tag(true); Text("PS4").tag(false) }.pickerStyle(.segmented)
@@ -283,25 +387,6 @@ struct PlayView: View {
         .onDisappear { player.stop() }
         .onChange(of: phase) { value in if value == .background { player.stop() } }
     }
-    func trigger(_ label:String,_ bit:Int) -> some View {
-        Text(label).frame(width:70,height:40).background(.black.opacity(0.5),in:Capsule())
-            .gesture(DragGesture(minimumDistance:0).onChanged { _ in player.touch |= 1 << bit }
-                .onEnded { _ in player.touch &= ~(1 << bit) })
-    }
-}
-
-private struct AnalogStick: View {
-    let update: (CGPoint) -> Void
-    @State private var point = CGPoint.zero
-    var body: some View {
-        Circle().fill(.black.opacity(0.35)).frame(width:82,height:82)
-            .overlay(Circle().fill(.mint.opacity(0.75)).frame(width:28,height:28).offset(x:point.x*26,y:point.y*26))
-            .gesture(DragGesture(minimumDistance:0).onChanged { e in
-                let x = e.location.x-41, y = e.location.y-41
-                let length = max(41,hypot(x,y))
-                point = CGPoint(x:x/length,y:y/length); update(point)
-            }.onEnded { _ in point = .zero; update(.zero) })
-    }
 }
 
 private struct LiveSettings: View {
@@ -319,15 +404,26 @@ private struct LiveSettings: View {
             Text("Dưới").tag(0)
             Text("Giữa").tag(1)
             Text("Trên").tag(2)
+            Text("Toàn màn hình").tag(3)
+            Text("Menu").tag(4)
+            Text("Tùy chỉnh").tag(5)
         }
+        Toggle("Song ngữ", isOn: $live.bilingual)
+        Picker("Bộ dịch",selection:$live.sendText) {
+            Text("Dịch máy").tag(false)
+            Text("Gemini trực tiếp").tag(true)
+        }
+        NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")
+        TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        PadSettings(game:live.game)
         Toggle("Đọc phụ đề",isOn:$live.speak)
-        Toggle("Thay OCR bằng gửi âm thanh game đến Companion",isOn:$live.sendAudio)
-        if live.sendAudio {
-            TextField("https://máy-chủ-companion",text:$live.server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            SecureField("Mã Companion",text:$live.token)
-            Picker("Giọng máy chủ",selection:$live.selected) {
+        if live.speak {
+            Stepper(String(format: "Tốc độ đọc · %.1f×", live.speed), value: $live.speed, in: 0.8...2.0, step: 0.1)
+            Picker("Giọng đọc",selection:$live.selected) {
                 ForEach(live.names.indices,id:\.self) { i in Text(live.names[i]).tag(i) }
             }
+            if live.selected > 0 { DirectVoiceFields() }
         }
     }
 }

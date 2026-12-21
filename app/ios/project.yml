@@ -25,6 +25,21 @@ targets:
       - path: Sources/sample.h264
         buildPhase: resources
         optional: true
+      - path: ../catalog/SOURCES.md
+        buildPhase: resources
+      - path: ../catalog/index.json
+        buildPhase: resources
+      - path: ../catalog/library.json
+        buildPhase: resources
+      - path: ../catalog/covers
+        type: folder
+        buildPhase: resources
+      - path: ../catalog/games.json
+        buildPhase: resources
+      - path: ../mobile-assets/tv-pair.html
+        buildPhase: resources
+      - path: ../mobile-assets/xbox.html
+        buildPhase: resources
       - path: ../../native-core/ps.c
     dependencies:
       - framework: ../../native-core/vendor/ios/build/ChiakiCore.xcframework
@@ -32,15 +47,19 @@ targets:
     settings:
       OTHER_LDFLAGS: "$(inherited) -framework Security -framework SystemConfiguration"
       PRODUCT_BUNDLE_IDENTIFIER: vn.hgh.translations
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridge.h
       SWIFT_VERSION: "5.0"
     info:
       path: Info.plist
       properties:
+        CFBundleDisplayName: "HGH Translator"
+        XboxClientID: "$(XBOX_CLIENT_ID)"
         UILaunchScreen: {}
-        NSLocalNetworkUsageDescription: Dò PlayStation và máy dịch trong mạng nhà bạn.
-        NSBonjourServices: ["_hgh-ai._tcp"]
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: Tìm máy chơi game và gửi phụ đề đến TV qua Wi-Fi riêng.
+        CFBundleName: "HGH Translator"
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
 schemes:
   HGH:
     build:

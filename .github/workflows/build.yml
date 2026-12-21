@@ -15,10 +15,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-Xbox-WebRTC
-          path: |
-            app/xbox/build/index.html
-            app/xbox/build/xbox.js
-            app/xbox/build/NOTICE.txt
+          path: app/xbox/build/xbox.html
+          if-no-files-found: error
+  webrtc:
+    runs-on: ubuntu-latest
+    needs: xbox
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: app/xbox/build
+      - run: python3 -m pip install playwright==1.56.0
+      - run: python3 app/xbox/loopback.py
   fixture:
     runs-on: ubuntu-latest
     steps:
@@ -30,24 +40,46 @@ jobs:
         with:
           name: sample-h264
           path: sample.h264
-  companion:
+  mobile-resources:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - run: python3 app/check_mobile.py
+  tv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          python-version: '3.12'
-      - working-directory: companion-server
-        run: |
-          pip install -r requirements.txt
-          python -m unittest -v
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - run: gradle -p app/tv-android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HGH-TV
+          path: app/tv-android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
   android:
-    needs: fixture
+    env:
+      XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
+    needs: [fixture, xbox]
     timeout-minutes: 18
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cc -Wall -Werror app/controller_test.c -o /tmp/controller && /tmp/controller
       - run: cc -Wall -Werror native-core/test.c -o /tmp/check && /tmp/check
+      - uses: actions/download-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: app/mobile-assets
+      - working-directory: ${{ github.workspace }}
+        run: |
+          cp app/tv-web/index.html app/mobile-assets/tv-pair.html
+          test -s app/mobile-assets/xbox.html
       - uses: actions/download-artifact@v4
         with:
           name: sample-h264
@@ -69,6 +101,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check Microsoft public client configuration
+        run: |
+          if [ -z "$XBOX_CLIENT_ID" ]; then
+            echo "::notice::No Xbox client ID configured. Use Xbox in-app mode or supply an authorized public application ID in settings."
+          else
+            echo "Microsoft application ID configured"
+          fi
       - run: gradle -p app/android assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -84,14 +123,19 @@ jobs:
           api-level: 33
           arch: x86_64
           disable-animations: true
-          script: gradle -p app/android connectedDebugAndroidTest
+          script: |
+            gradle -p app/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.captureHghDialog=true
+            adb pull /sdcard/Pictures/HGH-tests/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png
+            adb pull /sdcard/Pictures/HGH-tests/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-tests
           path: app/android/build/reports/androidTests/
   ios:
-    needs: fixture
+    env:
+      XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
+    needs: [fixture, xbox]
     runs-on: macos-15
     timeout-minutes: 25
     defaults:
@@ -99,7 +143,17 @@ jobs:
         working-directory: app/ios
     steps:
       - uses: actions/checkout@v4
+      - name: Check Gemini key failover without network access
+        run: swiftc -swift-version 5 Sources/GeminiRotation.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
       - run: brew install xcodegen
+      - uses: actions/download-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: app/mobile-assets
+      - working-directory: ${{ github.workspace }}
+        run: |
+          cp app/tv-web/index.html app/mobile-assets/tv-pair.html
+          test -s app/mobile-assets/xbox.html
       - uses: actions/download-artifact@v4
         with:
           name: sample-h264
@@ -115,8 +169,8 @@ jobs:
       - if: steps.applecore.outputs.cache-hit != 'true'
         working-directory: .
         run: bash native-core/deps.sh ios
-      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
-      - run: xcodebuild -project HGH.xcodeproj -scheme HGH -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build
+      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-iPhone-unsigned
@@ -137,4 +191,18 @@ jobs:
           path: |
             app/ios/preview.png
             app/ios/out/Build/Products/Debug-iphonesimulator/HGH.app
-      - run: xcodebuild test -project HGH.xcodeproj -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+      - run: xcodebuild test -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+
+      - if: always() && env.SIM_ID != ''
+        name: Collect game catalog previews
+        run: |
+          for name in library.png catalog.png; do
+            find "$HOME/Library/Developer/CoreSimulator/Devices/$SIM_ID/data/Containers/Data/Application" -path "*/Documents/$name" -exec cp {} "$name" \;
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SIM_ID != ''
+        with:
+          name: HGH-iOS-catalog
+          path: |
+            app/ios/library.png
+            app/ios/catalog.png

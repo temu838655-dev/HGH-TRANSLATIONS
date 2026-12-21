@@ -1,5 +1,7 @@
 #include "ps.h"
 #include "vad.h"
+#include "abr.h"
+#include <time.h>
 #include <chiaki/session.h>
 #include <chiaki/opusdecoder.h>
 #include <chiaki/discovery.h>
@@ -54,6 +56,7 @@ struct HGHPlay {
     pthread_mutex_t lock;
     Queue video,audio,voice;
     HGHVoice detector;
+    HGHAdapt adaptation;
     atomic_int detect;
     atomic_int ended;
     int channels;
@@ -77,6 +80,13 @@ static bool push(HGHPlay *p,Queue *q,const void *bytes,size_t size){
 }
 static bool video(uint8_t *data,size_t n,int32_t lost,bool recovered,void *user){
     HGHPlay *p=user;
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) == 0) {
+        uint64_t ms = (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+        pthread_mutex_lock(&p->lock);
+        hgh_abr_observe(&p->adaptation, ms, lost, recovered);
+        pthread_mutex_unlock(&p->lock);
+    }
     return push(p,&p->video,data,n);
 }
 static void settings(uint32_t channels,uint32_t rate,void *user){
@@ -117,6 +127,9 @@ HGHPlay *hgh_open(const char *host,int ps5,const uint8_t *key,int height,int fps
         fps==60?CHIAKI_VIDEO_FPS_PRESET_60:CHIAKI_VIDEO_FPS_PRESET_30);
     info.video_profile.codec=CHIAKI_CODEC_H264;
     if(bitrate>=1000 && bitrate<=50000)info.video_profile.bitrate=bitrate;
+    p->adaptation = hgh_abr_init(height == 540 || height == 1080 ? height : 720,
+        fps == 60 ? 60 : 30, info.video_profile.bitrate,
+        bitrate >= 1000 && bitrate <= 50000 ? bitrate : 50000);
     if(chiaki_session_init(&p->session,&info,&logger))goto fail;
     chiaki_opus_decoder_init(&p->decoder,&logger);
     chiaki_opus_decoder_set_cb(&p->decoder,settings,audio,p);
@@ -132,6 +145,13 @@ fail:
     pthread_mutex_destroy(&p->lock);
     free(p);
     return NULL;
+}
+HGHProfile hgh_recommend(HGHPlay *p) {
+    if (!p) return (HGHProfile){0};
+    pthread_mutex_lock(&p->lock);
+    HGHProfile profile = hgh_abr_profile(&p->adaptation);
+    pthread_mutex_unlock(&p->lock);
+    return profile;
 }
 int hgh_read(HGHPlay *p,int sound,uint8_t *out,int capacity){
     if(!p||!out||capacity<=0||atomic_load(&p->ended))return -1;

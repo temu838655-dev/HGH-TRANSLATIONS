@@ -1,6 +1,5 @@
 import SwiftUI
-import AVFoundation
-import GameController
+import UIKit
 import Darwin
 
 func discover(_ host: String) -> String {
@@ -46,54 +45,57 @@ func discover(_ host: String) -> String {
     return found.isEmpty ? "Không tìm thấy máy. Thử nhập IPv4." : found.sorted().joined(separator: "\n")
 }
 
-@main struct HGH: App {
-    var body: some Scene { WindowGroup { Home() } }
-}
-struct Home: View {
-    @State private var showPlay = false
-    @State private var showXbox = false
-    @State private var showTranslation = false
-    @State private var ip = ""
-    @State private var result = "Chưa dò máy"
-    @State private var busy = false
-    @State private var speaker = AVSpeechSynthesizer()
-    var body: some View {
-        ZStack {
-            Color(red: 0.035, green: 0.086, blue: 0.153).ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("HGH   /   TRANSLATIONS                       LAN   •   01").foregroundColor(.mint).font(.caption.bold())
-                    Text("Tìm PlayStation").font(.largeTitle.bold())
-                    Text("PS4  +  PS5    ·    Cùng mạng Wi-Fi    ·    Bản thử dò máy").foregroundColor(.secondary)
-                    TextField("IPv4 hoặc để trống để tự dò", text: $ip).textFieldStyle(.roundedBorder).keyboardType(.decimalPad)
-                    HStack {
-                        Button("Dò trong mạng") {
-                            busy = true
-                            result = "Đang dò…"
-                            let host = ip
-                            Task {
-                                result = await Task.detached { discover(host) }.value
-                                busy = false
-                            }
-                        }.disabled(busy)
-                        Button("Nghe thử tiếng Việt") {
-                            guard let voice = AVSpeechSynthesisVoice(language: "vi-VN") else { result = "Thiếu giọng Việt"; return }
-                            let line = AVSpeechUtterance(string: "Chào mừng bạn đến với trò chơi")
-                            line.voice = voice
-                            speaker.speak(line)
-                        }
-                        Button("Tay cầm") { result = GCController.controllers().first?.vendorName ?? "Chưa kết nối tay cầm" }
-                    }.buttonStyle(.borderedProminent).tint(.mint).foregroundColor(.black)
-                    Text(result)
-                    Button("Dịch phụ đề từ ảnh hoặc văn bản") { showTranslation = true }
-                        .foregroundColor(.mint)
-                        .sheet(isPresented: $showTranslation) { Subtitles() }
-                    Button("Ghép và chơi PS4 / PS5") { showPlay = true }
-                        .fullScreenCover(isPresented: $showPlay) { PlayView(ip: ip) }
-                    Button("Xbox · WebRTC qua Companion") { showXbox = true }
-                        .fullScreenCover(isPresented: $showXbox) { XboxView() }
-                }.padding(24)
-            }.scrollDismissesKeyboard(.immediately)
-        }.preferredColorScheme(.dark)
+@MainActor final class DisplayPolicy: NSObject, UIApplicationDelegate {
+    private static var allowed: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.allowed
     }
+
+    static func apply(landscape: Bool) {
+        let target: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
+        guard allowed != target else { return }
+        allowed = target
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+            where scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive {
+            for window in scene.windows where window.isKeyWindow {
+                var controller = window.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: target))
+        }
+    }
+}
+
+struct GameOrientation: View {
+    @Binding var landscape: Bool
+    var body: some View {
+        Picker("Khi chơi", selection: $landscape) {
+            Text("Chơi dọc").tag(false)
+            Text("Chơi ngang").tag(true)
+        }.pickerStyle(.segmented)
+    }
+}
+
+struct GameRotationButton: View {
+    @Binding var landscape: Bool
+    var body: some View {
+        Button {
+            landscape.toggle()
+            DisplayPolicy.apply(landscape: landscape)
+        } label: {
+            Image(systemName: "arrow.triangle.2.circlepath").frame(minWidth: 28, minHeight: 30)
+        }
+        .accessibilityLabel(landscape ? "Chuyển sang dọc" : "Chuyển sang ngang")
+        .accessibilityIdentifier("rotateGameplay")
+    }
+}
+
+@main struct HGH: App {
+    @UIApplicationDelegateAdaptor(DisplayPolicy.self) private var displayPolicy
+    var body: some Scene { WindowGroup { Home() } }
 }

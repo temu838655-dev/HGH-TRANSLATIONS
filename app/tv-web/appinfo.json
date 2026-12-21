@@ -1,0 +1,11 @@
+{
+  "id": "vn.hgh.captions",
+  "version": "1.0.0",
+  "vendor": "HGH",
+  "type": "web",
+  "main": "index.html",
+  "title": "HGH Translator",
+  "icon": "icon.png",
+  "requiredACG": [],
+  "resolution": "1920x1080"
+}

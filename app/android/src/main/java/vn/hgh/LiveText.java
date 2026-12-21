@@ -21,21 +21,102 @@ final class LiveText implements Runnable {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final TextRecognizer reader;
     private final Translator translator;
-    private final Bitmap bitmap=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
+    private final Bitmap strip=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
+    private Bitmap large,customBitmap;
+    private RectF custom;
+    RectF region(){return custom==null?RoiEditor.preset(band):new RectF(custom);}
+    void setRegion(RectF selected){
+        setRegion(-3);
+        custom=new RectF(selected);
+        setVisible(true);
+    }
+    private final int interval,holdMillis;
+    private long lastShown;
+    private int revision;
+    void setVisible(boolean visible){overlay.setVisibility(visible?View.VISIBLE:View.GONE);}
+    void setRegion(int value){
+        stopSpeech();custom=null;band=value;signature=0;previous="";misses=0;revision++;
+        overlay.setMaxLines(value<0?10:4);
+        overlay.setText("");
+        if(cloud!=null)cloud.submit(null,this);
+    }
     private final Play activity;
+    private final Spoken cloud;
+    private final boolean bilingual;
     private TextToSpeech tts;
+    private final java.util.concurrent.ExecutorService speech=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private android.media.MediaPlayer player;
+    private volatile int utterance;
+    private final android.util.LruCache<String,byte[]> clips=new android.util.LruCache<String,byte[]>(8*1024*1024){
+        @Override protected int sizeOf(String key,byte[] value){return value.length;}
+    };
+    private void stopSpeech(){
+        utterance++;
+        if(player!=null){player.release();player=null;}
+        if(ready)tts.stop();
+        activity.duck=false;
+    }
+    private void readAloud(String text,String original){
+        if(tts==null)return;
+        stopSpeech();
+        int ticket=utterance;
+        int index=activity.speaker.getSelectedItemPosition();
+        if(index<=0||ViNeu.url(activity).isEmpty()){
+            if(ready)CharacterSpeech.speak(activity,tts,text,original,"live");
+            return;
+        }
+        String voice=CharacterSpeech.remoteVoice(activity,text,original,index);
+        float speed=activity.voiceSpeed();
+        Runnable fallback=()->{
+            if(ticket!=utterance||closed)return;
+            stopSpeech();
+            if(ready)CharacterSpeech.speak(activity,tts,text,original,"live");
+        };
+        ui.postDelayed(fallback,800);
+        speech.execute(()->{
+            if(ticket!=utterance)return;
+            try{
+                String phrase=CharacterSpeech.words(text);
+                String cacheKey=ViNeu.url(activity)+"\n"+voice+"\n"+speed+"\n"+phrase;
+                byte[] cached=clips.get(cacheKey);
+                byte[] wav=cached!=null?cached:ViNeu.render(activity,phrase,voice,speed);
+                if(ticket!=utterance)return;
+                if(cached==null)clips.put(cacheKey,wav);
+                ui.post(()->{
+                    if(ticket!=utterance||closed)return;
+                    try{
+                        player=new android.media.MediaPlayer();
+                        player.setDataSource(Spoken.source(wav));
+                        player.setOnPreparedListener(p->{
+                            if(ticket!=utterance||p!=player)return;
+                            ui.removeCallbacks(fallback);
+                            activity.duck=true;
+                            try{p.start();}catch(IllegalStateException e){fallback.run();}
+                        });
+                        player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
+                        player.setOnCompletionListener(p->{if(ticket==utterance)stopSpeech();});
+                        player.prepareAsync();
+                    }catch(Exception e){fallback.run();}
+                });
+            }catch(Exception e){ui.post(fallback);}
+        });
+    }
     private boolean closed,ready;
     private String previous="";
     private int misses;
     private long signature;
-    private final int band;
+    private int band;
     LiveText(Play owner,SurfaceView surface,FrameLayout screen,int language,boolean speak,int band){
         this.band=band;
+        android.content.SharedPreferences settings=SettingsPanel.prefs(owner);
+        interval=1000/Math.max(1,settings.getInt("frequency",3));
+        holdMillis=settings.getBoolean("hold",true)?settings.getInt("seconds",4)*1000:0;
         activity=owner;view=surface;
-        overlay=new TextView(owner);
+        cloud=owner.spoken;
+        bilingual=owner.bilingual.isChecked();
+        overlay=new CaptionView(owner);
         overlay.setTag("captions");
-        overlay.setTextColor(Color.WHITE);overlay.setTextSize(17);overlay.setGravity(Gravity.CENTER);
-        overlay.setBackgroundColor(0xb0000000);overlay.setPadding(10,5,10,5);overlay.setMaxLines(4);
+        overlay.setMaxLines(4);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin=42;screen.addView(overlay,lp);
         switch(language){
@@ -47,6 +128,7 @@ final class LiveText implements Runnable {
         if(speak)tts=new TextToSpeech(owner,result->ui.post(()->{
             if(closed||result!=0)return;
             ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+            tts.setSpeechRate(owner.voiceSpeed());
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 public void onStart(String id){if(!closed)activity.duck=true;}
                 public void onDone(String id){activity.duck=false;}
@@ -58,6 +140,7 @@ final class LiveText implements Runnable {
         else{
             String lang=new String[]{"","en","ja","zh","ko"}[language];
             translator=Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(lang).setTargetLanguage("vi").build());
+            if(cloud!=null){next();return;}
             overlay.setText("Đang tải mô hình dịch…");
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
@@ -66,47 +149,88 @@ final class LiveText implements Runnable {
             });
         }
     }
-    private void next(){if(!closed)ui.postDelayed(this,320);}
+    private void next(){if(!closed)ui.postDelayed(this,interval);}
     public void run(){
         if(closed)return;
         if(view.getHeight()<10||!view.getHolder().getSurface().isValid()){next();return;}
         Rect bounds=view.getHolder().getSurfaceFrame();
-        int w=bounds.width(),h=bounds.height(),y=h*band/100;
-        overlay.setMaxWidth((int)(view.getWidth()*.68));
-        try{PixelCopy.request(view,new Rect(w/12,y,w-w/12,Math.min(h,y+h/4)),bitmap,result->{
+        int w=bounds.width(),h=bounds.height();
+        int snapshot=revision;
+        boolean full=band<0;
+        if(w<=0||h<=0){next();return;}
+        if(full&&custom==null&&large==null)large=Bitmap.createBitmap(1120,630,Bitmap.Config.ARGB_8888);
+        Rect roi=RoiEditor.pixels(region(),w,h);
+        if(custom!=null){
+            float scale=Math.min(1f,1120f/Math.max(roi.width(),roi.height()));
+            int cw=Math.max(1,Math.round(roi.width()*scale)),ch=Math.max(1,Math.round(roi.height()*scale));
+            if(customBitmap==null||customBitmap.getWidth()!=cw||customBitmap.getHeight()!=ch)
+                customBitmap=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);
+        }
+        Bitmap bitmap=custom!=null?customBitmap:full?large:strip;
+        overlay.setMaxWidth((int)(view.getWidth()*(full?.92:.68)));
+        try{PixelCopy.request(view,roi,bitmap,result->{
             if(closed)return;
+            if(snapshot!=revision){next();return;}
             if(result!=PixelCopy.SUCCESS){overlay.setContentDescription("PixelCopy "+result);next();return;}
             long hash=17;
-            for(int j=2;j<148;j+=5)for(int i=2;i<800;i+=6)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
+            for(int j=2;j<bitmap.getHeight();j+=6)for(int i=2;i<bitmap.getWidth();i+=7)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
             if(hash==signature){next();return;}signature=hash;
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
+                if(snapshot!=revision){next();return;}
                 String line=task.isSuccessful()?task.getResult().getText().trim():"";
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     signature=0;
-                    if(++misses>=2){previous="";overlay.setText("");}
+                    if(++misses>=2&&SystemClock.elapsedRealtime()-lastShown>=holdMillis&&!previous.isEmpty()){
+                        previous="";overlay.setText("");
+                        if(cloud!=null)cloud.submit(null,this);
+                    }
                     next();return;
                 }
                 misses=0;
                 if(line.equals(previous)){next();return;}
                 previous=line;
+                if(cloud!=null){cloud.submit(line,this);next();return;}
                 if(translator==null){show(line);return;}
                 translator.translate(line).addOnCompleteListener(t->{
                     if(closed)return;
+                    if(snapshot!=revision){next();return;}
                     if(t.isSuccessful())show(t.getResult());else{previous="";signature=0;next();}
                 });
             });
         },ui);}catch(IllegalArgumentException e){next();}
     }
+    void display(String text){
+        lastShown=SystemClock.elapsedRealtime();
+        if(!closed){
+            String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
+            overlay.setText(shown);
+            TvSender.send(overlay.getContext(),shown);
+            activity.tvCaption(shown);
+            readAloud(text,previous);
+        }
+    }
+    // On network failure, try an installed ML Kit model without downloading on 5G.
+    void local(String line,int id){
+        if(closed||id!=cloud.seq)return;
+        if(translator==null){
+            display(line);
+            return;
+        }
+        translator.translate(line).addOnCompleteListener(t->{
+            if(closed||id!=cloud.seq)return;
+            if(t.isSuccessful()){
+                display(t.getResult());
+            }else overlay.setText(line+"\nChưa có bản dịch ngoại tuyến");
+        });
+    }
     private void show(String text){
-        overlay.setText(text);
-        activity.tvCaption(text);
-        if(ready)tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"live");
+        display(text);
         next();
     }
     void close(){
-        closed=true;ui.removeCallbacks(this);reader.close();if(translator!=null)translator.close();
+        closed=true;stopSpeech();speech.shutdownNow();clips.evictAll();ui.removeCallbacksAndMessages(null);reader.close();if(translator!=null)translator.close();
         if(tts!=null)tts.shutdown();activity.duck=false;
     }
 }

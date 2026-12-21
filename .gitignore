@@ -12,3 +12,5 @@ __pycache__/
 native-core/vendor/
 sample.h264
 app/ios/device/
+
+app/mobile-assets/
