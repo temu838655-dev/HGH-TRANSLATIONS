@@ -17,6 +17,7 @@ public final class ConnectDashboard extends Activity {
  private String host="";
  private boolean xbox=false;
  private SharedPreferences pref;
+ private AlertDialog activeDialog;
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private GradientDrawable bg(int color,int radius){
   GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));
@@ -49,7 +50,11 @@ public final class ConnectDashboard extends Activity {
   TextView v=text((selected.equals(value)?"◉  ":"○  ")+name+"\n      "+description,16,
     selected.equals(value)?GOLD:WHITE,false);
   v.setPadding(dp(4),dp(12),dp(4),dp(12));
-  v.setOnClickListener(w->{pref.edit().putString("connect.location",value).apply();showPlaySheet();});
+  v.setOnClickListener(w->{
+   if(value.equals(pref.getString("connect.location","home")))return;
+   pref.edit().putString("connect.location",value).apply();
+   showPlaySheet();
+  });
   add(box,v,4);
  }
  private void option(LinearLayout box,String label,String key,String[] values){
@@ -79,7 +84,8 @@ public final class ConnectDashboard extends Activity {
    if(!ip.isEmpty()&&(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()||ip.contains(":"))){
     Toast.makeText(this,"Địa chỉ IPv4 không hợp lệ",Toast.LENGTH_SHORT).show();return;
    }
-   host=ip;pref.edit().putString("connect.host",host).apply();render();
+   host=ip;pref.edit().putString("connect.host",host).apply();
+   if(activeDialog!=null)activeDialog.dismiss();render();
   }),8);
   add(machines,action("Dò PlayStation trong Wi-Fi",()->{
    String ip=address.getText().toString().trim();
@@ -100,8 +106,11 @@ public final class ConnectDashboard extends Activity {
  }
  private void showDialog(View content){
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);
+  if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
   AlertDialog dialog=new AlertDialog.Builder(this,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
     .setView(scroll).setPositiveButton("Đóng",(d,w)->render()).create();
+  activeDialog=dialog;
+  dialog.setOnDismissListener(d->{if(activeDialog==dialog)activeDialog=null;});
   dialog.show();
   Window window=dialog.getWindow();if(window!=null)window.setLayout(-1,-2);
  }
@@ -123,7 +132,10 @@ public final class ConnectDashboard extends Activity {
   add(content,location,16);
   TextView advanced=action("⚙  Hình và tay cầm     ▾",()->showAdvanced());
   add(content,advanced,14);
-  add(content,goldButton("🎮  Chơi",()->{startPlay();}),18);
+  add(content,goldButton("🎮  Chơi",()->{
+   if(activeDialog!=null)activeDialog.dismiss();
+   startPlay();
+  }),18);
   showDialog(content);
  }
  private void showAdvanced(){

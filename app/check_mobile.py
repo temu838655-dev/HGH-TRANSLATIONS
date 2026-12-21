@@ -53,3 +53,9 @@ for rows in index.values():
 gta6 = next(key for key, title in index["ps5"] if title == "Grand Theft Auto VI")
 assert {"Jason", "Lucia"} <= set(art[gta6]["names"])
 print(len(files), "packaged images,", len(characters), "titles with a roster")
+
+# Android connection sheets must replace, not stack, modal dialogs.
+connect = (root / "android/src/main/java/vn/hgh/ConnectDashboard.java").read_text()
+assert "if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}" in connect
+assert "dialog.setOnDismissListener" in connect
+assert "if(value.equals(pref.getString(\"connect.location\",\"home\")))return;" in connect
