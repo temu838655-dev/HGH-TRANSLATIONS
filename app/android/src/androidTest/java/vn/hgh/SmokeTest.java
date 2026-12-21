@@ -27,7 +27,7 @@ public class SmokeTest {
  @Test public void videoAndOCR() throws Exception {
     awaitLayout(true);
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(click());
+    onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(scrollTo(),click());
     onView(withText("Thử H.264 và Vietsub")).perform(scrollTo(),click());
     for(int i=0;i<60;i++){
         java.util.concurrent.atomic.AtomicBoolean seen=new java.util.concurrent.atomic.AtomicBoolean();
@@ -62,7 +62,7 @@ public class SmokeTest {
  }
  @Test public void cloudTranslationIsOptIn(){
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(click());
+    onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(scrollTo(),click());
     String cloud="Dịch Gemini · gửi chữ OCR trực tiếp tới Google bằng khóa cá nhân";
     onView(withText(cloud)).check(matches(isNotChecked())).perform(scrollTo(),click());
     onView(withText(cloud)).check(matches(isChecked()));
@@ -112,7 +112,7 @@ public class SmokeTest {
  }
  @Test public void catalogCoverAndCharacters()throws Exception{
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText(containsString("Game đang chơi"))).perform(click());
+    onView(withText(containsString("Game đang chơi"))).perform(scrollTo(),click());
     // The dashboard launches Play with catalog=true, which opens the existing game picker.
     onView(withText("PS4")).check(matches(isDisplayed()));
     onView(withText("PS5")).check(matches(isDisplayed()));
@@ -143,7 +143,7 @@ public class SmokeTest {
  }
  @Test public void localGameGuide() throws Exception {
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText(containsString("Game đang chơi"))).perform(click());
+    onView(withText(containsString("Game đang chơi"))).perform(scrollTo(),click());
     // The dashboard launches Play with catalog=true, which opens the existing game picker.
     onView(withHint("Tìm tên game")).perform(replaceText("Elden Ring"),closeSoftKeyboard());
     onView(withText("Tìm trên máy")).perform(click());
