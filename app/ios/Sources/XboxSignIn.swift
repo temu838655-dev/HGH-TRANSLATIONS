@@ -138,7 +138,7 @@ import Security
     func start() {
         guard !busy else { return }
         guard let id = clientID else {
-            note = "Nhập Application ID công khai hợp lệ hoặc mở Xbox Remote Play bên dưới."
+            note = "Nhập Application ID công khai hợp lệ hoặc mở Xbox Remote Play ở trên."
             return
         }
         if Self.registeredID == nil { UserDefaults.standard.set(id,forKey:"hgh.xbox.publicID") }

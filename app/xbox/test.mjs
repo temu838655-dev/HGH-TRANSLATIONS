@@ -92,3 +92,25 @@ test("transfer refusal stops the reserved session",async()=>{
   await assert.rejects(call("start",{serverId:"mine"}),/403/)
   assert.deepEqual(steps,["consoles","start","state","connect","stop"])
 })
+
+import {bindController} from "./session.mjs"
+test("gamepad attaches only after the Xbox handshake and stops with the session",()=>{
+  const events=[]
+  let current=true
+  const input={
+    start(){ events.push("ack") },
+    gamepadStateLoop(){ events.push("poll") },
+    queueGamepadFrames(frames,send){ events.push([frames,send]) }
+  }
+  const player={_channels:{input}}
+  bindController(player,{attach(p){assert.equal(p,player);events.push("attached")}},
+    ()=>current,()=>events.push("ready"))
+  assert.deepEqual(events,[])
+  input.start()
+  input.start()
+  input.gamepadStateLoop()
+  input.queueGamepadFrames(["A"])
+  current=false
+  input.gamepadStateLoop()
+  assert.deepEqual(events,["ack","attached","ready","poll",[["A"],true]])
+})

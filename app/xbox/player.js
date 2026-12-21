@@ -1,6 +1,6 @@
 import {nativeRequest,xhome} from "./xhome.mjs"
 import X from "./upstream/src/library"
-import {negotiate,provision,stickVector} from "./session.mjs"
+import {bindController,negotiate,provision,stickVector} from "./session.mjs"
 
 const el = id => document.getElementById(id)
 const message = text => { el("status").textContent = text }
@@ -13,6 +13,7 @@ function reason(error) {
     case "403":return "Microsoft chưa cấp quyền chơi từ xa cho tài khoản hoặc ứng dụng."
     case "429":return "Xbox đang giới hạn yêu cầu. Hãy thử lại sau."
     case "timeout":return "Xbox không phản hồi kịp. Kiểm tra nguồn và mạng của máy."
+    case "Missing local ICE":return "Thiết bị chưa có đường kết nối WebRTC. Kiểm tra quyền mạng cục bộ hoặc thử mạng khác."
     case "bridge":return "Trình phát cần chạy trong HGH Translator."
     default:return "Không thể kết nối Xbox. Kiểm tra tính năng chơi từ xa và thử lại."
   }
@@ -28,6 +29,7 @@ function stop(reason="Đã kết thúc phiên.") {
   if (old) {
     clearInterval(old.ping)
     clearTimeout(old.deadline)
+    el("notice").hidden = true
     try {old.pad?.detach()} catch {}
     try {old.player?.destroy()} catch {}
     old.call("stop",{id:old.id}).catch(()=>{})
@@ -54,7 +56,7 @@ async function start(serverId, call) {
   try {
     run.id = await provision(call,serverId,current)
     if (!current()) return
-    run.deadline = setTimeout(fail,45000)
+    run.deadline = setTimeout(()=>fail(Error("timeout")),45000)
     message("Đang kết nối hình ảnh và âm thanh…")
     const exchange = async (action, body) => {
       if (!current()) throw Error("Cancelled")
@@ -63,9 +65,22 @@ async function start(serverId, call) {
       return result
     }
     const player = run.player = new X.Player("screen")
+    let connected = false, authorized = false
+    const showGame = () => {
+      if (!current() || !connected || !authorized) return
+      clearTimeout(run.deadline)
+      el("notice").hidden = el("menu").hidden = true
+      el("pad").hidden = false
+    }
+    run.pad = new X.Gamepad(0)
+    bindController(player,run.pad,current,()=>{
+      authorized = true
+      showGame()
+    })
     player.onConnectionStateChange(state => {
       if (!current()) return
       if (state==="failed" || state==="closed") return fail()
+      connected = state==="connected"
       if (state==="disconnected") {
         release()
         el("notice").textContent = "Đang nối lại…"
@@ -73,14 +88,8 @@ async function start(serverId, call) {
         clearTimeout(run.deadline)
         run.deadline = setTimeout(fail,12000)
       }
-      if (state==="connected") {
-        clearTimeout(run.deadline)
-        el("notice").hidden = el("menu").hidden = true
-        el("pad").hidden = false
-      }
+      if (connected) showGame()
     })
-    run.pad = new X.Gamepad(0)
-    run.pad.attach(player)
     await negotiate(player,exchange,fail)
     if (current()) run.ping = setInterval(()=>exchange("keepalive",{}).catch(fail),25000)
   } catch(error) {fail(error)}

@@ -17,6 +17,18 @@ jobs:
           name: HGH-Xbox-WebRTC
           path: app/xbox/build/xbox.html
           if-no-files-found: error
+  webrtc:
+    runs-on: ubuntu-latest
+    needs: xbox
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: HGH-Xbox-WebRTC
+          path: app/xbox/build
+      - run: python3 -m pip install playwright==1.56.0
+      - run: python3 app/xbox/loopback.py
   fixture:
     runs-on: ubuntu-latest
     steps:

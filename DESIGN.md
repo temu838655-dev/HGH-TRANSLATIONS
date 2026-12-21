@@ -1,4 +1,4 @@
-# HGH Translations • Kiến trúc đích
+# HGH Translator • Kiến trúc đích
 
 ## 1. Stack
 Chọn UI native Java/Android và SwiftUI/iOS, chia sẻ logic phiên bằng C ABI. Đổi lại phải duy trì hai giao diện. Flutter giảm công việc UI nhưng vẫn phải quản lý texture, vòng đời và tay cầm native. KMP chia sẻ nghiệp vụ tốt nhưng vẫn cần cầu nối C. Không chuyển khung hình qua bridge UI.

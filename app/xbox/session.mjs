@@ -41,3 +41,25 @@ export async function provision(call, serverId, current) {
   }
   return id
 }
+
+// The pinned player resets slot 0 while processing HandshakeAck, immediately
+// before input.start(). Attaching earlier silently drops controller packets.
+export function bindController(player, pad, current, ready) {
+  const input = player._channels.input
+  const start = input.start.bind(input)
+  let attached = false
+  input.start = () => {
+    if (!current() || attached) return
+    attached = true
+    start()
+    pad.attach(player)
+    ready()
+  }
+  // The upstream timer runs recursively even after destroy(), and normally
+  // queues inputs behind video metadata. Stop it with this session and send
+  // button changes immediately, even when a video frame is delayed.
+  const loop = input.gamepadStateLoop.bind(input)
+  input.gamepadStateLoop = () => { if (current()) loop() }
+  const queue = input.queueGamepadFrames.bind(input)
+  input.queueGamepadFrames = frames => queue(frames, true)
+}
