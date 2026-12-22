@@ -34,7 +34,7 @@ public final class ConnectDashboard extends Activity {
  }
  private TextView action(String label,Runnable click){
   TextView v=text(label,17,WHITE,true);v.setGravity(Gravity.CENTER_VERTICAL);
-  v.setPadding(dp(18),dp(15),dp(18),dp(15));v.setMinHeight(dp(64));v.setBackground(bg(0xf52a292b,20));
+  v.setPadding(dp(18),dp(15),dp(18),dp(15));v.setMinHeight(dp(64));v.setBackground(bg(0xff103359,20));
   v.setOnClickListener(w->click.run());return v;
  }
  private TextView goldButton(String label,Runnable click){
@@ -42,7 +42,7 @@ public final class ConnectDashboard extends Activity {
   v.setMinHeight(dp(60));v.setBackground(bg(GOLD,30));v.setOnClickListener(w->click.run());return v;
  }
  private LinearLayout section(String title){
-  LinearLayout box=column();box.setPadding(dp(17),dp(15),dp(17),dp(17));box.setBackground(bg(0xff292829,24));
+  LinearLayout box=column();box.setPadding(dp(17),dp(15),dp(17),dp(17));box.setBackground(bg(0xff102a49,24));
   add(box,text(title,21,WHITE,true),0);return box;
  }
  private void choose(LinearLayout box,String name,String description,String value){
@@ -74,40 +74,7 @@ public final class ConnectDashboard extends Activity {
   startActivity(i);
  }
  private void showMachines(){
-  LinearLayout box=column();box.setPadding(dp(18),dp(18),dp(18),dp(18));
-  add(box,text("Máy và người chơi",25,WHITE,true),0);
-  LinearLayout machines=section("Máy");
-  for(String tag:getSharedPreferences("ps",0).getAll().keySet()){
-   if(!tag.startsWith("PS4:")&&!tag.startsWith("PS5:"))continue;
-   String saved=tag.substring(4);
-   if(!android.util.Patterns.IP_ADDRESS.matcher(saved).matches()||saved.contains(":"))continue;
-   add(machines,action(tag.substring(0,3)+" · "+saved+" · Đã ghép",()->{
-    host=saved;pref.edit().putString("connect.host",host).apply();
-    if(activeDialog!=null)activeDialog.dismiss();
-    render();
-   }),8);
-  }
-  EditText address=new EditText(this);address.setSingleLine();address.setHint("IPv4 của PlayStation");
-  address.setText(host);address.setInputType(InputType.TYPE_CLASS_PHONE);add(machines,address,12);
-  add(machines,action("Lưu địa chỉ máy",()->{
-   String ip=address.getText().toString().trim();
-   if(!ip.isEmpty()&&(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()||ip.contains(":"))){
-    Toast.makeText(this,"Địa chỉ IPv4 không hợp lệ",Toast.LENGTH_SHORT).show();return;
-   }
-   host=ip;pref.edit().putString("connect.host",host).apply();
-   if(activeDialog!=null)activeDialog.dismiss();render();
-  }),8);
-  add(machines,action("Dò PlayStation trong Wi-Fi",()->{
-   String ip=address.getText().toString().trim();
-   if(!ip.isEmpty()&&(ip.contains(":")||!android.util.Patterns.IP_ADDRESS.matcher(ip).matches())){
-    Toast.makeText(this,"Địa chỉ IPv4 không hợp lệ",Toast.LENGTH_SHORT).show();return;
-   }
-   if(activeDialog!=null)activeDialog.dismiss();
-   scan(ip);
-  }),8);
-  add(machines,text("PS4/PS5 không cho cài app tùy ý trực tiếp trên máy. HGH sử dụng Remote Play.",13,MUTED,false),12);
-  add(box,machines,15);
-  showDialog(box);
+  startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("pairWizard",true));
  }
  private void showDialog(View content){
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);
@@ -194,10 +161,10 @@ public final class ConnectDashboard extends Activity {
   header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   TextView spacer=text(" ",24,WHITE,false);header.addView(spacer,new LinearLayout.LayoutParams(dp(45),-2));
   add(page,header,0);
-  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.hghmark);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.pocket);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
   LinearLayout.LayoutParams image=new LinearLayout.LayoutParams(dp(140),dp(140));image.gravity=Gravity.CENTER_HORIZONTAL;image.topMargin=dp(38);page.addView(logo,image);
   LinearLayout tabs=row();
-  TextView ps=text("PS",20,xbox?WHITE:0xff1c1309,true),xb=text("Xbox",20,xbox?0xff1c1309:WHITE,true);
+  TextView ps=text("PS4 / PS5",18,xbox?WHITE:0xff1c1309,true),xb=text("Xbox",20,xbox?0xff1c1309:WHITE,true);
   ps.setGravity(Gravity.CENTER);xb.setGravity(Gravity.CENTER);
   ps.setBackground(bg(xbox?0xff303034:GOLD,24));xb.setBackground(bg(xbox?GOLD:0xff303034,24));
   tabs.addView(ps,new LinearLayout.LayoutParams(0,dp(52),1));tabs.addView(xb,new LinearLayout.LayoutParams(0,dp(52),1));
@@ -214,22 +181,25 @@ public final class ConnectDashboard extends Activity {
     }else add(page,text(result,15,MUTED,false),8);
    }
   }
-  add(page,action(xbox?"🎮  Xbox · Kết nối":"🎮  "+(host.isEmpty()?"PS4/PS5 · Chưa kết nối":"PlayStation · "+host),()->{
+  add(page,action(xbox?"🎮  Xbox · Kết nối":"Ghép nối máy  ›\n"+(host.isEmpty()?"PS4/PS5 · Chưa kết nối":"PlayStation · "+host),()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showMachines();
   }),10);
-  if(!xbox)add(page,action("🎮  Hồ sơ game\n       "+pref.getString("gameTitle","Chọn trong kho game"),()->{
+  if(!xbox)add(page,action("Game đang chơi  ›\n"+pref.getString("gameTitle","Chọn trong kho game"),()->{
    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",true));
   }),10);
   LinearLayout buttons=row();
-  TextView captions=goldButton("▤  Dịch khi chơi TV",this::translate);
-  TextView tv=action("▣ TV",()->SettingsPanel.show(this,"tv"));
-  buttons.addView(captions,new LinearLayout.LayoutParams(0,dp(65),1));
-  LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(dp(94),dp(65));small.leftMargin=dp(9);buttons.addView(tv,small);
+  TextView captions=goldButton("Dịch khi chơi TV\nPhụ đề trên điện thoại",this::translate);
+  TextView tv=action("Kết nối TV",()->SettingsPanel.show(this,"tv"));
+  tv.setGravity(Gravity.CENTER);
+  tv.setPadding(dp(6),dp(10),dp(6),dp(10));
+  captions.setPadding(dp(8),dp(12),dp(8),dp(12));
+  buttons.addView(captions,new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(dp(104),-2);small.leftMargin=dp(9);buttons.addView(tv,small);
   add(page,buttons,12);
-  if(!xbox)add(page,action("⚙  Thiết lập chơi và thử H.264",this::startPlay),10);
   add(page,action("🎮  Chơi trên điện thoại",()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showPlaySheet();
   }),12);
+  if(!xbox)add(page,action("⚙  Thiết lập chơi và thử H.264",this::startPlay),10);
  }
  @Override public void onCreate(Bundle state){
   super.onCreate(state);pref=SettingsPanel.prefs(this);host=pref.getString("connect.host","");
@@ -237,8 +207,8 @@ public final class ConnectDashboard extends Activity {
   FrameLayout root=new FrameLayout(this);
   ImageView background=new ImageView(this);background.setImageResource(R.drawable.hghbackdrop);
   background.setScaleType(ImageView.ScaleType.CENTER_CROP);root.addView(background,new FrameLayout.LayoutParams(-1,-1));
-  View shade=new View(this);shade.setBackgroundColor(0xb9000000);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll);
+  View shade=new View(this);shade.setBackgroundColor(0xce041b37);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+  ScrollView scroll=new ScrollView(this);Play.safeArea(scroll);scroll.setFillViewport(true);root.addView(scroll);
   page=column();page.setPadding(dp(17),dp(28),dp(17),dp(30));scroll.addView(page);setContentView(root);scan();
  }
  @Override protected void onResume(){super.onResume();if(page!=null){host=pref.getString("connect.host",host);render();}}

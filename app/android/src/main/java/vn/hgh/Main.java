@@ -45,14 +45,14 @@ public class Main extends Activity {
     }
     private RippleDrawable panel(boolean active,int radius){
         int[] colors=active?new int[]{0xffffe5a4,0xffffc65c,0xfff6a735}
-                :new int[]{0xff332c25,0xff11131a,0xff25201d};
+                :new int[]{0xff17436a,0xff0d2344,0xff081730};
         GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,colors);
         float edge=getResources().getDisplayMetrics().density;
         int border=Math.max(1,Math.round(edge*.85f));
         fill.setCornerRadius(dp(radius)-border);
         GradientDrawable outline=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 active?new int[]{0xfffff1bd,0xffffa829,0xffffeaae}:
-                    new int[]{0xffffc45c,0xff726047,0xff403a32,0xff675642,0xffffbf63});
+                    new int[]{0xff7eeaff,0xff215484,0xff317cb6});
         outline.setCornerRadius(dp(radius));
         LayerDrawable chrome=new LayerDrawable(new Drawable[]{outline,fill});
         chrome.setLayerInset(1,border,border,border,border);
@@ -99,7 +99,7 @@ public class Main extends Activity {
         mountains.setScaleType(ImageView.ScaleType.CENTER_CROP);canvas.addView(mountains);
         View shade=new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x60030208,0x88040307,0x29020105}));canvas.addView(shade);
+                new int[]{0xda041631,0xce04376a,0xec041328}));canvas.addView(shade);
         ScrollView scroll=new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         int content=Math.min(getResources().getDisplayMetrics().widthPixels,dp(590));
@@ -130,6 +130,7 @@ public class Main extends Activity {
         gear.addView(new HomeGlyph(this,"settings",GOLD),new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.CENTER));
         interact(gear,v->SettingsPanel.show(this,"settings"));add(header,gear,46,46,6,0);
 
+        hero(page);
         LinearLayout console=stack(true);console.setBackground(panel(false,24));
         console.setPadding(dp(9),dp(9),dp(9),dp(9));
         add(page,console,-1,-2,0,18);
@@ -182,7 +183,104 @@ public class Main extends Activity {
         prefs.edit().putBoolean("narration",narration).apply();
         refresh();
     }
+    private TextView nickname,remaining;
+    private ProgressBar setup;
+    private boolean selectedGame(){return !"default".equals(prefs.getString("game","default"));}
+    private int machines(){
+        int n=0;
+        for(String k:getSharedPreferences("ps",0).getAll().keySet())
+            if(k.startsWith("PS5:")||k.startsWith("PS4:"))n++;
+        return n;
+    }
+    private void shortcut(LinearLayout row,String icon,String title,Runnable click){
+        LinearLayout item=stack(true);item.setGravity(Gravity.CENTER);
+        HomeGlyph glyph=new HomeGlyph(this,icon,Color.WHITE);
+        FrameLayout bubble=new FrameLayout(this);bubble.setBackground(panel(false,26));
+        bubble.addView(glyph,new FrameLayout.LayoutParams(dp(27),dp(27),Gravity.CENTER));
+        add(item,bubble,52,52,0,0);
+        TextView caption=label(title,14,Color.WHITE,true);caption.setGravity(Gravity.CENTER);
+        add(item,caption,-1,-2,0,6);add(row,item,0,-2,0,0);
+        interact(item,v->click.run());
+    }
+    private void hero(LinearLayout page){
+        LinearLayout profile=stack(true);profile.setBackground(panel(false,22));
+        profile.setPadding(dp(18),dp(12),dp(18),dp(12));add(page,profile,-1,-2,0,16);
+        LinearLayout top=stack(false);add(profile,top,-1,-2,0,0);
+        nickname=label("",20,Color.WHITE,true);add(top,nickname,0,-2,0,0);
+        TextView edit=label("Sửa tên",15,GOLD,true);edit.setGravity(Gravity.CENTER);
+        add(top,edit,76,48,0,0);
+        interact(edit,v->{
+            EditText input=new EditText(this);input.setSingleLine();input.setText(prefs.getString("nickname",""));
+            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(26)});
+            new AlertDialog.Builder(this).setTitle("Tên người chơi").setView(input)
+                .setNegativeButton("Hủy",null).setPositiveButton("Lưu",(d,w)->
+                prefs.edit().putString("nickname",input.getText().toString().trim()).apply()).show();
+        });
+        setup=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        setup.setMax(2);setup.setProgressTintList(ColorStateList.valueOf(0xff55deff));
+        add(profile,setup,-1,9,0,2);
+        remaining=label("",16,GOLD,true);remaining.setGravity(Gravity.CENTER);
+        add(page,remaining,-1,54,0,4);interact(remaining,v->before());
+        FrameLayout sky=new FrameLayout(this);add(page,sky,-1,-2,0,0);
+        GradientDrawable orbit=new GradientDrawable();orbit.setShape(GradientDrawable.OVAL);
+        orbit.setStroke(dp(1),0xaa6ceaff);
+        View ring=new View(this);ring.setBackground(orbit);
+        sky.addView(ring,new FrameLayout.LayoutParams(-1,dp(86),Gravity.CENTER));
+        LinearLayout row=stack(false);sky.addView(row,-1,-2);
+        shortcut(row,"tv","Phụ đề TV",()->SettingsPanel.show(this,"tv"));
+        ImageView pad=new ImageView(this);pad.setImageResource(R.drawable.pocket);
+        pad.setAdjustViewBounds(true);pad.setContentDescription("Bắt đầu dịch");
+        row.addView(pad,new LinearLayout.LayoutParams(0,-2,1.85f));interact(pad,v->before());
+        shortcut(row,"video","Dịch video",()->startActivity(new Intent(this,WebVideo.class)));
+        TextView start=label("Bắt đầu dịch",29,Color.WHITE,true);start.setGravity(Gravity.CENTER);
+        add(page,start,-1,-2,0,6);interact(start,v->before());
+        TextView hint=label("Dịch và thuyết minh tiếng Việt",15,0xff98e6ff,false);
+        hint.setGravity(Gravity.CENTER);add(page,hint,-1,-2,0,3);
+    }
+    private String method(){
+        boolean ai=prefs.getBoolean("openAI",false);
+        if(!ai&&!prefs.getBoolean("gemini",false))return "Dịch trên máy";
+        boolean key=(ai?GeminiKeys.openAI(this):GeminiKeys.get(this)).has();
+        return (ai?"OpenAI":"Gemini")+(!key?" · Chưa có khóa":
+            prefs.getString(ai?"openAIModel":"geminiModel","").isEmpty()?" · Chưa chọn model":" · Có khóa");
+    }
+    private void before(){
+        android.app.Dialog sheet=new android.app.Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView scroll=new ScrollView(this);LinearLayout body=stack(true);scroll.addView(body);
+        body.setBackground(panel(false,28));body.setPadding(dp(16),dp(4),dp(16),dp(26));
+        TextView handle=label("━━",16,SUB,true);handle.setGravity(Gravity.CENTER);add(body,handle,-1,24,0,0);
+        LinearLayout top=stack(false);add(body,top,-1,-2,0,4);
+        add(top,label("Trước khi chơi",26,Color.WHITE,true),0,-2,0,0);
+        TextView close=label("×",26,Color.WHITE,false);close.setContentDescription("Đóng");
+        close.setGravity(Gravity.CENTER);close.setBackground(panel(false,24));add(top,close,48,48,0,0);
+        interact(close,v->sheet.dismiss());add(body,label(remaining.getText().toString(),15,GOLD,true),-1,-2,0,10);
+        Runnable connect=()->startActivity(new Intent(this,ConnectDashboard.class));
+        String[][] rows={{"Máy chơi game",machines()==0?"Chưa ghép nối":"Đã ghép "+machines()+" máy","Ghép nối"},
+            {"Game",selectedGame()?prefs.getString("gameTitle","Mặc định"):"Chưa chọn game","Chọn"},
+            {"Cách dịch",method(),"Sửa"},{"Phụ đề trên TV",TvSender.paired()?"Đã ghép TV":"TV tùy chọn","Nối"}};
+        Runnable[] links={connect,()->openPlay(true),()->SettingsPanel.show(this,"engine"),()->SettingsPanel.show(this,"tv")};
+        for(int i=0;i<rows.length;i++){
+            String[] r=rows[i];Runnable link=links[i];
+            LinearLayout line=stack(false);line.setPadding(dp(10),dp(12),dp(8),dp(12));
+            line.setBackground(panel(false,16));add(body,line,-1,-2,0,10);
+            LinearLayout words=stack(true);add(line,words,0,-2,0,0);
+            add(words,label(r[0],13,0xff97daff,true),-1,-2,0,0);
+            add(words,label(r[1],16,Color.WHITE,true),-1,-2,0,4);
+            TextView action=label(r[2],14,INK,true);action.setBackground(panel(true,24));action.setGravity(Gravity.CENTER);
+            add(line,action,94,48,4,0);interact(line,v->{sheet.dismiss();link.run();});
+        }
+        TextView go=label("Vẫn vào chơi",18,INK,true);go.setGravity(Gravity.CENTER);go.setBackground(panel(true,28));
+        add(body,go,-1,56,0,16);interact(go,v->{sheet.dismiss();connect.run();});
+        sheet.setContentView(scroll);Window w=sheet.getWindow();w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.setGravity(Gravity.BOTTOM);sheet.show();w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(590)),-2);
+    }
     private void refresh(){
+        String name=prefs.getString("nickname","");
+        nickname.setText(name.isEmpty()?"Đặt tên của bạn":name);
+        int done=(machines()>0?1:0)+(selectedGame()?1:0);
+        setup.setProgress(done);
+        remaining.setText(done==2?"Xem thiết lập trước khi chơi  ›":"Còn "+(2-done)+" bước trước khi chơi  ›");
         boolean narration=prefs.getBoolean("narration",false);
         narrate.setSelected(narration);translate.setSelected(!narration);
         narrate.setBackground(narration?panel(true,20):null);

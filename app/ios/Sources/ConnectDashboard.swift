@@ -1,3 +1,5 @@
+import Combine
+import Darwin
 import SwiftUI
 import GameController
 import Security
@@ -67,7 +69,7 @@ struct ConnectDashboard: View {
         content()
             .padding(16)
             .frame(maxWidth:.infinity,alignment:.leading)
-            .background(Color(white:0.15).opacity(0.96),in:RoundedRectangle(cornerRadius:23))
+            .background(Color(red:0.06,green:0.2,blue:0.36),in:RoundedRectangle(cornerRadius:23))
             .overlay(RoundedRectangle(cornerRadius:23).stroke(gold.opacity(0.17)))
     }
     private func line(_ title:String,_ subtitle:String,_ symbol:String,action:@escaping ()->Void) -> some View {
@@ -82,7 +84,7 @@ struct ConnectDashboard: View {
                 Spacer(minLength:0)
                 Image(systemName:"chevron.right").foregroundStyle(.white.opacity(0.7))
             }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
-                .background(Color(white:0.14).opacity(0.96),in:RoundedRectangle(cornerRadius:22))
+                .background(Color(red:0.06,green:0.2,blue:0.36),in:RoundedRectangle(cornerRadius:22))
                 .overlay(RoundedRectangle(cornerRadius:22).stroke(.white.opacity(0.13)))
         }.buttonStyle(.plain)
     }
@@ -100,53 +102,84 @@ struct ConnectDashboard: View {
             }.padding(.vertical,8)
         }.buttonStyle(.plain)
     }
-    private var playerSheet: some View {
-        VStack(alignment:.leading,spacing:15) {
-            HStack {
-                Text("Máy và người chơi").font(.largeTitle.bold())
-                Spacer()
-                Button { panel = nil } label: { Image(systemName:"xmark.circle.fill").font(.title).foregroundStyle(.gray) }
+    @StateObject private var registration = PSPlayer()
+    @State private var step = 1
+    @State private var manual = false
+    @State private var account = ""
+    @State private var pin = ""
+
+    private var findConsole: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text("Bước 1 · Tìm máy chơi game").font(.title2.bold())
+            Text("Bật Remote Play và kết nối điện thoại cùng mạng Wi-Fi với máy.")
+            Button("Tìm máy",action:scan).buttonStyle(.borderedProminent).foregroundStyle(.black).disabled(scanBusy)
+            Picker("Loại máy",selection:$ps5) {
+                Text("PS5").tag(true)
+                Text("PS4").tag(false)
+            }.pickerStyle(.segmented).onChange(of:ps5) { _ in ip = ""; refresh() }
+            if scanBusy { ProgressView("Đang tìm máy…") }
+            ForEach(scanMessage.components(separatedBy:"\n"),id:\.self) { result in
+                let host = String(result.split(separator:" ").first ?? "")
+                if host.split(separator:".").count == 4 {
+                    Button(result) { ip = host; step = 2 }
+                } else if !result.isEmpty { Text(result).font(.footnote) }
             }
-            surface {
+            ForEach(paired,id:\.self) { host in
+                Button("Đã ghép · " + host) { ip = host; panel = nil }
+            }
+            DisclosureGroup("Nhập địa chỉ bằng tay",isExpanded:$manual) {
                 VStack(alignment:.leading,spacing:14) {
-                    Picker("PlayStation",selection:$ps5) {
-                        Text("PS5").tag(true)
-                        Text("PS4").tag(false)
-                    }.pickerStyle(.segmented).onChange(of:ps5) { _ in ip = ""; refresh() }
-                    HStack {
-                        Image(systemName:"gamecontroller").foregroundStyle(gold)
-                        Text(connectedRecord ? console + " · Đã ghép" : console + " · Chưa ghép")
-                        Spacer()
-                        if connectedRecord { Image(systemName:"checkmark").foregroundStyle(gold) }
-                    }
-                    TextField("Địa chỉ IPv4 của máy",text:$ip)
-                        .keyboardType(.decimalPad).textInputAutocapitalization(.never)
-                        .autocorrectionDisabled().padding(12)
-                        .background(Color.black.opacity(0.25),in:RoundedRectangle(cornerRadius:12))
-                    Button("Dò máy cùng Wi-Fi") {
-                        scan()
-                    }.disabled(scanBusy)
-                    if scanBusy { ProgressView("Đang tìm PlayStation…") }
-                    if !scanMessage.isEmpty {
-                        Text(scanMessage).font(.footnote).foregroundStyle(.secondary)
-                        ForEach(scanMessage.components(separatedBy:"\n"),id:\.self) { result in
-                            let host = String(result.split(separator:" ").first ?? "")
-                            if host.split(separator:".").count == 4 {
-                                Button("Chọn " + host) { ip = host; panel = nil }
-                            }
-                        }
-                    }
-                    if !paired.isEmpty {
-                        Text("Máy đã ghép").font(.subheadline.bold())
-                        ForEach(paired,id:\.self) { host in
-                            Button(host) { ip = host; panel = nil }
-                        }
-                    }
-                    Text("PS4/PS5 không hỗ trợ cài ứng dụng tùy ý trực tiếp trên máy. HGH sử dụng Remote Play và ghép nối chính thức.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+                    TextField("IPv4 của PlayStation",text:$ip).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    Text("Cài đặt → Mạng → Xem trạng thái kết nối. Nhập địa chỉ IPv4 của máy.").font(.footnote)
+                    Button("Tiếp tục") { step = 2 }.disabled(!validIP)
+                }.padding(.top,12)
             }
         }
+    }
+    private var validIP: Bool {
+        var addr = in_addr()
+        return inet_pton(AF_INET, ip, &addr) == 1
+    }
+    private var playerSheet: some View {
+        VStack(alignment:.leading,spacing:18) {
+            HStack {
+                Text("Ghép nối máy").font(.largeTitle.bold())
+                Spacer()
+                Button { panel = nil } label: { Image(systemName:"xmark.circle.fill").font(.title) }
+            }
+            Text("① Tìm máy    ② Mã nick    ③ Mã trên máy").font(.subheadline.bold()).foregroundStyle(.cyan)
+            surface {
+                VStack(alignment:.leading,spacing:16) {
+                    if step == 1 { findConsole }
+                    else {
+                        Button("‹ Quay lại") { step -= 1; pin = "" }
+                        Text(console + " · " + ip).foregroundStyle(.cyan)
+                        if step == 2 {
+                            Text("Bước 2 · Tài khoản PSN").font(.title2.bold())
+                            Text("Nhập PSN Account ID dạng Base64 của người chơi. Không nhập mật khẩu.")
+                            TextField("Account ID",text:$account).textInputAutocapitalization(.never)
+                                .autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                            Button("Tiếp tục") { step = 3; registration.message = "" }
+                                .disabled(Data(base64Encoded:account)?.count != 8)
+                        } else {
+                            Text("Bước 3 · Mã trên máy").font(.title2.bold())
+                            Text(ps5 ? "Cài đặt → Hệ thống → Remote Play → Liên kết thiết bị" : "Cài đặt → Cài đặt kết nối Remote Play → Thêm thiết bị")
+                            SecureField("Mã liên kết 8 số",text:$pin).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                            Button("Ghép và lưu trên máy") {
+                                registration.begin(ip:ip,ps5:ps5,account:account,pin:pin,pairing:true,height:720,fps:30,kbps:0)
+                                pin = ""
+                            }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                            Text(registration.message)
+                        }
+                    }
+                }
+            }
+        }.disabled(registration.busy).interactiveDismissDisabled(registration.busy)
+            .onAppear { step = 1; manual = !ip.isEmpty; scan() }
+            .onDisappear { account = ""; pin = "" }
+            .onReceive(registration.$pairedAddress.dropFirst()) { address in
+                if let address = address { ip = address; refresh(); panel = nil }
+            }
     }
     private var phoneSheet: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -218,7 +251,7 @@ struct ConnectDashboard: View {
     var body: some View {
         ZStack {
             Image("HGHBackdrop").resizable().scaledToFill().ignoresSafeArea()
-            Color.black.opacity(0.47).ignoresSafeArea()
+            Color(red:0.03,green:0.10,blue:0.22).opacity(0.77).ignoresSafeArea()
             ScrollView {
             VStack(spacing:0) {
                 HStack {
@@ -233,14 +266,14 @@ struct ConnectDashboard: View {
                     Color.clear.frame(width:48,height:48)
                 }.padding(.horizontal,18).padding(.top,8)
                 Spacer(minLength:20)
-                Image("HGHMark").resizable().scaledToFit()
+                Image("PocketPad").resizable().scaledToFit()
                     .frame(width:140,height:140)
                     .clipShape(RoundedRectangle(cornerRadius:30))
                     .overlay(RoundedRectangle(cornerRadius:30).stroke(gold.opacity(0.9),lineWidth:1.5))
                     .shadow(color:gold.opacity(0.25),radius:18)
                 HStack(spacing:3) {
                     Button { playStation = true; refresh(); scan() } label: {
-                        Text("PS").font(.title3.bold()).foregroundStyle(playStation ? .black : .white)
+                        Text("PS4/PS5").font(.title3.bold()).foregroundStyle(playStation ? .black : .white)
                             .frame(maxWidth:.infinity,minHeight:47)
                             .background(playStation ? gold : Color.clear,in:Capsule())
                     }
@@ -260,10 +293,10 @@ struct ConnectDashboard: View {
                     }
                 }
                 VStack(spacing:11) {
-                    line(connectedRecord ? console + " · Đã ghép" : console + " · Chưa kết nối",
-                         playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : "Địa chỉ: " + ip) : "Tìm máy qua tài khoản Microsoft",
+                    line(playStation ? "Ghép nối máy" : "Kết nối Xbox",
+                         playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : (connectedRecord ? "Đã ghép · " : "Địa chỉ · ") + ip) : "Tìm máy qua tài khoản Microsoft",
                          "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
-                    line("Hồ sơ game",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
+                    line("Game đang chơi",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
                     HStack(spacing:10) {
                         Button {
                             if !playStation { xbox = true }

@@ -46,6 +46,7 @@ private struct Monitor: UIViewRepresentable {
     @Published var message = "Bật Remote Play và chọn Liên kết thiết bị trên console."
     @Published var active = false
     @Published var busy = false
+    @Published private(set) var pairedAddress: String?
     var muted = false
     var padProfile = PadProfile()
     var touch: Int32 = 0
@@ -107,6 +108,7 @@ private struct Monitor: UIViewRepresentable {
         ticket = id
         let model: Int32 = ps5 ? 1 : 0
         if pairing {
+            pairedAddress = nil
             guard let data = Data(base64Encoded: account), data.count == 8, pin.utf8.count == 8,
                   pin.utf8.allSatisfy({ (48...57).contains($0) }), let code = UInt32(pin)
             else { message = "Cần Account ID Base64 8 byte và PIN 8 số"; return }
@@ -119,7 +121,9 @@ private struct Monitor: UIViewRepresentable {
                 DispatchQueue.main.async {
                     guard self.ticket == id else { return }
                     self.busy = false
-                    self.message = ok == 1 && Vault.save(bytes, for: name) ? "Đã ghép máy" : "Ghép không thành công"
+                    let saved = ok == 1 && Vault.save(bytes, for: name)
+                    self.message = saved ? "Đã ghép máy" : "Ghép không thành công"
+                    if saved { self.pairedAddress = ip }
                 }
             }
         } else {

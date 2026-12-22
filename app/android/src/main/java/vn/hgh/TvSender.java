@@ -24,6 +24,14 @@ import org.json.JSONObject;
 /** A foreground app's ephemeral IPv4 Wi-Fi listener. No saved client or account. */
 final class TvSender {
     private static volatile TvSender running;
+    static boolean paired(){
+        TvSender tv=running;
+        if(tv==null)return false;
+        synchronized(tv.session){
+            tv.session.expire(SystemClock.elapsedRealtime());
+            return tv.session.approved;
+        }
+    }
     private static volatile boolean starting;
     private static volatile String notice="";
     private final ServerSocket server;

@@ -206,6 +206,99 @@ public class Play extends Activity {
         }
         Button forget=button("Quên máy đã ghép");fields.addView(forget);
         forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
+        if(getIntent().getBooleanExtra("pairWizard",false))wizard(1);
+    }
+    private int wizardPage;
+    private String found="";
+    private boolean looking;
+    private TextView guide(String text,int size,int tint){
+        TextView v=new TextView(this);v.setText(text);v.setTextSize(size);v.setTextColor(tint);
+        v.setPadding(0,22,0,22);fields.addView(v);return v;
+    }
+    private void styleOption(Button b,boolean primary){
+        float density=getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+        shape.setCornerRadius(24*density);
+        shape.setColor(primary?0xffffcb65:0xff12365d);
+        shape.setStroke(Math.round(density),primary?0xffffe8a4:0xff2876ae);
+        b.setBackground(shape);
+        b.setTextColor(primary?0xff10213c:0xffffffff);
+        b.setMinHeight(Math.round(50*density));
+        b.setPadding(Math.round(12*density),8,Math.round(12*density),8);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=Math.round(10*density);b.setLayoutParams(params);
+    }
+    private Button option(String title,Runnable click){
+        Button b=button(title);b.setAllCaps(false);styleOption(b,title.equals("Tiếp tục")||title.equals("Tìm máy"));fields.addView(b);
+        b.setOnClickListener(v->click.run());return b;
+    }
+    private void findMachines(){
+        if(looking)return;
+        looking=true;found="";wizard(1);
+        new Thread(()->{
+            String response=Main.discover("");
+            runOnUiThread(()->{
+                looking=false;found=response;
+                if(!isDestroyed()&&!isFinishing()&&wizardPage==1)wizard(1);
+            });
+        }).start();
+    }
+    private void wizard(int step){
+        wizardPage=step;fields.removeAllViews();form.scrollTo(0,0);
+        root.setBackgroundColor(0xff081d39);
+        int pad=Math.round(20*getResources().getDisplayMetrics().density);
+        fields.setPadding(pad,pad,pad,pad);
+        option(step==1?"‹  Kết nối":"‹  Quay lại",()->{
+            if(!pairButton.isEnabled())return;
+            if(step==1)finish();else {pin.setText("");wizard(step-1);}
+        });
+        guide("① Tìm máy    ② Mã nick    ③ Mã trên máy",15,0xff8eeaff);
+        guide("Bước "+step+" · "+new String[]{"","Tìm máy chơi game","Tài khoản PSN","Mã trên máy"}[step],23,0xffffffff);
+        status.setText("");
+        if(step==1){
+            guide("Bật Remote Play. Để điện thoại và PlayStation cùng mạng Wi-Fi.",16,0xffd2eaff);
+            option(looking?"Đang tìm máy…":"Tìm máy",this::findMachines).setEnabled(!looking);
+            guide("Loại máy",15,0xffffd579);fields.addView(model);
+            for(String line:found.split("\n")){
+                String ip=line.split(" ")[0];
+                if(android.util.Patterns.IP_ADDRESS.matcher(ip).matches())
+                    option(line,()->{host.setText(ip);wizard(2);});
+                else if(!line.isEmpty())guide(line,16,0xffffffff);
+            }
+            for(String key:getSharedPreferences("ps",0).getAll().keySet()){
+                if(!key.startsWith("PS4:")&&!key.startsWith("PS5:"))continue;
+                option("Đã ghép · "+key,()->{
+                    SettingsPanel.prefs(this).edit().putString("connect.host",key.substring(4)).apply();finish();
+                });
+            }
+            LinearLayout manual=new LinearLayout(this);manual.setOrientation(LinearLayout.VERTICAL);
+            manual.setVisibility(host.length()==0&&found.isEmpty()?View.GONE:View.VISIBLE);
+            option("Nhập địa chỉ bằng tay  ⌄",()->manual.setVisibility(manual.isShown()?View.GONE:View.VISIBLE));
+            TextView help=new TextView(this);help.setText("Cài đặt → Mạng → Xem trạng thái kết nối. Nhập địa chỉ IPv4 của máy.");
+            help.setTextColor(0xffd2eaff);manual.addView(help);
+            if(host.getParent()!=null)((ViewGroup)host.getParent()).removeView(host);
+            manual.addView(host);fields.addView(manual);
+            option("Tiếp tục",()->{
+                String ip=host.getText().toString().trim();
+                if(ip.contains(":")||!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()){
+                    manual.setVisibility(View.VISIBLE);host.setError("Nhập IPv4 hợp lệ");return;
+                }
+                wizard(2);
+            });
+            if(!looking&&found.isEmpty()){findMachines();return;}
+        }else if(step==2){
+            guide(tag()+"\nNhập PSN Account ID dạng Base64 của người chơi. Không nhập mật khẩu.",16,0xffd2eaff);
+            fields.addView(account);
+            option("Tiếp tục",()->{
+                try{if(Base64.decode(account.getText().toString().trim(),Base64.DEFAULT).length==8){wizard(3);return;}}
+                catch(IllegalArgumentException ignored){}
+                account.setError("Account ID cần đúng 8 byte Base64");
+            });
+        }else{
+            guide(model.getSelectedItemPosition()==0?"Cài đặt → Hệ thống → Remote Play → Liên kết thiết bị":"Cài đặt → Cài đặt kết nối Remote Play → Thêm thiết bị",16,0xffd2eaff);
+            fields.addView(pin);styleOption(pairButton,true);fields.addView(pairButton);
+        }
+        fields.addView(status);
     }
     String tag(){return model.getSelectedItem()+":"+host.getText().toString().trim();}
     byte[] storage(String name,byte[] save)throws Exception{
@@ -289,6 +382,9 @@ public class Play extends Activity {
                     if(ticket==generation.get()){
                         storage(name,registered);
                         SettingsPanel.prefs(this).edit().putString("connect.host",ip).apply();
+                        if(wizardPage==3)runOnUiThread(()->{
+                            if(ticket==generation.get()){Toast.makeText(this,"Đã ghép máy",Toast.LENGTH_SHORT).show();finish();}
+                        });
                     }
                     Arrays.fill(registered,(byte)0);finishPlay(ticket,"Đã ghép. Chọn chất lượng và bắt đầu.");return;
                 }
@@ -552,7 +648,7 @@ public class Play extends Activity {
         rt=(int)(255*Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS)));
         int x=axis(e,15),y=axis(e,16);hat=(x<0?16:x>0?32:0)|(y<0?64:y>0?128:0);return true;
     }
-    public void onBackPressed(){if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
+    public void onBackPressed(){if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
     protected void onStop(){super.onStop();stopPlay();}
     protected void onDestroy(){generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }

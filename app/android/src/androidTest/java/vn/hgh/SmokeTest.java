@@ -24,6 +24,15 @@ public class SmokeTest {
     }
     org.junit.Assert.fail("Expected portrait="+portrait);
  }
+ @Test public void startToPairingWizard(){
+    onView(withText("Bắt đầu dịch")).perform(scrollTo(),click());
+    onView(withText("Trước khi chơi")).check(matches(isDisplayed()));
+    onView(withText("Ghép nối")).perform(scrollTo(),click());
+    onView(withText("Kết nối")).check(matches(isDisplayed()));
+    onView(withText(startsWith("Ghép nối máy"))).perform(scrollTo(),click());
+    onView(withText("Bước 1 · Tìm máy chơi game")).check(matches(isDisplayed()));
+    onView(withText(startsWith("Nhập địa chỉ bằng tay"))).perform(scrollTo()).check(matches(isDisplayed()));
+ }
  @Test public void videoAndOCR() throws Exception {
     awaitLayout(true);
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());

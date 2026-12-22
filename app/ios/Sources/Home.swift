@@ -26,7 +26,7 @@ private struct DarkMetal: ViewModifier {
         content
             .background {
                 ZStack {
-                    LinearGradient(colors: [Color(white: 0.16), Color(white: 0.055).opacity(0.96)],
+                    LinearGradient(colors: [Color(red:0.06,green:0.24,blue:0.43), Color(red:0.03,green:0.09,blue:0.19)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     RadialGradient(colors: [sun.opacity(lit ? 0.23 : 0.13), .clear],
                                    center: .topLeading, startRadius: 0, endRadius: 112)
@@ -62,6 +62,105 @@ struct Home: View {
     @State private var showConnect = false
     @State private var addresses: [String] = []
     @State private var ip = ""
+
+    @AppStorage("hgh.nickname") private var nickname = ""
+    @State private var draft = ""
+    @State private var rename = false
+    @State private var before = false
+    @State private var nextPage: DashboardPage?
+    @State private var openConnection = false
+    @ObservedObject private var tv = TvSender.shared
+
+    private var missing: Int { (addresses.isEmpty ? 1 : 0) + (game == "default" ? 1 : 0) }
+    private var summary: String { missing == 0 ? "Xem thiết lập trước khi chơi" : "Còn \(missing) bước trước khi chơi" }
+    private var method: String {
+        if engine == "openai" { return PersonalGemini.openAIConfigured ? "OpenAI · Có khóa" : "OpenAI · Thiếu khóa" }
+        if engine == "gemini" { return PersonalGemini.configured ? "Gemini · Có khóa" : "Gemini · Thiếu khóa" }
+        return "Dịch trên máy"
+    }
+    private func shortcut(_ title:String,_ symbol:String,_ route:DashboardPage) -> some View {
+        Button { sheet = route } label: {
+            VStack {
+                Image(systemName:symbol).font(.title2).frame(width:54,height:54)
+                    .background(Color(red:0.04,green:0.21,blue:0.39),in:Circle())
+                    .overlay(Circle().stroke(.cyan.opacity(0.65)))
+                Text(title).font(.subheadline.bold())
+            }.frame(maxWidth:.infinity).foregroundStyle(.white)
+        }
+    }
+    private var hero: some View {
+        VStack(spacing:12) {
+            VStack {
+                HStack {
+                    Text(nickname.isEmpty ? "Đặt tên của bạn" : nickname).font(.title3.bold())
+                    Spacer()
+                    Button("Sửa tên") { draft = nickname; rename = true }.foregroundStyle(sun).frame(minHeight:44)
+                }
+                ProgressView(value:Double(2-missing),total:2).tint(.cyan)
+            }.padding(16).modifier(DarkMetal(radius:22,lit:false))
+            Button(summary + "  ›") { before = true }.foregroundStyle(sun).frame(minHeight:44)
+            ZStack {
+                Ellipse().stroke(.cyan.opacity(0.7)).frame(height:84)
+                HStack(spacing:0) {
+                    shortcut("Phụ đề TV","tv",.tv)
+                    Button { before = true } label: {
+                        Image("PocketPad").resizable().scaledToFit().frame(maxWidth:156).shadow(color:.cyan.opacity(0.5),radius:16)
+                    }.accessibilityLabel("Bắt đầu dịch")
+                    shortcut("Dịch video","play.rectangle.fill",.video)
+                }
+            }
+            Button("Bắt đầu dịch") { before = true }.font(.largeTitle.bold()).foregroundStyle(.white)
+            Text("Dịch và thuyết minh tiếng Việt").foregroundStyle(.cyan)
+        }.padding(.vertical,10)
+        .alert("Tên người chơi",isPresented:$rename) {
+            TextField("Tên của bạn",text:$draft)
+            Button("Lưu") { nickname = String(draft.trimmingCharacters(in:.whitespacesAndNewlines).prefix(26)) }
+            Button("Hủy",role:.cancel) {}
+        }
+        .sheet(isPresented:$before,onDismiss:{
+            if openConnection { openConnection = false; showConnect = true }
+            else { sheet = nextPage; nextPage = nil }
+        }) { checklist }
+    }
+    private func checkRow(_ title:String,_ value:String,_ action:String,_ route:DashboardPage?) -> some View {
+        Button {
+            nextPage = route
+            openConnection = route == nil
+            before = false
+        } label: {
+            HStack {
+                VStack(alignment:.leading,spacing:5) {
+                    Text(title).font(.subheadline).foregroundStyle(.cyan)
+                    Text(value).font(.headline).foregroundStyle(.white)
+                }
+                Spacer()
+                Text(action).font(.subheadline.bold()).foregroundStyle(.black).padding(.horizontal,15)
+                    .frame(minHeight:44).background(goldSurface,in:Capsule())
+            }.padding(14).modifier(DarkMetal(radius:18,lit:false))
+        }.buttonStyle(.plain)
+    }
+    private var checklist: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:14) {
+                HStack {
+                    Text("Trước khi chơi").font(.largeTitle.bold())
+                    Spacer()
+                    Button { before = false } label: { Image(systemName:"xmark.circle.fill").font(.largeTitle) }
+                        .accessibilityLabel("Đóng")
+                }
+                Text(summary).foregroundStyle(sun)
+                checkRow("Máy chơi game",addresses.isEmpty ? "Chưa ghép nối" : "Đã ghép \(addresses.count) máy","Ghép nối",nil)
+                checkRow("Game",game == "default" ? "Chưa chọn game" : GameProfiles.title(game),"Chọn",.catalog)
+                checkRow("Cách dịch",method,"Sửa",.translation)
+                checkRow("Phụ đề trên TV",tv.approved ? "Đã ghép TV" : "TV tùy chọn","Nối",.tv)
+                Button { openConnection = true; before = false } label: {
+                    Text("Vẫn vào chơi").font(.headline).foregroundStyle(.black).frame(maxWidth:.infinity,minHeight:56)
+                        .background(goldSurface,in:Capsule())
+                }
+            }.padding(20)
+        }.background(Color(red:0.03,green:0.11,blue:0.22)).presentationDetents([.fraction(0.77),.large])
+            .presentationDragIndicator(.visible)
+    }
 
     private var model: String { ps5 ? "PS5" : "PS4" }
     private var paired: Bool { addresses.contains(ip) }
@@ -240,6 +339,7 @@ struct Home: View {
         ScrollView {
             VStack(spacing: 11) {
                 header
+                hero
                 console
                 strip("Phụ đề trên TV", "Samsung · LG · Android TV · Trình duyệt", "tv", .tv)
                 strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
@@ -262,7 +362,7 @@ struct Home: View {
             GeometryReader { geo in
                 Image("HGHBackdrop").resizable()
                     .frame(width:geo.size.width,height:geo.size.height)
-                    .overlay(LinearGradient(colors:[.clear, .black.opacity(0.55), .clear],
+                    .overlay(LinearGradient(colors:[Color.blue.opacity(0.23), .black.opacity(0.7), .blue.opacity(0.15)],
                                             startPoint:.top,endPoint:.bottom))
             }.ignoresSafeArea(edges: .bottom)
         }
