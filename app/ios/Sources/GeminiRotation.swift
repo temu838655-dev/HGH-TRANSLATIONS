@@ -34,7 +34,11 @@ struct GeminiRotation: Codable, Equatable {
     }
 
     mutating func add(_ value:String) throws {
-        let secret = value.trimmingCharacters(in:.whitespacesAndNewlines)
+        var secret = value.trimmingCharacters(in:.whitespacesAndNewlines)
+        secret = secret.replacingOccurrences(of:"^(?:API\\s*key|Gemini\\s*API\\s*key|Khóa\\s*API)\\s*[:=]\\s*",with:"",options:.regularExpression.union(.caseInsensitive)).trimmingCharacters(in:.whitespacesAndNewlines)
+        if secret.count >= 2 && ((secret.first == "\"" && secret.last == "\"") || (secret.first == "\'" && secret.last == "\'")) {
+            secret = String(secret.dropFirst().dropLast()).trimmingCharacters(in:.whitespacesAndNewlines)
+        }
         guard (16...256).contains(secret.utf8.count),
               secret.utf8.allSatisfy({ (33...126).contains($0) }) else { throw Failure.invalid }
         guard !entries.contains(where:{ $0.secret == secret }) else { throw Failure.duplicate }
