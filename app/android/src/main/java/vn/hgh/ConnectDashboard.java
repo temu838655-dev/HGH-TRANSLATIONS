@@ -89,19 +89,14 @@ public final class ConnectDashboard extends Activity {
   }),8);
   add(machines,action("Dò PlayStation trong Wi-Fi",()->{
    String ip=address.getText().toString().trim();
-   if(!ip.isEmpty()&&!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()){
+   if(!ip.isEmpty()&&(ip.contains(":")||!android.util.Patterns.IP_ADDRESS.matcher(ip).matches())){
     Toast.makeText(this,"Địa chỉ IPv4 không hợp lệ",Toast.LENGTH_SHORT).show();return;
    }
-   TextView status=text("Đang dò máy…",14,GOLD,false);add(machines,status,5);
-   status.setText("Dùng màn hình Remote Play để dò máy và ghép PSN.");
-   startActivity(new Intent(this,Play.class).putExtra("host",ip));
+   if(activeDialog!=null)activeDialog.dismiss();
+   scan(ip);
   }),8);
   add(machines,text("PS4/PS5 không cho cài app tùy ý trực tiếp trên máy. HGH sử dụng Remote Play.",13,MUTED,false),12);
   add(box,machines,15);
-  LinearLayout players=section("Người chơi đã ghép nối");
-  option(players,"Khi dịch","connect.player",new String[]{"Người chơi 1","Người chơi 2"});
-  option(players,"Khi chơi","connect.player",new String[]{"Người chơi 1","Người chơi 2"});
-  add(box,players,12);
   showDialog(box);
  }
  private void showDialog(View content){
@@ -134,7 +129,7 @@ public final class ConnectDashboard extends Activity {
   add(content,advanced,14);
   add(content,goldButton("🎮  Chơi",()->{
    if(activeDialog!=null)activeDialog.dismiss();
-   startPlay();
+   startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("connectDashboard",true).putExtra("autoStart",true));
   }),18);
   showDialog(content);
  }
@@ -142,28 +137,16 @@ public final class ConnectDashboard extends Activity {
   LinearLayout content=column();content.setPadding(dp(18),dp(18),dp(18),dp(18));
   add(content,text("Hình và tay cầm",25,WHITE,true),0);
   LinearLayout picture=section("Hình");
-  option(picture,"Độ phân giải","connect.quality",new String[]{"Tự động","540p","720p","1080p"});
-  option(picture,"Tốc độ mạng","connect.fps",new String[]{"Tự động","30 FPS","60 FPS"});
-  option(picture,"Độ sáng","connect.brightness",new String[]{"Gốc","Tối","Sáng"});
-  option(picture,"Làm nét hình","connect.sharpen",new String[]{"Tắt","Bật"});
-  option(picture,"Giải mã phần cứng","connect.hardware",new String[]{"Bật","Tắt"});
-  add(picture,text("Tùy chọn chưa được bộ giải mã hỗ trợ sẽ chỉ lưu cấu hình.",13,MUTED,false),8);
+  option(picture,"Độ phân giải","connect.quality",new String[]{"Mặc định · 720p","540p","720p","1080p"});
+  option(picture,"Tốc độ hình","connect.fps",new String[]{"Mặc định · 30 FPS","30 FPS","60 FPS"});
   add(content,picture,12);
   LinearLayout pad=section("Tay cầm");
-  option(pad,"Độ rung","connect.rumble",new String[]{"Tắt","Thường","Mạnh"});
   add(pad,action("Gán phím trong màn hình chơi",()->{
    if(activeDialog!=null)activeDialog.dismiss();
    startPlay();
    Toast.makeText(this,"Mở mục Tay cầm · Đổi nút và vùng chết trước khi bắt đầu chơi",Toast.LENGTH_LONG).show();
   }),8);
-  option(pad,"Cỡ nút ảo","connect.buttonSize",new String[]{"Nhỏ","Vừa","Lớn"});
-  TextView opacity=text("Độ rõ nút ảo",16,WHITE,false);add(pad,opacity,8);
-  SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(pref.getInt("connect.opacity",55));
-  bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(SeekBar b,int v,boolean user){if(user)pref.edit().putInt("connect.opacity",v).apply();}
-   public void onStartTrackingTouch(SeekBar b){}
-   public void onStopTrackingTouch(SeekBar b){}
-  });add(pad,bar,4);add(content,pad,12);
+  add(content,pad,12);
   showDialog(content);
  }
  private static final class SimpleWatcher implements android.text.TextWatcher{
@@ -175,11 +158,12 @@ public final class ConnectDashboard extends Activity {
  }
  private boolean scanning;
  private String results="";
- private void scan(){
+ private void scan(){scan("");}
+ private void scan(String target){
   if(scanning)return;
   scanning=true;results="";render();
   new Thread(()->{
-   String found=Main.discover("");
+   String found=Main.discover(target);
    runOnUiThread(()->{
     if(isFinishing()||isDestroyed())return;
     scanning=false;results=found;render();
@@ -223,7 +207,7 @@ public final class ConnectDashboard extends Activity {
   add(page,action(xbox?"🎮  Xbox · Kết nối":"🎮  "+(host.isEmpty()?"PS4/PS5 · Chưa kết nối":"PlayStation · "+host),()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showMachines();
   }),10);
-  add(page,action("🎮  Hồ sơ game\n       "+pref.getString("gameTitle","Chọn trong kho game"),()->{
+  if(!xbox)add(page,action("🎮  Hồ sơ game\n       "+pref.getString("gameTitle","Chọn trong kho game"),()->{
    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",true));
   }),10);
   LinearLayout buttons=row();
@@ -232,7 +216,7 @@ public final class ConnectDashboard extends Activity {
   buttons.addView(captions,new LinearLayout.LayoutParams(0,dp(65),1));
   LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(dp(94),dp(65));small.leftMargin=dp(9);buttons.addView(tv,small);
   add(page,buttons,12);
-  add(page,action("⚙  Thiết lập chơi và thử H.264",this::startPlay),10);
+  if(!xbox)add(page,action("⚙  Thiết lập chơi và thử H.264",this::startPlay),10);
   add(page,action("🎮  Chơi trên điện thoại",()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showPlaySheet();
   }),12);

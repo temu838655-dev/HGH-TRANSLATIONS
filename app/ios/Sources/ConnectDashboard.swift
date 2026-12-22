@@ -12,21 +12,16 @@ struct ConnectDashboard: View {
     @AppStorage("hgh.connect.location") private var location = "home"
     @AppStorage("hgh.connect.quality") private var quality = 0
     @AppStorage("hgh.connect.fps") private var fps = 0
-    @AppStorage("hgh.connect.brightness") private var brightness = 0
-    @AppStorage("hgh.connect.sharpen") private var sharpen = false
-    @AppStorage("hgh.connect.hardware") private var hardware = true
-    @AppStorage("hgh.connect.rumble") private var rumble = 1
-    @AppStorage("hgh.connect.buttonSize") private var buttonSize = 1
-    @AppStorage("hgh.connect.buttonOpacity") private var buttonOpacity = 55.0
-    @AppStorage("hgh.connect.player") private var playerName = "Người chơi 1"
     @State private var ip = ""
     @State private var paired = [String]()
     @State private var panel: Panel?
+    @State private var startAfterSheet = false
+    @State private var phoneNow = false
     @State private var play = false
     @State private var xbox = false
     @State private var advanced = false
-    @State private var wan = ""
-    @State private var vpn = ""
+    @AppStorage("hgh.connect.wan") private var wan = ""
+    @AppStorage("hgh.connect.vpn") private var vpn = ""
     @State private var translateNow = false
     private func scan() {
         guard playStation, !scanBusy else { return }
@@ -114,7 +109,10 @@ struct ConnectDashboard: View {
             }
             surface {
                 VStack(alignment:.leading,spacing:14) {
-                    Text("Máy").font(.headline)
+                    Picker("PlayStation",selection:$ps5) {
+                        Text("PS5").tag(true)
+                        Text("PS4").tag(false)
+                    }.pickerStyle(.segmented).onChange(of:ps5) { _ in ip = ""; refresh() }
                     HStack {
                         Image(systemName:"gamecontroller").foregroundStyle(gold)
                         Text(connectedRecord ? console + " · Đã ghép" : console + " · Chưa ghép")
@@ -148,25 +146,6 @@ struct ConnectDashboard: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            surface {
-                VStack(alignment:.leading,spacing:12) {
-                    HStack {
-                        Text("Người chơi đã ghép nối").font(.headline)
-                        Spacer()
-                        Button("+ Thêm") { playerName = "Người chơi 2" }.foregroundStyle(gold)
-                    }
-                    Picker("Khi dịch",selection:$playerName) {
-                        Text("Người chơi 1").tag("Người chơi 1")
-                        Text("Người chơi 2").tag("Người chơi 2")
-                    }
-                    Picker("Khi chơi trên điện thoại",selection:$playerName) {
-                        Text("Người chơi 1").tag("Người chơi 1")
-                        Text("Người chơi 2").tag("Người chơi 2")
-                    }
-                    Text("Tên người chơi là tùy chọn hiển thị; ghép PSN thực hiện trong màn hình Remote Play.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
         }
     }
     private var phoneSheet: some View {
@@ -192,12 +171,6 @@ struct ConnectDashboard: View {
                         Text("Chế độ từ xa chỉ hoạt động khi đường truyền, NAT/VPN và Remote Play đã được cấu hình.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    Divider()
-                    HStack {
-                        Text("Người chơi").foregroundStyle(.secondary)
-                        Spacer()
-                        Text(playerName).foregroundStyle(gold)
-                    }
                 }
             }
             DisclosureGroup(isExpanded:$advanced) {
@@ -205,45 +178,21 @@ struct ConnectDashboard: View {
                     VStack(alignment:.leading,spacing:14) {
                         Label("Hình",systemImage:"tv").font(.title3.bold())
                         Picker("Độ phân giải",selection:$quality) {
-                            Text("Tự động").tag(0)
+                            Text("Mặc định").tag(0)
                             Text("540p").tag(540)
                             Text("720p").tag(720)
                             Text("1080p").tag(1080)
                         }
                         Picker("Tốc độ hình",selection:$fps) {
-                            Text("Tự động").tag(0)
+                            Text("Mặc định").tag(0)
                             Text("30 FPS").tag(30)
                             Text("60 FPS").tag(60)
                         }
-                        Picker("Độ sáng",selection:$brightness) {
-                            Text("Gốc").tag(0)
-                            Text("Tối").tag(-1)
-                            Text("Sáng").tag(1)
-                        }
-                        Toggle("Làm nét hình (tùy chọn giao diện)",isOn:$sharpen)
-                        Toggle("Giải mã phần cứng",isOn:$hardware)
-                        Text("Các tùy chọn chưa được hỗ trợ bởi bộ phát video sẽ không làm thay đổi hình ảnh.")
-                            .font(.caption).foregroundStyle(.secondary)
                         Divider()
                         Label("Tay cầm",systemImage:"gamecontroller").font(.title3.bold())
-                        Picker("Độ rung",selection:$rumble) {
-                            Text("Tắt").tag(0)
-                            Text("Thường").tag(1)
-                            Text("Mạnh").tag(2)
-                        }
                         NavigationLink("Gán phím và bố cục nút ảo") {
                             PadSettings(game:game)
                                 .navigationTitle("Tay cầm")
-                        }
-                        Picker("Cỡ nút ảo",selection:$buttonSize) {
-                            Text("Nhỏ").tag(0)
-                            Text("Vừa").tag(1)
-                            Text("Lớn").tag(2)
-                        }
-                        HStack {
-                            Text("Độ rõ nút ảo")
-                            Slider(value:$buttonOpacity,in:20...100,step:5)
-                            Text("\(Int(buttonOpacity))%").monospacedDigit().frame(width:44)
                         }
                     }
                 }
@@ -251,14 +200,12 @@ struct ConnectDashboard: View {
                 HStack {
                     Label("Hình và tay cầm",systemImage:"slider.horizontal.3")
                     Spacer()
-                    Text("Tự động").foregroundStyle(.secondary)
+                    Text(quality == 0 ? "720p" : "\(quality)p").foregroundStyle(.secondary)
                 }.padding(12).background(Color(white:0.15),in:RoundedRectangle(cornerRadius:17))
             }
             Button {
-                UserDefaults.standard.set(wan,forKey:"hgh.connect.wan")
-                UserDefaults.standard.set(vpn,forKey:"hgh.connect.vpn")
+                startAfterSheet = true
                 panel = nil
-                play = true
             } label: {
                 Label("Chơi",systemImage:"gamecontroller.fill")
                     .font(.title2.bold()).foregroundStyle(.black)
@@ -272,6 +219,7 @@ struct ConnectDashboard: View {
         ZStack {
             Image("HGHBackdrop").resizable().scaledToFill().ignoresSafeArea()
             Color.black.opacity(0.47).ignoresSafeArea()
+            ScrollView {
             VStack(spacing:0) {
                 HStack {
                     Button { dismiss() } label: {
@@ -337,12 +285,12 @@ struct ConnectDashboard: View {
                                 .overlay(RoundedRectangle(cornerRadius:20).stroke(gold.opacity(0.6)))
                         }
                     }
-                    Button { play = true } label: {
+                    if playStation { Button { play = true } label: {
                         Label("Thiết lập chơi và kiểm tra H.264",systemImage:"wrench.and.screwdriver")
                             .font(.subheadline.bold()).foregroundStyle(gold)
                             .frame(maxWidth:.infinity,minHeight:44)
                     }
-                    .accessibilityIdentifier("legacyPlaySettings")
+                    .accessibilityIdentifier("legacyPlaySettings") }
                     Button { if playStation { panel = .phone } else { xbox = true } } label: {
                         Label("Chơi trên điện thoại",systemImage:"gamecontroller.fill")
                             .font(.title3).foregroundStyle(.white)
@@ -352,10 +300,17 @@ struct ConnectDashboard: View {
                     }
                 }.padding(.horizontal,16).padding(.bottom,20)
             }
+            }
         }
         .preferredColorScheme(.dark).tint(gold)
         .onAppear { refresh(); scan() }
-        .sheet(item:$panel) { page in
+        .sheet(item:$panel, onDismiss:{
+            if startAfterSheet {
+                startAfterSheet = false
+                phoneNow = true
+                play = true
+            }
+        }) { page in
             NavigationStack {
                 ScrollView {
                     Group {
@@ -370,7 +325,7 @@ struct ConnectDashboard: View {
                 .background(Color(white:0.075))
             }.presentationDetents([.large])
         }
-        .fullScreenCover(isPresented:$play, onDismiss:{ translateNow = false; refresh() }) { PlayView(ip:ip, translateNow:translateNow && connectedRecord) }
+        .fullScreenCover(isPresented:$play, onDismiss:{ translateNow = false; phoneNow = false; refresh() }) { PlayView(ip:ip, translateNow:translateNow, autoStart:(translateNow || phoneNow) && connectedRecord) }
         .fullScreenCover(isPresented:$xbox) { XboxView() }
     }
 }

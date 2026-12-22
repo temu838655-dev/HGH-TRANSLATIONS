@@ -194,13 +194,13 @@ public class Play extends Activity {
             language.setSelection(5);band.setSelection(0);
             showVideo(generation.incrementAndGet(),"",false,new byte[0],720,30,0);
         });
-        if(getIntent().getBooleanExtra("translate",false)){
+        if(b==null&&(getIntent().getBooleanExtra("translate",false)||getIntent().getBooleanExtra("autoStart",false))){
             String ip=host.getText().toString().trim();
             SharedPreferences saved=getSharedPreferences("ps",0);
             boolean ps4=saved.contains("PS4:"+ip), ps5=saved.contains("PS5:"+ip);
             if(ps4&&!ps5)model.setSelection(1);
             if(ps4!=ps5)root.post(()->{if(!isFinishing()&&!isDestroyed())start.performClick();});
-            else status.setText(ps4?"Chọn PS4 hoặc PS5 để bắt đầu":"Ghép PlayStation trước khi dịch");
+            else status.setText(ps4?"Chọn PS4 hoặc PS5 để bắt đầu":"Ghép PlayStation trước khi bắt đầu");
         }
         Button forget=button("Quên máy đã ghép");fields.addView(forget);
         forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});

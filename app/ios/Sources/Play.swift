@@ -214,6 +214,7 @@ struct PlayView: View {
     @StateObject private var player = PSPlayer()
     @State var ip: String
     var translateNow = false
+    var autoStart = false
     @State private var startedTranslation = false
     @AppStorage("hgh.ps5") private var ps5 = true
     @State private var account = ""
@@ -223,8 +224,13 @@ struct PlayView: View {
     @State private var showPad = true
     @State private var landscape = false
     @State private var bitrate = ""
-    @State private var wan = UserDefaults.standard.string(forKey:"hgh.connect.wan") ?? ""
-    @State private var mesh = UserDefaults.standard.string(forKey:"hgh.connect.vpn") ?? ""
+    private static func savedRoute(_ key: String) -> String {
+        let settings = UserDefaults.standard
+        guard settings.string(forKey:"hgh.connect.location") != "home" else { return "" }
+        return settings.string(forKey:"hgh.connect." + key) ?? ""
+    }
+    @State private var wan = PlayView.savedRoute("wan")
+    @State private var mesh = PlayView.savedRoute("vpn")
     @State private var autoRetry = true
     func connect(_ pairing: Bool) {
         player.padProfile = PadProfile.load(player.live.game)
@@ -387,10 +393,10 @@ struct PlayView: View {
             }
         }.preferredColorScheme(.dark)
         .onAppear {
-            guard translateNow, !startedTranslation else { return }
+            guard autoStart, !startedTranslation else { return }
             startedTranslation = true
             if player.live.source == "off" { player.live.source = "en" }
-            showPad = false
+            showPad = !translateNow
             connect(false)
         }
         .onDisappear { player.stop() }

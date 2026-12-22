@@ -134,7 +134,7 @@ final class SettingsPanel {
                 }
             }
         });
-        if(current<=min)text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",min/10f):String.valueOf(min))+suffix);
+        current=Math.max(min,Math.min(max,current));
         bar.setProgress(current-min);
         text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",current/10f):String.valueOf(current))+suffix);
         group.addView(bar);

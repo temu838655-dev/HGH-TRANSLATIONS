@@ -116,6 +116,7 @@ final class LiveText implements Runnable {
         bilingual=owner.bilingual.isChecked();
         overlay=new CaptionView(owner);
         overlay.setTag("captions");
+        if(owner.getIntent().getBooleanExtra("translate",false))overlay.setText("Đang đợi câu thoại…");
         overlay.setMaxLines(4);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin=42;screen.addView(overlay,lp);

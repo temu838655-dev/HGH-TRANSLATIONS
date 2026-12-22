@@ -240,6 +240,9 @@ struct LiveOutput: View {
         .allowsHitTesting(false)
     }
     @ViewBuilder private var content: some View {
+        if live.source != "off" && live.text.isEmpty && live.pending.isEmpty {
+            Text("Đang đợi câu thoại…").font(.callout).foregroundStyle(.white).padding(5).background(.black.opacity(0.65))
+        }
         if !live.pending.isEmpty {
             if #available(iOS 18.0, *) {
                 let line = live.pending
