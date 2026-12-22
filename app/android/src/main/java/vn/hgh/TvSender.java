@@ -71,7 +71,7 @@ final class TvSender {
             public void onNothingSelected(android.widget.AdapterView<?> view){}
             public void onItemSelected(android.widget.AdapterView<?> view,View child,int index,long id){
                 int method=mode.getSelectedItemPosition();
-                guide.setText(method==2?"Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.":"3 · "+(method==0?"Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI.":steps[Math.max(0,brand.getSelectedItemPosition())])+"\n\n4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.");
+                guide.setText(method==2&&brand.getSelectedItemPosition()==0?"Tizen · Cài WGT đã ký theo hướng dẫn ứng dụng. Nếu TV liệt kê cổng HDMI, chọn cổng có tín hiệu trước khi ghép. TVWindow cần hỗ trợ BEHIND. Chưa xác minh trên TV thật.":method==2?"Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.":"3 · "+(method==0?"Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI.":steps[Math.max(0,brand.getSelectedItemPosition())])+"\n\n4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.");
             }
         };
         mode.setOnItemSelectedListener(update);
@@ -274,6 +274,11 @@ final class TvSender {
         out.flush();
     }
 
+    static void clearCaption(){
+        TvSender tv=running;
+        if(tv!=null)tv.session.publish("",SystemClock.elapsedRealtime());
+    }
+
     static void send(Context context,String text){
         TvSender tv=running;
         if(tv!=null&&text!=null&&!text.trim().isEmpty())tv.session.publish(text,SystemClock.elapsedRealtime());
@@ -322,7 +327,7 @@ final class TvSender {
     }
     static JSONObject payload(SharedPreferences p,String text)throws Exception{
         JSONObject style=new JSONObject()
-                .put("size",Math.max(50,Math.min(200,p.getInt("size",100))))
+                .put("size",Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100)))))
                 .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"captionColor",0)&0xffffff))
                 .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"captionEdge",1)&0xffffff))
                 .put("width",Math.max(0,Math.min(8,p.getInt("captionStroke",1))));

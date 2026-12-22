@@ -134,6 +134,7 @@ final class SettingsPanel {
                 }
             }
         });
+        if(current<=min)text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",min/10f):String.valueOf(min))+suffix);
         bar.setProgress(current-min);
         text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",current/10f):String.valueOf(current))+suffix);
         group.addView(bar);
@@ -414,6 +415,7 @@ final class SettingsPanel {
     private void tv(){
         card("KẾT NỐI TV");
         TvSender.settings(owner,group);
+        slider("Cỡ chữ trên TV","tvSize",50,200,p.getInt("size",100),"%");
     }
     private void toast(String message){Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}
 }

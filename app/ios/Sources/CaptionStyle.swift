@@ -27,7 +27,7 @@ struct CaptionStyleControls: View {
                 .padding(10).frame(maxWidth:.infinity)
                 .background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
             Text("Cỡ chữ · \(Int((scale*100).rounded()))%")
-            Slider(value:$scale,in:0.7...1.8,step:0.05)
+            Slider(value:$scale,in:0.5...2.0,step:0.05)
             ColorPicker("Màu chữ",selection:color($fill),supportsOpacity:false)
             ColorPicker("Màu viền",selection:color($edge),supportsOpacity:false)
             Text(String(format:"Độ dày viền · %.1f pt",stroke))

@@ -158,7 +158,8 @@ import Translation
         }.filter { !$0.isEmpty }.joined(separator:"\n")
         if line.isEmpty {
             empty += 1
-            if empty >= 2 && CACurrentMediaTime() - lastShown >= hold {
+            if !previous.isEmpty && empty >= 2 && CACurrentMediaTime() - lastShown >= hold {
+                TvSender.shared.send("")
                 seq += 1
                 request?.cancel()
                 request = nil
@@ -213,6 +214,7 @@ import Translation
         if speak { readVietnamese(result) }
     }
     func stop() {
+        if !text.isEmpty { TvSender.shared.send("") }
         request?.cancel(); request = nil; remote?.stop(); remote = nil
         recent.removeAll()
         voiceTask?.cancel(); voiceTask = nil

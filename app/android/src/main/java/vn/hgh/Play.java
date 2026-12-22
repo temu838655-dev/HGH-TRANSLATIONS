@@ -512,16 +512,8 @@ public class Play extends Activity {
         }
     }
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
-    void tvCaption(String text){
-        android.os.ResultReceiver receiver=getIntent().getParcelableExtra("vn.hgh.TV_OUTPUT");
-        if(receiver==null)return;
-        Bundle cue=new Bundle();
-        cue.putString("text",text);
-        cue.putString("source","en");
-        receiver.send(1,cue);
-    }
     void stopPlay(){
-        if(playing)tvCaption("");
+        if(playing)TvSender.clearCaption();
         if(editor!=null)editor.cancel();
         if(spoken!=null){spoken.close();spoken=null;}
         if(live!=null){live.close();live=null;}

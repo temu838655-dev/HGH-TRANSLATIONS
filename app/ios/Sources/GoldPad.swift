@@ -173,6 +173,7 @@ struct GoldPlayBar: View {
     let release: () -> Void
     let editScan: () -> Void
     @State private var styling = false
+    @State private var tvSheet = false
     @State private var openEditor = false
     @State private var help = false
 
@@ -241,6 +242,7 @@ struct GoldPlayBar: View {
             Button { release(); showPad.toggle() } label: { icon("gamecontroller.fill",active:showPad) }
                 .accessibilityLabel(showPad ? "Ẩn nút" : "Hiện nút")
             captions
+            Button { release(); tvSheet = true } label: { icon("tv") }.accessibilityLabel("Phụ đề trên TV")
             Button { muted.toggle(); player.muted = muted } label: {
                 icon(muted ? "speaker.slash.fill" : "speaker.wave.2.fill",active:muted)
             }.accessibilityLabel(muted ? "Bật âm thanh game" : "Tắt âm thanh game")
@@ -255,6 +257,7 @@ struct GoldPlayBar: View {
         .frame(height:46)
         .background(.black.opacity(0.82),in:Capsule())
         .overlay(Capsule().stroke(rim).allowsHitTesting(false))
+        .sheet(isPresented:$tvSheet) { NavigationStack { Form { TVPairing() }.toolbar { Button("Đóng") { tvSheet = false } } }.preferredColorScheme(.dark) }
         .sheet(isPresented:$styling,onDismiss:{
             if openEditor {
                 openEditor = false

@@ -150,7 +150,7 @@ import Darwin
 
     private static func style() -> [String:Any] {
         let d = UserDefaults.standard
-        let scale = d.object(forKey:"hgh.size") as? Double ?? 1
+        let scale = d.object(forKey:"hgh.tv.size") as? Double ?? d.object(forKey:"hgh.size") as? Double ?? 1
         let width = d.object(forKey:"hgh.caption.stroke") as? Double ?? 1
         let fill = d.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
         let edge = d.integer(forKey:"hgh.caption.edge")
@@ -269,6 +269,7 @@ import Darwin
     @ObservedObject private var sender = TvSender.shared
     @State private var brand = 0
     @State private var method = 0
+    @AppStorage("hgh.tv.size") private var tvScale = UserDefaults.standard.object(forKey:"hgh.size") as? Double ?? 1.0
     private let brands = ["Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"]
     private let modes = ["Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"]
     private let steps = ["Mở Apps, bật Developer Mode theo model. Nhập Host PC IP của máy chạy Tizen Studio, khởi động lại nếu cần. Lấy IP TV, kết nối Device Manager, cài WGT HGH đã ký cho TV rồi mở ứng dụng.","Bật Developer Mode và Key Server nếu cần. Dùng IP TV và passphrase với webOS CLI trên máy tính, kiểm tra phiên bản webOS, cài IPK HGH tương thích rồi mở ứng dụng.","Trên Android TV 9 trở lên, cài APK HGH TV từ máy tính đã được TV cho phép qua ADB. Mở ứng dụng và cấp quyền hiển thị trên ứng dụng khác nếu có.","Mở trình duyệt hỗ trợ Fetch trên TV.","Dùng đầu nhận tương thích giao thức HGH hoặc chọn trình duyệt."]
@@ -281,7 +282,10 @@ import Darwin
             Picker("2 · Cách hiển thị",selection:$method) {
                 ForEach(modes.indices,id: \.self) { i in Text(modes[i]).tag(i) }
             }
-            if method == 2 {
+            if method == 2 && brand == 0 {
+                Text(steps[0])
+                Text("Nếu TV liệt kê cổng HDMI, chọn nguồn có tín hiệu trước khi ghép. TVWindow cần hỗ trợ BEHIND. Chưa xác minh trên TV thật.")
+            } else if method == 2 {
                 Text("Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.")
             } else {
                 Text("3 · " + (method == 0 ? "Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI." : steps[brand]))
@@ -309,6 +313,8 @@ import Darwin
             } else {
                 Button("Mở địa chỉ ghép qua HTTP") { sender.start() }
             }
+            Text("Cỡ chữ trên TV · \(Int((tvScale * 100).rounded()))%")
+            Slider(value:$tvScale,in:0.5...2.0,step:0.05)
             if !sender.status.isEmpty { Text(sender.status).font(.callout) }
             Text("Giữ ứng dụng mở khi chơi. Khi đã ghép, TV nhận phụ đề game và video web. Trình duyệt TV không tự hiển thị đè lên nguồn HDMI.")
                 .font(.footnote).foregroundStyle(.secondary)

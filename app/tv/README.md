@@ -1,3 +1,5 @@
+> **Lưu trữ** — Hướng dẫn bên dưới chỉ dành cho bản thử nghiệm cũ. Ứng dụng hiện dùng một giao thức ghép theo [đầu nhận web](../tv-web/README.md) và [Android TV](../tv-android/README.md). Mã Lab cũ nằm trong tests/legacy, ngoài bản build di động.
+
 # HGH TV Lab 0.3 • Thử nghiệm LAN
 
 APK điện thoại độc lập chỉ gửi câu mẫu. Chưa có TTS trên TV. Samsung có chế độ thử TVWindow chưa kiểm chứng trên thiết bị thật. Không cần đăng nhập HGH. Không cài đè bản HGH chính.
@@ -37,7 +39,7 @@ Kênh ws:// chưa mã hóa. Người cùng mạng có thể quan sát hoặc can
 
 ```sh
 mkdir -p build/test
-javac -cp "$LIB/*" -d build/test tests/LabHarness.java ../android/src/debug/java/vn/hgh/TvHub.java
+javac -cp "$LIB/*" -d build/test tests/LabHarness.java tests/legacy/TvHub.java
 LAB_CP="build/test:$LIB/*" python tests/smoke.py
 ```
 

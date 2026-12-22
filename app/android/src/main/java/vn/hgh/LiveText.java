@@ -183,7 +183,7 @@ final class LiveText implements Runnable {
                 if(line.isEmpty()){
                     signature=0;
                     if(++misses>=2&&SystemClock.elapsedRealtime()-lastShown>=holdMillis&&!previous.isEmpty()){
-                        previous="";overlay.setText("");
+                        previous="";overlay.setText("");TvSender.clearCaption();
                         if(cloud!=null)cloud.submit(null,this);
                     }
                     next();return;
@@ -207,7 +207,6 @@ final class LiveText implements Runnable {
             String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
             overlay.setText(shown);
             TvSender.send(overlay.getContext(),shown);
-            activity.tvCaption(shown);
             readAloud(text,previous);
         }
     }

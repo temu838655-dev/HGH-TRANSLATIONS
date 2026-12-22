@@ -116,9 +116,9 @@ struct Home: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("HGH Translator")
-                    .font(.system(size: 21, weight: .heavy, design: .rounded))
+                    .font(.system(size: 24, weight: .heavy, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.66)
-                Text("Hiểu từng lời thoại").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                Text("Tiếng Việt trong từng màn chơi").font(.subheadline).foregroundStyle(.white.opacity(0.8))
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 0)
