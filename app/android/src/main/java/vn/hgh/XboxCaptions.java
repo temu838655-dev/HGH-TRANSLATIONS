@@ -42,7 +42,9 @@ public final class XboxCaptions extends Service {
     private WindowManager wm;
     private TextView caption;
     private LinearLayout tools;
-    private Button select;
+    private Button select,mute;
+    private WebVoice speaker;
+    private boolean voiceEnabled;
     private RoiEditor editor;
     private volatile RectF custom;
     private volatile boolean wantPreview;
@@ -74,6 +76,13 @@ public final class XboxCaptions extends Service {
             SharedPreferences prefs=SettingsPanel.prefs(this);
             game=prefs.getString("game","default");
             style=prefs.getString("style."+game,"natural");
+            voiceEnabled=prefs.getBoolean("narration",false)||prefs.getBoolean("voice",true);
+            speaker=new WebVoice(this,new WebVoice.Quiet(){
+                @Override public void on(boolean quiet){}
+                @Override public void failed(String message){
+                    if(!closed&&voiceEnabled)Toast.makeText(XboxCaptions.this,message,Toast.LENGTH_LONG).show();
+                }
+            });
             Intent consent=request.getParcelableExtra("data");
             int result=request.getIntExtra("resultCode",0);
             if(consent==null||result!=Activity.RESULT_OK||!Settings.canDrawOverlays(this)
@@ -135,6 +144,14 @@ public final class XboxCaptions extends Service {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,flags,PixelFormat.TRANSLUCENT);
         button.gravity=Gravity.TOP|Gravity.END;
         tools=new LinearLayout(this);
+        mute=new Button(this);
+        mute.setAllCaps(false);
+        mute.setText(voiceEnabled?"Tắt đọc":"Đọc");
+        mute.setOnClickListener(v->{
+            voiceEnabled=!voiceEnabled;
+            mute.setText(voiceEnabled?"Tắt đọc":"Đọc");
+            if(!voiceEnabled&&speaker!=null)speaker.stop();
+        });
         select=new Button(this);
         select.setAllCaps(false);
         select.setText("Vùng quét");
@@ -143,18 +160,19 @@ public final class XboxCaptions extends Service {
             wantPreview=true;
             select.setText("Đang chờ hình · Hủy");
         });
+        tools.addView(mute);
         tools.addView(select);
         tools.addView(stop);
         wm.addView(tools,button);
         caption=new CaptionView(this);
         caption.setMaxLines(3);
-        caption.setBackgroundColor(0xdd071527);
+        caption.setBackgroundColor(0xee09090c);
         caption.setText("Đang chuẩn bị gói dịch Anh → Việt…");
         WindowManager.LayoutParams text=new WindowManager.LayoutParams(-2,-2,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 flags|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
         text.gravity=Gravity.CENTER_HORIZONTAL|(band==70?Gravity.TOP:Gravity.BOTTOM);
-        text.alpha=.79f;
+        text.alpha=.88f;
         wm.addView(caption,text);
     }
 
@@ -276,7 +294,7 @@ public final class XboxCaptions extends Service {
             if(closed||reader!=frames){busy.set(false);return;}
             String line=task.isSuccessful()?task.getResult().getText().trim():"";
             if(line.isEmpty()||line.length()>900){
-                if(++misses>=2){caption.setText("");previous="";}
+                if(++misses>=2){caption.setText("");previous="";if(speaker!=null)speaker.stop();}
                 busy.set(false);
                 return;
             }
@@ -290,7 +308,12 @@ public final class XboxCaptions extends Service {
                     String text=Gemini.translate(getApplicationContext(),line,game,style);
                     if(text==null||text.trim().isEmpty())throw new java.io.IOException();
                     main.post(()->{
-                        if(!closed&&reader==frames){previous=line;caption.setText(text);TvSender.send(this,text);}
+                        if(!closed&&reader==frames){
+                            previous=line;
+                            caption.setText(text);
+                            TvSender.send(this,text);
+                            if(voiceEnabled&&speaker!=null)speaker.say(text,line);
+                        }
                         busy.set(false);
                     });
                 }catch(Exception failure){
@@ -305,8 +328,12 @@ public final class XboxCaptions extends Service {
         translator.translate(line).addOnCompleteListener(result->{
             if(!closed&&reader==frames){
                 previous=line;
-                caption.setText(result.isSuccessful()?result.getResult():line+"\nChưa có bản dịch ngoại tuyến");
-                if(result.isSuccessful())TvSender.send(this,result.getResult());
+                if(result.isSuccessful()){
+                    String translated=result.getResult();
+                    caption.setText(translated);
+                    TvSender.send(this,translated);
+                    if(voiceEnabled&&speaker!=null)speaker.say(translated,line);
+                }else caption.setText(line+"\nChưa có bản dịch ngoại tuyến");
             }
             busy.set(false);
         });
@@ -320,6 +347,7 @@ public final class XboxCaptions extends Service {
 
     @Override public void onDestroy(){
         closed=true;
+        if(speaker!=null){speaker.close();speaker=null;}
         if(listening)unregisterReceiver(lock);
         if(projection!=null)projection.unregisterCallback(callback);
         if(display!=null)display.release();
