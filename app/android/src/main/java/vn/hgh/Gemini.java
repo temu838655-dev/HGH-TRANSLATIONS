@@ -10,7 +10,41 @@ import org.json.JSONObject;
 
 /** Direct, text-only translation. Uses a dedicated Android Keystore alias. */
 final class Gemini {
-    private static final String API="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+    private static final String API="https://generativelanguage.googleapis.com/v1beta/models";
+    static String[] supported(JSONObject response)throws Exception{
+        java.util.TreeSet<String> names=new java.util.TreeSet<>();
+        JSONArray models=response.getJSONArray("models");
+        for(int i=0;i<models.length();i++){
+            JSONObject item=models.getJSONObject(i);
+            String name=item.optString("name");
+            if(!name.matches("models/gemini-[a-zA-Z0-9._-]+"))continue;
+            JSONArray methods=item.optJSONArray("supportedGenerationMethods");
+            if(methods==null)continue;
+            for(int j=0;j<methods.length();j++)
+                if("generateContent".equals(methods.optString(j)))names.add(name.substring(7));
+        }
+        return names.toArray(new String[0]);
+    }
+    static String[] models(Context context)throws Exception{
+        String raw=GeminiKeys.get(context).execute(key->{
+            HttpsURLConnection conn=(HttpsURLConnection)new URL(API+"?pageSize=100").openConnection();
+            try{
+                conn.setInstanceFollowRedirects(false);
+                conn.setUseCaches(false);
+                conn.setConnectTimeout(2500);conn.setReadTimeout(5000);
+                conn.setRequestProperty("x-goog-api-key",key);
+                int status=conn.getResponseCode();
+                if(status!=200){
+                    JSONObject error=new JSONObject();
+                    try(InputStream in=conn.getErrorStream()){if(in!=null)error=body(in);}
+                    catch(Exception ignored){}
+                    throw GeminiKeys.failure(status,conn.getHeaderField("Retry-After"),error,System.currentTimeMillis());
+                }
+                try(InputStream in=conn.getInputStream()){return body(in,1048576).toString();}
+            }finally{conn.disconnect();}
+        });
+        return supported(new JSONObject(raw));
+    }
     static boolean has(Context c){return GeminiKeys.get(c).has();}
     private static JSONObject part(String value)throws Exception{
         return new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",value)));
@@ -79,15 +113,17 @@ final class Gemini {
         return names;
     }
     private static String generate(Context context,byte[] data,int readTimeout)throws Exception{
+        String model=SettingsPanel.prefs(context).getString("geminiModel","");
+        if(!model.matches("gemini-[a-zA-Z0-9._-]+"))throw new IOException("Chọn model Gemini trong Cách dịch");
         long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+2000L;
         return GeminiKeys.get(context).execute(credential->{
             int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
             if(remaining<300)throw new java.net.SocketTimeoutException();
-            return send(data,credential,Math.min(2000,remaining),Math.min(readTimeout,remaining));
+            return send(model,data,credential,Math.min(2000,remaining),Math.min(readTimeout,remaining));
         });
     }
-    private static String send(byte[] data,String credential,int connectTimeout,int readTimeout)throws Exception{
-        HttpsURLConnection conn=(HttpsURLConnection)new URL(API).openConnection();
+    private static String send(String model,byte[] data,String credential,int connectTimeout,int readTimeout)throws Exception{
+        HttpsURLConnection conn=(HttpsURLConnection)new URL(API+"/"+model+":generateContent").openConnection();
         try{
             conn.setInstanceFollowRedirects(false);conn.setUseCaches(false);
             conn.setConnectTimeout(connectTimeout);conn.setReadTimeout(readTimeout);
@@ -111,10 +147,13 @@ final class Gemini {
         }finally{conn.disconnect();}
     }
     private static JSONObject body(InputStream input)throws Exception{
+        return body(input,65536);
+    }
+    private static JSONObject body(InputStream input,int limit)throws Exception{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         byte[] block=new byte[4096];int n;
         while((n=input.read(block))!=-1){
-            if(bytes.size()+n>65536)throw new IOException();
+            if(bytes.size()+n>limit)throw new IOException();
             bytes.write(block,0,n);
         }
         return new JSONObject(bytes.toString("UTF-8"));

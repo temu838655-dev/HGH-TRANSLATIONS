@@ -111,6 +111,22 @@ public class GeminiTest {
         assertEquals(line,data.getString("line"));
         assertEquals("Demo",data.getString("game"));
     }
+    @Test public void modelListRequiresGenerationAndSafeResourceNames()throws Exception{
+        org.json.JSONArray models=new org.json.JSONArray();
+        for(String name:new String[]{"models/gemini-test","models/gemini-test","models/gemini-test?x","other/gemini-test","models/gemini-embed"}){
+            String method=name.endsWith("embed")?"embedContent":"generateContent";
+            models.put(new JSONObject().put("name",name).put("supportedGenerationMethods",new org.json.JSONArray().put(method)));
+        }
+        assertArrayEquals(new String[]{"gemini-test"},Gemini.supported(new JSONObject().put("models",models)));
+    }
+    @Test public void contextRemainsDataAndCanBeOmitted()throws Exception{
+        for(java.util.List<String> history:java.util.Arrays.asList(java.util.Collections.<String>emptyList(),java.util.Collections.singletonList("Đi thôi"))){
+            JSONObject body=Gemini.payload("Wait!","Demo","natural","",history);
+            JSONObject data=new JSONObject(body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"));
+            assertEquals(!history.isEmpty(),data.has("previous"));
+            if(!history.isEmpty())assertEquals(history.get(0),data.getJSONArray("previous").getString(0));
+        }
+    }
     @Test public void translationRequiresCompleteAnswer()throws Exception{
         JSONObject res=new JSONObject("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"Đợi đã!\"}]}}]}");
         assertEquals("Đợi đã!",Gemini.result(res));

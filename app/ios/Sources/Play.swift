@@ -115,6 +115,9 @@ private struct Monitor: UIViewRepresentable {
                 }
             }
         } else {
+            if live.sendText && !["vi","off"].contains(live.source) && UserDefaults.standard.string(forKey:"hgh.geminiModel") == nil {
+                message = "Kiểm tra khóa và chọn model Gemini trước khi dịch."; return
+            }
             if live.sendText && !live.personalKey && !["vi","off"].contains(live.source) {
                 message = "Nhập khóa Gemini trong Cách dịch hoặc chọn Dịch máy."; return
             }
@@ -428,6 +431,7 @@ private struct LiveSettings: View {
             Text("Dịch máy").tag(false)
             Text("Gemini trực tiếp").tag(true)
         }
+        if live.sendText { PersonalGeminiSettings(configured:$live.personalKey) }
         NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")
         TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()

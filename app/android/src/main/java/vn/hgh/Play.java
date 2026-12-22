@@ -252,6 +252,9 @@ public class Play extends Activity {
         if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()==0){
             status.setText("Chọn ngôn ngữ trước khi dịch");return;
         }
+        if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()!=5&&SettingsPanel.prefs(this).getString("geminiModel","").isEmpty()){
+            status.setText("Mở Cách dịch để kiểm tra khóa và chọn model Gemini hoặc bỏ chọn Gemini để dịch trên máy.");return;
+        }
         if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()!=5&&!Gemini.has(this)){
             status.setText("Thêm khóa Gemini trong Cách dịch hoặc bỏ chọn Gemini để dịch trên máy.");return;
         }

@@ -140,8 +140,8 @@ final class SettingsPanel {
         group.addView(bar);
     }
     private void engine(){
-        slider("Câu dịch trước gửi kèm Gemini khi chơi","context",0,10,4," câu");
         card("BỘ DỊCH");
+        slider("Câu dịch trước gửi kèm Gemini khi chơi","context",0,10,4," câu");
         RadioGroup options=new RadioGroup(owner);
         for(String name:new String[]{"Dịch máy","Google Gemini"}){
             RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
@@ -152,7 +152,7 @@ final class SettingsPanel {
         help("Dịch máy chạy trên thiết bị. Chọn Gemini để dịch bằng AI. Google có thể tính phí theo mức sử dụng.");
         card("KHÓA GEMINI CÁ NHÂN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini 3.5 Flash-Lite.");
+        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini.");
         help("Thêm tối đa 8 khóa của bạn. Khi một khóa hết hạn mức, ứng dụng tạm ngưng khóa đó và thử khóa kế tiếp. Các khóa cùng dự án có thể dùng chung hạn mức.");
         LinearLayout rows=new LinearLayout(owner);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -174,6 +174,35 @@ final class SettingsPanel {
             if(!key.matches("[A-Za-z0-9_-]{20,256}")){apiKey.setError("Kiểm tra định dạng khóa API");return;}
             apiKey.getText().clear();
             updateKeys(status,rows,()->keys.add(key)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
+        });
+        TextView model=label("Model · "+p.getString("geminiModel","Chưa chọn"),16,WHITE);
+        group.addView(model);
+        Button list=new Button(owner);
+        list.setAllCaps(false);
+        list.setText("Kiểm tra khóa và chọn model Gemini");
+        group.addView(list);
+        list.setOnClickListener(v->{
+            list.setEnabled(false);
+            new Thread(()->{
+                try{
+                    String[] names=Gemini.models(owner.getApplicationContext());
+                    owner.runOnUiThread(()->{
+                        if(!sheet.isShowing()||owner.isFinishing()||owner.isDestroyed())return;
+                        list.setEnabled(true);
+                        if(names.length==0){toast("Không có model hỗ trợ generateContent");return;}
+                        new AlertDialog.Builder(owner).setTitle("Chọn model từ Google")
+                            .setItems(names,(d,i)->{
+                                p.edit().putString("geminiModel",names[i]).apply();
+                                model.setText("Model · "+names[i]);
+                            }).show();
+                    });
+                }catch(Exception e){
+                    owner.runOnUiThread(()->{
+                        list.setEnabled(true);
+                        if(sheet.isShowing())toast("Không lấy được model. Kiểm tra mạng, khóa và hạn mức.");
+                    });
+                }
+            },"Gemini models").start();
         });
         action("Cập nhật trạng thái",()->updateKeys(status,rows,null));
         action("Lấy khóa tại Google AI Studio  ↗",()->{

@@ -106,8 +106,33 @@ enum PersonalGemini {
         }.prefix(12))
     }
 
+    static func models() async throws -> [String] {
+        let ids = try withKeys { $0.ids }
+        guard let key = try withKeys({ $0.choose(in:ids) }) else { throw GeminiRotation.Failure.unavailable }
+        var request = URLRequest(url:URL(string:"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!,timeoutInterval:8)
+        request.setValue(key.secret,forHTTPHeaderField:"x-goog-api-key")
+        let (data,response) = try await session.data(for:request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 1048576,
+              let obj = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let rows = obj["models"] as? [[String:Any]] else { throw URLError(.badServerResponse) }
+        return rows.compactMap { row -> String? in
+            guard let name = row["name"] as? String, name.hasPrefix("models/"),
+                  let methods = row["supportedGenerationMethods"] as? [String],
+                  methods.contains("generateContent") else { return nil }
+            let model = String(name.dropFirst(7))
+            return valid(model) ? model : nil
+        }.sorted()
+    }
+
+    private static func valid(_ model:String) -> Bool {
+        model.range(of:"^gemini-[a-zA-Z0-9._-]+$",options:.regularExpression) != nil
+    }
+
     private static func generate(_ body:[String:Any], timeout:TimeInterval) async throws -> String {
-        let endpoint = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")!
+        guard let model = UserDefaults.standard.string(forKey:"hgh.geminiModel"), valid(model),
+              let endpoint = URL(string:"https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
+            throw GeminiRotation.Failure.unavailable
+        }
         let payload = try JSONSerialization.data(withJSONObject:body)
         let expires = ProcessInfo.processInfo.systemUptime + timeout
         var permitted = try withKeys { $0.ids }
@@ -150,6 +175,9 @@ enum PersonalGemini {
 
 struct PersonalGeminiSettings: View {
     @Binding var configured: Bool
+    @AppStorage("hgh.geminiModel") private var model = ""
+    @State private var models = [String]()
+    @State private var checking = false
     @State private var draft = ""
     @State private var status = ""
     @State private var keys = [GeminiRotation.Label]()
@@ -211,6 +239,26 @@ struct PersonalGeminiSettings: View {
                 Text("Chưa lưu khóa. Bạn vẫn có thể dùng dịch máy.")
             }
             ForEach(keys) { item in row(item) }
+            if !keys.isEmpty {
+                Text(model.isEmpty ? "Chọn model trước khi dịch" : "Model · " + model)
+                Button(checking ? "Đang kiểm tra…" : "Kiểm tra khóa và chọn model Gemini") {
+                    checking = true
+                    models = []
+                    Task {
+                        defer { checking = false }
+                        do {
+                            models = try await PersonalGemini.models()
+                            status = models.isEmpty ? "Không có model hỗ trợ generateContent" : ""
+                        } catch { status = "Không lấy được model. Kiểm tra mạng, khóa và hạn mức." }
+                    }
+                }.disabled(checking)
+                if !models.isEmpty {
+                    Picker("Model từ Google",selection:$model) {
+                        if !models.contains(model) { Text("Chọn model").tag(model) }
+                        ForEach(models,id:\.self) { name in Text(name).tag(name) }
+                    }
+                }
+            }
             if keys.count < GeminiRotation.limit {
                 SecureField(keys.isEmpty ? "Nhập khóa API" : "Nhập khóa dự phòng", text:$draft)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
@@ -219,7 +267,7 @@ struct PersonalGeminiSettings: View {
             }
             if !status.isEmpty { Text(status).font(.footnote) }
             Text("Chỉ thêm khóa bạn có quyền dùng. Khi Google báo hết hạn mức, ứng dụng tạm dừng khóa đó và thử khóa tiếp theo. Các khóa cùng dự án có thể dùng chung hạn mức.").font(.footnote).foregroundStyle(.secondary)
-            Text("Khóa lưu trong Keychain. Gemini 3.5 Flash-Lite nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
+            Text("Khóa lưu trong Keychain. Gemini nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
         }.task {
             refresh()
             while !Task.isCancelled {

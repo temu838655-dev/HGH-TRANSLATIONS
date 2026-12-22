@@ -49,6 +49,9 @@ public class CaptionStyleTest {
         assertFalse(message.has("token"));
         JSONObject style=message.getJSONObject("style");
         assertEquals(145,style.getInt("size"));
+        p.edit().putInt("tvSize",180).apply();
+        assertEquals(180,TvSender.payload(p,"TV").getJSONObject("style").getInt("size"));
+        assertEquals(145,p.getInt("size",0));
         assertEquals(3,style.getInt("width"));
         assertEquals("#FFE04A",style.getString("color"));
         assertEquals("#000000",style.getString("outline"));
