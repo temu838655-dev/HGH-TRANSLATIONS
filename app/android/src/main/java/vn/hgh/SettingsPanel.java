@@ -21,7 +21,7 @@ final class SettingsPanel {
         .93f,.88f,.86f,1.10f,1.06f,.91f,1.12f,.95f,1.14f,.98f,1.05f,
         .89f,1.09f,.92f,1.07f,1.13f,.87f};
     private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","siblings","gritty","western","podcast","narration","news","study","humorous","custom"};
-    private static final int GOLD=0xffffd48c, INK=0xff131316, WHITE=0xfff8f6f2;
+    private static final int GOLD=0xffffd48c, INK=0xff06162e, WHITE=0xfff8f6f2;
     private final Activity owner;
     private final Dialog sheet;
     private final LinearLayout stack;
@@ -65,7 +65,9 @@ final class SettingsPanel {
         }
         LinearLayout header=new LinearLayout(owner);
         header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
-        TextView title=label(name,25,WHITE);title.setTypeface(Typeface.DEFAULT_BOLD);
+        ImageView icon=new ImageView(owner);icon.setImageResource(R.drawable.pocket);
+        header.addView(icon,new LinearLayout.LayoutParams(dp(50),dp(50)));
+        TextView title=label(name,23,WHITE);title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView done=label("Xong",17,GOLD);
         done.setMinimumHeight(dp(48));done.setGravity(Gravity.CENTER);
@@ -92,12 +94,12 @@ final class SettingsPanel {
         v.setPadding(dp(4),dp(9),dp(4),dp(9));return v;
     }
     private void card(String title){
-        TextView tag=label(title,12,GOLD);tag.setLetterSpacing(.09f);tag.setPadding(dp(6),dp(23),0,dp(8));stack.addView(tag);
+        TextView tag=label(title,14,0xff75e2ff);tag.setLetterSpacing(.09f);tag.setPadding(dp(6),dp(23),0,dp(8));stack.addView(tag);
         group=new LinearLayout(owner);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(8),dp(14),dp(8));
-        GradientDrawable shape=new GradientDrawable();shape.setColor(0xff252528);shape.setCornerRadius(dp(21));shape.setStroke(dp(1),0xff403c36);
+        GradientDrawable shape=new GradientDrawable();shape.setColor(0xff10345a);shape.setCornerRadius(dp(21));shape.setStroke(dp(1),0xff287bae);
         group.setBackground(shape);stack.addView(group);
     }
-    private void help(String text){group.addView(label(text,14,0xffc6c3be));}
+    private void help(String text){group.addView(label(text,14,0xffc4e5ff));}
     private void action(String name,Runnable run){
         TextView row=label(name,17,GOLD);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(49));
         row.setOnClickListener(v->run.run());group.addView(row);
@@ -141,22 +143,37 @@ final class SettingsPanel {
         text.setText(name+"   ·   "+(speed?String.format(Locale.US,"%.1f",current/10f):String.valueOf(current))+suffix);
         group.addView(bar);
     }
+    static final String[] TARGETS={"Tiếng Việt","Tiếng Ả Rập","Tiếng Thái","Tiếng Indonesia","Tiếng Hindi","Tiếng Trung (Giản thể)","Tiếng Trung (Phồn thể)","Tiếng Nhật","Tiếng Hàn"};
+    static String destination(SharedPreferences prefs){
+        int i=prefs.getInt("psTarget",0);
+        return TARGETS[i>=0&&i<TARGETS.length?i:0];
+    }
     private void engine(){
+        card("DỊCH SANG");
+        Spinner target=choose(TARGETS,Arrays.asList(TARGETS).indexOf(destination(p)),n->p.edit().putInt("psTarget",n).apply());
+        help("Áp dụng cho Gemini và OpenAI trên PlayStation. Giọng đọc và dịch trên máy chỉ hỗ trợ tiếng Việt.");
+        help("Chọn cách dịch chữ trong game. Dịch trên máy cần tải gói ngôn ngữ trước.");
         card("BỘ DỊCH");
         slider("Câu dịch trước gửi kèm khi dịch trực tuyến","context",0,10,4," câu");
         RadioGroup options=new RadioGroup(owner);
-        for(String name:new String[]{"Dịch máy","Google Gemini","OpenAI · PlayStation"}){
+        for(String name:new String[]{"Dịch trên máy","Google Gemini · Cần khóa","OpenAI · PlayStation"}){
             RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
             row.setButtonTintList(ColorStateList.valueOf(GOLD));options.addView(row);
         }
         options.check(options.getChildAt(p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0).getId());
+        TextView localTarget=label("Tiếng Việt",18,WHITE);group.addView(localTarget,1);
+        boolean online=p.getBoolean("openAI",false)||p.getBoolean("gemini",false);
+        target.setVisibility(online?View.VISIBLE:View.GONE);
+        localTarget.setVisibility(online?View.GONE:View.VISIBLE);
         options.setOnCheckedChangeListener((g,id)->{
             int choice=g.indexOfChild(g.findViewById(id));
+            target.setVisibility(choice!=0?View.VISIBLE:View.GONE);
+            localTarget.setVisibility(choice==0?View.VISIBLE:View.GONE);
             p.edit().putBoolean("gemini",choice==1).putBoolean("openAI",choice==2).apply();
             if(owner instanceof Play&&((Play)owner).provider.isEnabled())((Play)owner).provider.setSelection(choice);
         });
         group.addView(options);
-        help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Có thể phát sinh phí. OpenAI áp dụng cho phiên PlayStation. Khi lỗi, chỉ thử dịch trên máy.");
+        help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Có thể phát sinh phí. OpenAI áp dụng cho phiên PlayStation. Khi dịch sang tiếng Việt gặp lỗi, ứng dụng thử dùng gói trên máy.");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         providerKeys(false);
         providerKeys(true);
@@ -263,6 +280,10 @@ final class SettingsPanel {
         card("HIỂN THỊ");
         toggle("Hiện câu gốc","bilingual",false);
         toggle("Giữ câu đủ lâu để đọc","hold",true);
+        toggle("Tự điều chỉnh theo độ dài","adaptiveHold",true);
+        help("Khi bật giữ câu, phụ đề dài có thể ở lại đến 8 giây. Câu mới thay ngay khi dịch xong.");
+        toggle("Thoại cũ","historyLine",false);
+        help("Trong Remote Play, câu trước hiện phía trên trong 3 giây trên điện thoại và TV.");
         slider("Thời gian giữ tối thiểu","seconds",2,8,4," giây");
         card("KIỂU PHỤ ĐỀ");
         CaptionView example=new CaptionView(owner);
@@ -280,17 +301,57 @@ final class SettingsPanel {
     }
     private void recognition(){
         card("NHẬN DIỆN CHỮ");
-        slider("Số lần quét mỗi giây","frequency",1,5,3,"");
-        help("Giảm tần suất khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
+        slider("Số lần quét mỗi giây","frequency",1,10,3,"");
+        toggle("Giữ câu hiện nhanh (Beta)","quickLine",false);
+        help("Trong Remote Play, khi đọc trùng hai lần, ứng dụng chờ thêm tối đa 2 giây để nhận bản dịch nếu chữ biến mất. Câu mới vẫn được ưu tiên.");
+        help("Mặc định 3 lần/giây. Thử 4, 6 hoặc 10 cho thoại nhanh. Giảm khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
     }
     private void voice(){
         card("GIỌNG ĐỌC");
         toggle("Đọc phụ đề","voice",false);
-        choose(VOICES,p.getInt("speaker",0),n->p.edit().putInt("speaker",n).apply());
+        int selected=p.getInt("speaker",0);
+        RadioGroup modes=new RadioGroup(owner);modes.setOrientation(LinearLayout.HORIZONTAL);
+        for(String title:new String[]{"Giọng cơ bản","Giọng AI"}){
+            RadioButton tab=new RadioButton(owner);tab.setId(View.generateViewId());tab.setText(title);
+            tab.setButtonTintList(ColorStateList.valueOf(GOLD));tab.setMinHeight(dp(48));
+            modes.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        group.addView(modes);modes.check(modes.getChildAt(selected>0?1:0).getId());
+        Spinner ai=choose(Arrays.copyOfRange(VOICES,1,VOICES.length),Math.max(0,selected-1),n->{
+            if(modes.getCheckedRadioButtonId()==modes.getChildAt(1).getId())p.edit().putInt("speaker",n+1).apply();
+        });
+        ai.setVisibility(selected>0?View.VISIBLE:View.GONE);
+        TextView system=label("Chọn hoặc làm mới giọng Việt   ›",16,GOLD);
+        system.setMinHeight(dp(48));group.addView(system);system.setVisibility(selected>0?View.GONE:View.VISIBLE);
+        system.setOnClickListener(v->{
+            int ticket=++generation;
+            if(preview!=null)preview.shutdown();
+            preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
+                if(ticket!=generation||preview==null||!sheet.isShowing())return;
+                if(result!=0){toast("Không mở được dịch vụ giọng đọc");return;}
+                ArrayList<String> names=new ArrayList<>();names.add("Mặc định");
+                for(android.speech.tts.Voice voice:CharacterSpeech.installed(preview))names.add(voice.getName());
+                new AlertDialog.Builder(owner).setTitle("Giọng Việt trên máy")
+                    .setItems(names.toArray(new String[0]),(d,i)->{
+                        p.edit().putString("localVoice",i==0?"":names.get(i)).apply();
+                        system.setText(names.get(i)+"   ›");
+                    }).show();
+            }));
+        });
+        modes.setOnCheckedChangeListener((g,id)->{
+            boolean remote=id==g.getChildAt(1).getId();
+            ai.setVisibility(remote?View.VISIBLE:View.GONE);system.setVisibility(remote?View.GONE:View.VISIBLE);
+            p.edit().putInt("speaker",remote?Math.max(1,ai.getSelectedItemPosition()+1):0).apply();
+        });
         help("Chọn giọng hệ thống để dùng TTS trên điện thoại. Giọng vùng miền cần API ViNeu tương thích. Nếu dịch vụ chậm, ứng dụng chuyển sang giọng máy.");
         link("Giọng theo nhân vật","cast");
         card("NHỊP ĐỌC");
         slider("Tốc độ đọc","speed",8,20,10,"×");
+        slider("Âm lượng giọng đọc","voiceVolume",0,100,100,"%");
+        toggle("Tự đọc nhanh khi câu dồn lại","accelerate",false);
+        toggle("Bỏ câu cũ, đọc câu mới ngay","interruptSpeech",true);
+        toggle("Đổi ngữ điệu theo dấu câu","emotion",false);
+        help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Giọng hệ thống đổi cao độ khi gặp dấu hỏi hoặc chấm than.");
         card("VINEU · TÙY CHỌN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         help("Khi chọn giọng ViNeu, ứng dụng gửi câu tiếng Việt và tên giọng tới địa chỉ đã lưu. Chỉ dùng dịch vụ bạn tin cậy. Hỗ trợ API tương thích OpenAI trả WAV, model vieneu-v3-turbo.");
@@ -332,7 +393,7 @@ final class SettingsPanel {
                             if(ticket!=generation||!sheet.isShowing())return;
                             try{
                                 sample=new android.media.MediaPlayer();sample.setDataSource(Spoken.source(data));
-                                sample.setOnPreparedListener(player->{if(ticket==generation)player.start();});
+                                sample.setOnPreparedListener(player->{if(ticket==generation){CharacterSpeech.volume(owner,player);player.start();}});
                                 sample.prepareAsync();
                             }catch(Exception ex){toast("Không phát được giọng mẫu");}
                         });
@@ -345,15 +406,25 @@ final class SettingsPanel {
             preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
                 if(ticket!=generation||preview==null||!sheet.isShowing())return;
                 if(result!=0||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Thiết bị chưa có giọng Việt");return;}
+                CharacterSpeech.chooseLocal(owner,preview);
                 preview.setSpeechRate(p.getFloat("speed",1f));
-                preview.speak("Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!",TextToSpeech.QUEUE_FLUSH,null,"preview");
+                preview.speak("Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!",TextToSpeech.QUEUE_FLUSH,CharacterSpeech.params(owner),"preview");
             }));
         });
     }
     private void profiles(){
         String id=p.getString("game","default");
         card("HỒ SƠ ĐANG DÙNG");
-        group.addView(label(p.getString("gameTitle","Mặc định"),18,WHITE));help(id);
+        group.addView(label(p.getString("gameTitle","Mặc định"),18,WHITE));action("Thêm hồ sơ",()->{
+            EditText name=new EditText(owner);name.setHint("Tên game");
+            new AlertDialog.Builder(owner).setTitle("Thêm hồ sơ").setView(name).setNegativeButton("Hủy",null)
+                .setPositiveButton("Thêm",(d,w)->{
+                    String title=name.getText().toString().trim();
+                    if(title.isEmpty()){toast("Cần nhập tên game");return;}
+                    select(owner,"custom-"+UUID.randomUUID(),title);sheet.dismiss();show(owner,"profiles");
+                }).show();
+        });
+        card("PHONG CÁCH DỊCH");
         Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Anh–em","Bụi bặm","Cao bồi","Podcast","Thuyết minh","Tin tức","Học tập","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
         EditText prompt=new EditText(owner);
         prompt.setHint("Ví dụ: Dùng ta và ngươi, giữ nguyên tên kỹ năng.");
@@ -418,8 +489,9 @@ final class SettingsPanel {
             int pos=installed.getSelectedItemPosition();
             if(!available.isEmpty())preview.setVoice(available.get(pos>0?pos-1:voices.getSelectedItemPosition()%available.size()));
             preview.setPitch((pitch.getProgress()+70)/100f);
-            preview.setSpeechRate(p.getFloat("speed",1f));
-            preview.speak("Tôi là "+actor.getText()+". Đi cùng tôi nhé!",TextToSpeech.QUEUE_FLUSH,null,"cast");
+            CharacterSpeech.chooseLocal(owner,preview);
+                preview.setSpeechRate(p.getFloat("speed",1f));
+            preview.speak("Tôi là "+actor.getText()+". Đi cùng tôi nhé!",TextToSpeech.QUEUE_FLUSH,CharacterSpeech.params(owner),"cast");
         });
         action("Lưu giọng",()->{
             String name=actor.getText().toString().trim();

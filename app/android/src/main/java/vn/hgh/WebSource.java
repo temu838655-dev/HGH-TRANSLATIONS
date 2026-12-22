@@ -115,7 +115,7 @@ abstract class WebSource {
             super(sink);
             this.activity=activity;this.area=area;this.region=new RectF(region);
             SharedPreferences prefs=SettingsPanel.prefs(activity);
-            interval=1000/Math.max(1,prefs.getInt("frequency",3));
+            interval=DialogueTiming.interval(prefs.getInt("frequency",3));
             holdMillis=prefs.getBoolean("hold",true)?prefs.getInt("seconds",4)*1000:0;
         }
 
@@ -161,7 +161,7 @@ abstract class WebSource {
                         String line=task.isSuccessful()?task.getResult().getText().replaceAll("\\s*\\n\\s*"," ").trim():"";
                         if(line.isEmpty()){
                             signature=0;
-                            if(++misses>=2&&SystemClock.elapsedRealtime()-lastShown>=holdMillis&&!previous.isEmpty()){
+                            if(++misses>=2&&SystemClock.elapsedRealtime()-lastShown>=DialogueTiming.duration(previous,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true))&&!previous.isEmpty()){
                                 previous="";
                                 sink.text("");
                             }

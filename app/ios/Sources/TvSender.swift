@@ -23,6 +23,7 @@ import Darwin
     private var offered: Int?
     private var acknowledged: Int?
     private var latest = ""
+    private var current = ""
     private var visibleUntil = 0.0
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private init() {}
@@ -124,6 +125,7 @@ import Darwin
         approved = false
         ticket = ""
         latest = ""
+        current = ""
         visibleUntil = 0
         expires = 0
         seq = 0
@@ -138,7 +140,9 @@ import Darwin
         }
         if approved && !latest.isEmpty && now >= visibleUntil {
             if acknowledged != seq { status = "Chưa có xác nhận cho phụ đề số \(seq)." }
-            latest = ""; seq += 1
+            latest = ""; current = ""; seq += 1
+        } else if approved && !current.isEmpty && now >= visibleUntil - 5 {
+            latest = current; current = ""; seq += 1
         }
         if !pending.isEmpty && now >= expires {
             disconnect("Mã đã hết hạn. Hãy yêu cầu mã mới trên TV.")
@@ -154,12 +158,13 @@ import Darwin
         status = "Đã ghép TV. Có thể đóng bảng này và bắt đầu chơi."
     }
 
-    func send(_ line:String) {
+    func send(_ line:String,previous:String = "") {
         expirePending()
         guard approved else { return }
-        latest = String(line.prefix(4096))
+        current = previous.isEmpty ? "" : String(line.prefix(4096))
+        latest = String((previous.isEmpty ? line : previous+"\n"+line).suffix(4096))
         seq += 1
-        visibleUntil = now + 6
+        visibleUntil = now + 8
         if !latest.isEmpty { status = "Đang chờ đầu nhận xác nhận phụ đề số \(seq)…" }
         else if acknowledged != seq-1 { status = "Đã ghép TV." }
     }

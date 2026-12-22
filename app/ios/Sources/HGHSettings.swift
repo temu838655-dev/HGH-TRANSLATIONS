@@ -19,7 +19,7 @@ enum GameProfiles {
         return names
     }()
     static func title(_ id:String) -> String {
-        id == "default" ? "Mặc định" : titles[id] ?? id
+        id == "default" ? "Mặc định" : titles[id] ?? UserDefaults.standard.string(forKey:"hgh.title."+id) ?? id
     }
     static func cast(_ id:String) -> [String:String] {
         UserDefaults.standard.dictionary(forKey:"hgh.cast."+id) as? [String:String]
@@ -67,6 +67,7 @@ enum SettingsPage: String, CaseIterable {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var live = Live()
     @AppStorage("hgh.narrate") private var narrate = false
+    @AppStorage("hgh.psTarget") private var destination = "Tiếng Việt"
     @AppStorage("hgh.engine") private var engine = "local"
     @AppStorage("hgh.context") private var context = 4
     @AppStorage("hgh.bilingual") private var bilingual = false
@@ -80,6 +81,15 @@ enum SettingsPage: String, CaseIterable {
     @AppStorage("hgh.emotion") private var emotion = false
     @AppStorage("hgh.accelerate") private var accelerate = false
     @AppStorage("hgh.game") private var game = "default"
+    @AppStorage("hgh.interruptSpeech") private var interruptSpeech = true
+    @AppStorage("hgh.quickLine") private var quickLine = false
+    @AppStorage("hgh.volume") private var volume = 1.0
+    @AppStorage("hgh.localVoice") private var localVoice = ""
+    @AppStorage("hgh.historyLine") private var historyLine = false
+    @AppStorage("hgh.adaptiveHold") private var adaptiveHold = true
+    @State private var adding = false
+    @State private var newName = ""
+    @State private var installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
     @State private var style = "natural"
     @State private var customInstruction = ""
     @State private var timbres = [String:CharacterTimbre]()
@@ -121,6 +131,15 @@ enum SettingsPage: String, CaseIterable {
             GamePicker(live: live)
         } else {
             Form {
+                if [.translation,.profiles,.captions,.voice,.recognition].contains(item) {
+                    HStack(spacing:14) {
+                        Image("PocketPad").resizable().scaledToFit().frame(width:60,height:60)
+                        VStack(alignment:.leading) {
+                            Text("HGH Translator").foregroundStyle(.cyan).font(.headline)
+                            Text(GameProfiles.title(live.game)).font(.subheadline)
+                        }
+                    }.listRowBackground(Color(red:0.06,green:0.22,blue:0.39))
+                }
                 switch item {
                 case .hub: hub
                 case .translation: translation
@@ -132,7 +151,7 @@ enum SettingsPage: String, CaseIterable {
                 case .catalog: EmptyView()
                 }
             }.scrollContentBackground(.hidden)
-                .background(LinearGradient(colors:[Color(white:0.14),Color(white:0.055)],startPoint:.top,endPoint:.bottom))
+                .background(LinearGradient(colors:[Color(red:0.04,green:0.20,blue:0.38),Color(red:0.02,green:0.06,blue:0.15)],startPoint:.top,endPoint:.bottom))
                 .scrollDismissesKeyboard(.immediately)
         }
     }
@@ -173,6 +192,16 @@ enum SettingsPage: String, CaseIterable {
                 Text("Thuyết minh").tag(true)
             }.pickerStyle(.segmented)
             if narrate { Text("Đọc nguyên văn tiếng Việt trên màn hình.").foregroundStyle(.secondary) }
+            Section {
+                if engine == "local" || narrate {
+                    LabeledContent("Dịch sang",value:"Tiếng Việt")
+                } else {
+                    Picker("Dịch sang",selection:$destination) {
+                        ForEach(Live.destinations,id:\.self) { name in Text(name).tag(name) }
+                    }
+                    Text("Áp dụng cho PlayStation. Giọng đọc và dịch trên máy chỉ hỗ trợ tiếng Việt.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
             Section("Bộ dịch") {
                 Picker("Bộ dịch",selection:$engine) {
                     Label("Dịch máy",systemImage:"iphone").tag("local")
@@ -194,8 +223,14 @@ enum SettingsPage: String, CaseIterable {
         Group {
             Section {
                 Toggle("Hiện cả câu gốc",isOn:$bilingual)
-                Text("Giữ câu sau khi chữ biến mất · \(Int(hold)) giây")
-                Slider(value:$hold,in:0...8,step:1)
+                Toggle("Giữ câu đủ lâu để đọc",isOn:Binding(get:{hold > 0},set:{hold = $0 ? 3 : 0}))
+                if hold > 0 {
+                    Toggle("Tự điều chỉnh theo độ dài",isOn:$adaptiveHold)
+                    Text("Giữ tối thiểu · \(Int(hold)) giây")
+                    Slider(value:$hold,in:2...8,step:1)
+                }
+                Toggle("Thoại cũ",isOn:$historyLine)
+                Text("Câu trước hiện phía trên trong 3 giây. Câu mới hiện ngay khi dịch xong.").font(.footnote).foregroundStyle(.secondary)
             }
             CaptionStyleControls(scale:$scale)
             recognition
@@ -208,7 +243,9 @@ enum SettingsPage: String, CaseIterable {
                     Text("Kỹ").tag(false)
                     Text("Nhanh").tag(true)
                 }
-                Stepper("Quét \(scan) lần mỗi giây",value:$scan,in:1...5)
+                Stepper("Quét \(scan) lần mỗi giây",value:$scan,in:1...10)
+                Toggle("Giữ câu hiện nhanh (Beta)",isOn:$quickLine)
+                Text("Nếu đọc trùng hai lần, chờ bản dịch tối đa 2 giây khi chữ biến mất. Câu mới vẫn được ưu tiên.").font(.footnote).foregroundStyle(.secondary)
                 Text("Tần suất thấp giúp tiết kiệm pin. Tăng tần suất khi phụ đề biến mất quá nhanh.").font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -219,13 +256,25 @@ enum SettingsPage: String, CaseIterable {
                 Picker("Hồ sơ đang dùng",selection:$live.game) {
                     ForEach(saved,id:\.self) { id in Text(GameProfiles.title(id)).tag(id) }
                 }
-                NavigationLink("Thêm từ kho game",value:SettingsPage.catalog)
+                Button("Thêm hồ sơ") { newName = ""; adding = true }
+                    .alert("Thêm hồ sơ",isPresented:$adding) {
+                        TextField("Tên game",text:$newName)
+                        Button("Hủy",role:.cancel) {}
+                        Button("Thêm") {
+                            let name = newName.trimmingCharacters(in:.whitespacesAndNewlines)
+                            guard !name.isEmpty else { return }
+                            let id = "custom-" + UUID().uuidString
+                            UserDefaults.standard.set(name,forKey:"hgh.title."+id)
+                            live.game = id
+                        }
+                    }
+                NavigationLink("Chọn trong Kho game",value:SettingsPage.catalog)
                 if live.game != "default" {
                     Button("Xóa hồ sơ này",role:.destructive) {
                         let id = live.game
                         let d = UserDefaults.standard
                         d.set(saved.filter { $0 != id && $0 != "default" },forKey:"hgh.profiles")
-                        for prefix in ["hgh.cast.", "hgh.style.", "hgh.customPrompt.", "hgh.timbre."] { d.removeObject(forKey:prefix+id) }
+                        for prefix in ["hgh.title.", "hgh.cast.", "hgh.style.", "hgh.customPrompt.", "hgh.timbre."] { d.removeObject(forKey:prefix+id) }
                         live.game = "default"
                     }
                 }
@@ -235,7 +284,7 @@ enum SettingsPage: String, CaseIterable {
         }
     }
     private var translationStyle: some View {
-        Section("Phong cách Gemini") {
+        Section("Phong cách dịch AI") {
             Picker("Phong cách dịch",selection:Binding(get:{style},set:{ value in
                 style = value
                 UserDefaults.standard.set(value,forKey:"hgh.style."+live.game)
@@ -309,9 +358,23 @@ enum SettingsPage: String, CaseIterable {
         Group {
             Section {
                 Toggle("Đọc phụ đề",isOn:$speak)
-                Picker("Giọng đọc",selection:$voice) {
-                    Text("Giọng hệ thống").tag(0)
-                    ForEach(1..<live.names.count,id:\.self) { i in Text(live.names[i]).tag(i) }
+                Picker("Loại giọng",selection:Binding(get:{voice > 0},set:{voice = $0 ? 1 : 0})) {
+                    Text("Giọng cơ bản").tag(false)
+                    Text("Giọng AI").tag(true)
+                }.pickerStyle(.segmented)
+                if voice == 0 {
+                    Picker("Giọng",selection:$localVoice) {
+                        Text("Mặc định").tag("")
+                        ForEach(installed,id:\.identifier) { option in Text(option.name).tag(option.identifier) }
+                    }
+                    Button("Làm mới danh sách giọng") {
+                        installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
+                        if !installed.contains(where:{ $0.identifier == localVoice }) { localVoice = "" }
+                    }
+                } else {
+                    Picker("Giọng ViNeu",selection:$voice) {
+                        ForEach(1..<live.names.count,id:\.self) { i in Text(live.names[i]).tag(i) }
+                    }
                 }
                 if voice > 0 {
                     Text("Bật ViNeu bên dưới để đọc bằng giọng đã chọn.").font(.footnote).foregroundStyle(.secondary)
@@ -320,8 +383,12 @@ enum SettingsPage: String, CaseIterable {
             Section {
                 Text(String(format:"Tốc độ đọc · %.1f×",speed))
                 Slider(value:$speed,in:0.8...2,step:0.1)
+                Text("Âm lượng giọng đọc · \(Int((volume*100).rounded()))%")
+                Slider(value:$volume,in:0...1,step:0.05)
                 Toggle("Tự đọc nhanh khi câu dồn lại",isOn:$accelerate)
-                Toggle("Đọc theo cảm xúc",isOn:$emotion)
+                Toggle("Bỏ câu cũ, đọc câu mới ngay",isOn:$interruptSpeech)
+                if !interruptSpeech { Text("Đọc hết câu hiện tại, giữ tối đa hai câu chờ mới nhất.").font(.footnote).foregroundStyle(.secondary) }
+                Toggle("Đổi ngữ điệu theo dấu câu",isOn:$emotion)
             }
             Section {
                 Button(previewing ? "Đang chuẩn bị…" : "Nghe thử") { Task { await audition() } }.disabled(previewing)
@@ -337,8 +404,9 @@ enum SettingsPage: String, CaseIterable {
         let line = "Chào bạn! Hãy cùng khám phá thế giới trong game."
         if voice == 0 {
             let speech = AVSpeechUtterance(string:line)
-            guard let vi = AVSpeechSynthesisVoice(language:"vi-VN") else { prompt = "Thiếu giọng tiếng Việt."; return }
+            guard let vi = CharacterTimbre(identifier:"",pitch:1).voice else { prompt = "Thiếu giọng tiếng Việt."; return }
             speech.voice = vi
+            speech.volume = Float(volume)
             speech.rate = Float(speed) * AVSpeechUtteranceDefaultSpeechRate
             preview.speak(speech)
             return
@@ -347,6 +415,7 @@ enum SettingsPage: String, CaseIterable {
         defer { previewing = false }
         let audio = await DirectVoice.shared.render(line,index:voice,override:nil,speed:speed)
         guard previewing else { return }
+        audio?.volume = Float(volume)
         if let audio, audio.play() { player = audio }
         else { prompt = "Kiểm tra URL, khóa và trạng thái ViNeu. Bản mẫu cần WAV trong 800 ms." }
     }

@@ -63,7 +63,7 @@ import CoreVideo
         config.area = live.scanArea
         config.fast = fast
         config.language = "en"
-        config.interval = 1.0 / Double(max(1, min(8, hz)))
+        config.interval = 1.0 / Double(max(1, min(10, hz)))
         config.lock.unlock()
     }
 

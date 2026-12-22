@@ -289,6 +289,10 @@ final class TvSender {
         if(tv!=null)tv.session.publish("",SystemClock.elapsedRealtime());
     }
 
+    static void sendDialogue(Context context,String old,String line){
+        TvSender tv=running;
+        if(tv!=null)tv.session.dialogue(old,line,SystemClock.elapsedRealtime());
+    }
     static void send(Context context,String text){
         TvSender tv=running;
         if(tv!=null&&text!=null&&!text.trim().isEmpty())tv.session.publish(text,SystemClock.elapsedRealtime());
@@ -297,7 +301,8 @@ final class TvSender {
     static final class Session {
         interface Encoder { JSONObject encode(String text)throws Exception; }
         private final Encoder encoder;
-        private String code,token,text="";
+        private String code,token,text="",current="";
+        private long lifetime=6000;
         private long issued,updated,seq,lastPoll,offered=-1,acknowledged=-1;
         private boolean timedOut;
         synchronized String delivery(){
@@ -313,7 +318,8 @@ final class TvSender {
         synchronized void expire(long now){
             if(approved&&now-lastPoll>=15000){clear();timedOut=true;}
             if(token!=null&&!approved&&now-issued>=180000)clear();
-            if(!text.isEmpty()&&now-updated>=6000){text="";seq++;}
+            if(!text.isEmpty()&&now-updated>=lifetime){text="";current="";seq++;}
+            else if(!text.isEmpty()&&!current.isEmpty()&&now-updated>=3000){text=current;current="";seq++;}
         }
         synchronized void approve(String shown,long now){
             expire(now);
@@ -322,7 +328,14 @@ final class TvSender {
         synchronized void publish(String line,long now){
             expire(now);
             if(!approved)return;
+            current="";lifetime=6000;
             text=line;updated=now;seq++;
+        }
+        synchronized void dialogue(String old,String line,long now){
+            publish(old.isEmpty()?line:old+"\n"+line,now);
+            if(!approved)return;
+            lifetime=8000;
+            if(!old.isEmpty())current=line;
         }
         synchronized String route(String method,String path,long now)throws Exception{
             expire(now);

@@ -12,11 +12,13 @@ final class Spoken {
     // One Spoken instance per game session. Store successful translations only.
     private final android.util.LruCache<java.util.List<String>,String> cache=new android.util.LruCache<>(64);
     private final int contextSize;
+    final String destination;
     private LiveText target;
     private boolean sending,closed;
     int seq;
 
     Spoken(Play owner,String game,boolean openAI){
+        destination=SettingsPanel.destination(SettingsPanel.prefs(owner));
         this.openAI=openAI;
         this.owner=owner;
         this.game=game;
@@ -48,7 +50,7 @@ final class Spoken {
         }
         new Thread(()->{
             String result;
-            try{result=openAI?OpenAI.translate(owner.getApplicationContext(),line,game,style,history):Gemini.translate(owner.getApplicationContext(),line,game,style,history);}
+            try{result=openAI?OpenAI.translate(owner.getApplicationContext(),line,game,style,history,destination):Gemini.translate(owner.getApplicationContext(),line,game,style,history,destination);}
             catch(Exception e){result=null;}
             String text=result;
             owner.runOnUiThread(()->{

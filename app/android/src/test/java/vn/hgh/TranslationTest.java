@@ -4,6 +4,20 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TranslationTest {
+    @Test public void destinationIsSharedByBothProviders()throws Exception{
+        JSONObject prompt=Gemini.payload("Hello","game","natural","",java.util.Collections.emptyList(),"Tiếng Nhật");
+        assertTrue(prompt.getJSONObject("systemInstruction").toString().contains("Tiếng Nhật"));
+        assertTrue(OpenAI.payload("test",prompt).getString("instructions").contains("Tiếng Nhật"));
+        assertTrue(Gemini.payload("Hello","game","natural").toString().contains("Tiếng Việt"));
+    }
+    @Test public void captionTiming(){
+        assertEquals(2500,DialogueTiming.duration("Hi",2000,true));
+        assertEquals(0,DialogueTiming.duration("Hi",0,true));
+        assertEquals(8000,DialogueTiming.duration(new String(new char[180]),3000,true));
+        assertEquals(3000,DialogueTiming.duration(new String(new char[180]),3000,false));
+        assertEquals(100,DialogueTiming.interval(10));
+        assertEquals(333,DialogueTiming.interval(3));
+    }
     @Test public void invalidOpenAIKeyIsSkippedButServerErrorIsNotRevocation()throws Exception{
         JSONObject data=new JSONObject().put("error",new JSONObject().put("code","invalid_api_key"));
         assertTrue(GeminiKeys.failure(401,null,data,1000) instanceof GeminiKeys.Refusal);
@@ -20,6 +34,19 @@ public class TranslationTest {
         assertNull(session.route("GET","/tv/caption?session=bad",13));
         session.approve(code,180010);
         assertNull(session.route("GET",poll,180011));
+    }
+    @Test public void previousLineExpiresWithoutClearingNewDialogue()throws Exception{
+        TvSender.Session session=new TvSender.Session(line->new JSONObject().put("text",line));
+        JSONObject pair=new JSONObject(session.route("POST","/tv/pair",0));
+        String poll="/tv/caption?session="+pair.getString("session");
+        session.approve(pair.getString("code"),10);
+        session.dialogue("Một","Hai",20);
+        assertEquals("Một\nHai",new JSONObject(session.route("GET",poll,21)).getString("text"));
+        session.dialogue("Hai","Ba",1020);
+        assertEquals("Hai\nBa",new JSONObject(session.route("GET",poll,3020)).getString("text"));
+        assertEquals("Ba",new JSONObject(session.route("GET",poll,4020)).getString("text"));
+        assertEquals("Ba",new JSONObject(session.route("GET",poll,8020)).getString("text"));
+        assertEquals("",new JSONObject(session.route("GET",poll,9020)).getString("text"));
     }
     @Test public void receiptRequiresAnOfferedSequenceAndALiveSession()throws Exception{
         TvSender.Session session=new TvSender.Session(line->new JSONObject().put("text",line));

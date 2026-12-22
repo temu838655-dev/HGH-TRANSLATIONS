@@ -78,9 +78,9 @@ final class OpenAI {
         if(value.isEmpty()||value.length()>4096)throw new IOException();
         return value;
     }
-    static String translate(Context context,String line,String game,String style,List<String> history)throws Exception{
+    static String translate(Context context,String line,String game,String style,List<String> history,String destination)throws Exception{
         SharedPreferences p=SettingsPanel.prefs(context);
-        JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),history);
+        JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),history,destination);
         JSONObject body=payload(p.getString("openAIModel",""),prompt);
         return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8))));
     }

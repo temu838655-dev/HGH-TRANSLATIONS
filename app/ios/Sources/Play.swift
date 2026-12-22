@@ -36,6 +36,7 @@ private struct Monitor: UIViewRepresentable {
     let surface = HGHPlayback(frame: .zero)
     let live: Live = {
         let instance = Live()
+        instance.playStation = true
         instance.useOpenAI = UserDefaults.standard.string(forKey:"hgh.engine") == "openai"
         if instance.useOpenAI {
             instance.sendText = true

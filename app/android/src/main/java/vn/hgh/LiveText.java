@@ -31,13 +31,17 @@ final class LiveText implements Runnable {
         setVisible(true);
     }
     private final int interval,holdMillis;
-    private long lastShown;
+    private long lastShown,quickUntil;
+    private int reads;
+    private final boolean quick;
+    private String lastTranslation="";
+    private int captionVersion;
     private int revision;
     void setVisible(boolean visible){overlay.setVisibility(visible?View.VISIBLE:View.GONE);}
     void setRegion(int value){
-        stopSpeech();custom=null;band=value;signature=0;previous="";misses=0;revision++;
+        waiting.clear();stopSpeech();custom=null;band=value;signature=0;previous="";misses=0;revision++;
         overlay.setMaxLines(value<0?10:4);
-        overlay.setText("");
+        lastTranslation="";captionVersion++;overlay.setText("");
         TvSender.clearCaption();
         if(cloud!=null)cloud.submit(null,this);
     }
@@ -52,35 +56,61 @@ final class LiveText implements Runnable {
         @Override protected int sizeOf(String key,byte[] value){return value.length;}
     };
     private void stopSpeech(){
-        utterance++;
+        speaking=false;utterance++;
         if(player!=null){player.release();player=null;}
         if(ready)tts.stop();
         activity.duck=false;
     }
+    private final java.util.ArrayDeque<String[]> waiting=new java.util.ArrayDeque<>();
+    private boolean speaking;
+    private void finished(int ticket){
+        if(closed||ticket!=utterance)return;
+        speaking=false;activity.duck=false;
+        if(!waiting.isEmpty()){
+            String[] next=waiting.removeFirst();
+            playLine(next[0],next[1],true);
+        }
+    }
     private void readAloud(String text,String original){
         if(tts==null)return;
-        stopSpeech();
+        if(speaking&&!SettingsPanel.prefs(activity).getBoolean("interruptSpeech",true)){
+            while(waiting.size()>=2)waiting.removeFirst();
+            waiting.addLast(new String[]{text,original});
+            return;
+        }
+        waiting.clear();
+        playLine(text,original,speaking);
+    }
+    private void systemLine(String text,String original){
+        int ticket=utterance;
+        if(!ready||CharacterSpeech.speak(activity,tts,text,original,"live-"+ticket)<0)finished(ticket);
+    }
+    private void playLine(String text,String original,boolean busy){
+        float speed=activity.voiceSpeed();
+        if(busy&&SettingsPanel.prefs(activity).getBoolean("accelerate",false))speed=Math.min(2f,speed*1.2f);
+        final float rate=speed;
+        if(ready)tts.setSpeechRate(rate);
+        stopSpeech();speaking=true;
         int ticket=utterance;
         int index=activity.speaker.getSelectedItemPosition();
         if(index<=0||ViNeu.url(activity).isEmpty()){
-            if(ready)CharacterSpeech.speak(activity,tts,text,original,"live");
+            systemLine(text,original);
             return;
         }
         String voice=CharacterSpeech.remoteVoice(activity,text,original,index);
-        float speed=activity.voiceSpeed();
         Runnable fallback=()->{
             if(ticket!=utterance||closed)return;
             stopSpeech();
-            if(ready)CharacterSpeech.speak(activity,tts,text,original,"live");
+            speaking=true;systemLine(text,original);
         };
         ui.postDelayed(fallback,800);
         speech.execute(()->{
             if(ticket!=utterance)return;
             try{
                 String phrase=CharacterSpeech.words(text);
-                String cacheKey=ViNeu.url(activity)+"\n"+voice+"\n"+speed+"\n"+phrase;
+                String cacheKey=ViNeu.url(activity)+"\n"+voice+"\n"+rate+"\n"+phrase;
                 byte[] cached=clips.get(cacheKey);
-                byte[] wav=cached!=null?cached:ViNeu.render(activity,phrase,voice,speed);
+                byte[] wav=cached!=null?cached:ViNeu.render(activity,phrase,voice,rate);
                 if(ticket!=utterance)return;
                 if(cached==null)clips.put(cacheKey,wav);
                 ui.post(()->{
@@ -92,10 +122,10 @@ final class LiveText implements Runnable {
                             if(ticket!=utterance||p!=player)return;
                             ui.removeCallbacks(fallback);
                             activity.duck=true;
-                            try{p.start();}catch(IllegalStateException e){fallback.run();}
+                            try{CharacterSpeech.volume(activity,p);p.start();}catch(IllegalStateException e){fallback.run();}
                         });
                         player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
-                        player.setOnCompletionListener(p->{if(ticket==utterance)stopSpeech();});
+                        player.setOnCompletionListener(p->{if(ticket==utterance){stopSpeech();finished(utterance);}});
                         player.prepareAsync();
                     }catch(Exception e){fallback.run();}
                 });
@@ -110,7 +140,8 @@ final class LiveText implements Runnable {
     LiveText(Play owner,SurfaceView surface,FrameLayout screen,int language,boolean speak,int band){
         this.band=band;
         android.content.SharedPreferences settings=SettingsPanel.prefs(owner);
-        interval=1000/Math.max(1,Math.min(5,settings.getInt("frequency",3)));
+        quick=settings.getBoolean("quickLine",false);
+        interval=DialogueTiming.interval(settings.getInt("frequency",3));
         holdMillis=settings.getBoolean("hold",true)?settings.getInt("seconds",4)*1000:0;
         activity=owner;view=surface;
         cloud=owner.spoken;
@@ -127,15 +158,19 @@ final class LiveText implements Runnable {
             case 4:reader=TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build());break;
             default:reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         }
-        if(speak)tts=new TextToSpeech(owner,result->ui.post(()->{
+        if(speak&&(cloud==null||cloud.destination.equals("Tiếng Việt")))tts=new TextToSpeech(owner,result->ui.post(()->{
             if(closed||result!=0)return;
             ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
             tts.setSpeechRate(owner.voiceSpeed());
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-                public void onStart(String id){if(!closed)activity.duck=true;}
-                public void onDone(String id){activity.duck=false;}
-                public void onError(String id){activity.duck=false;}
-                public void onStop(String id,boolean interrupted){activity.duck=false;}
+                public void onStart(String id){ui.post(()->{
+                    if(!closed&&id.equals("live-"+utterance))activity.duck=true;
+                });}
+                public void onDone(String id){ui.post(()->{
+                    if(id.equals("live-"+utterance))finished(utterance);
+                });}
+                public void onError(String id){onDone(id);}
+                public void onStop(String id,boolean interrupted){onDone(id);}
             });
         }));
         if(language==5){translator=null;next();}
@@ -146,7 +181,7 @@ final class LiveText implements Runnable {
             overlay.setText("Đang tải mô hình dịch…");
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
-                if(t.isSuccessful()){overlay.setText("");next();}
+                if(t.isSuccessful()){lastTranslation="";captionVersion++;overlay.setText("");next();}
                 else overlay.setText("Chưa tải được mô hình dịch");
             });
         }
@@ -176,7 +211,7 @@ final class LiveText implements Runnable {
             if(result!=PixelCopy.SUCCESS){overlay.setContentDescription("PixelCopy "+result);next();return;}
             long hash=17;
             for(int j=2;j<bitmap.getHeight();j+=6)for(int i=2;i<bitmap.getWidth();i+=7)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
-            if(hash==signature){next();return;}signature=hash;
+            if(hash==signature&&(!quick||reads!=1)){next();return;}signature=hash;
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 if(snapshot!=revision){next();return;}
@@ -184,14 +219,19 @@ final class LiveText implements Runnable {
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     signature=0;
-                    if(++misses>=2&&SystemClock.elapsedRealtime()-lastShown>=holdMillis&&!previous.isEmpty()){
-                        previous="";overlay.setText("");TvSender.clearCaption();
+                    reads=0;
+                    if(++misses>=2&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=DialogueTiming.duration(lastTranslation,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true))&&!previous.isEmpty()){
+                        previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
                         if(cloud!=null)cloud.submit(null,this);
                     }
                     next();return;
                 }
                 misses=0;
-                if(line.equals(previous)){next();return;}
+                if(line.equals(previous)){
+                    if(quick&&reads==1)quickUntil=SystemClock.elapsedRealtime()+2000;
+                    reads=2;next();return;
+                }
+                reads=1;quickUntil=0;
                 previous=line;
                 if(cloud!=null){cloud.submit(line,this);next();return;}
                 if(translator==null){show(line);return;}
@@ -204,17 +244,32 @@ final class LiveText implements Runnable {
         },ui);}catch(IllegalArgumentException e){next();}
     }
     void display(String text){
-        lastShown=SystemClock.elapsedRealtime();
+        quickUntil=0;lastShown=SystemClock.elapsedRealtime();
         if(!closed){
             String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
-            overlay.setText(shown);
-            TvSender.send(overlay.getContext(),shown);
+            int version=++captionVersion;
+            String old=lastTranslation;
+            lastTranslation=text;
+            boolean history=SettingsPanel.prefs(activity).getBoolean("historyLine",false)&&!old.isEmpty()&&!old.equals(text);
+            if(history){
+                android.text.SpannableString stacked=new android.text.SpannableString(old+"\n"+shown);
+                stacked.setSpan(new android.text.style.RelativeSizeSpan(.75f),0,old.length(),0);
+                overlay.setText(stacked);
+                ui.postDelayed(()->{
+                    if(!closed&&captionVersion==version)overlay.setText(shown);
+                },3000);
+            }else overlay.setText(shown);
+            TvSender.sendDialogue(activity,history?old:"",shown);
             readAloud(text,previous);
         }
     }
     // On network failure, try an installed ML Kit model without downloading on 5G.
     void local(String line,int id){
         if(closed||id!=cloud.seq)return;
+        if(!cloud.destination.equals("Tiếng Việt")){
+            lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
+            overlay.setText(line+"\nKhông dịch được sang "+cloud.destination);TvSender.clearCaption();return;
+        }
         if(translator==null){
             display(line);
             return;
@@ -231,7 +286,7 @@ final class LiveText implements Runnable {
         next();
     }
     void close(){
-        closed=true;stopSpeech();speech.shutdownNow();clips.evictAll();ui.removeCallbacksAndMessages(null);reader.close();if(translator!=null)translator.close();
+        closed=true;waiting.clear();stopSpeech();speech.shutdownNow();clips.evictAll();ui.removeCallbacksAndMessages(null);reader.close();if(translator!=null)translator.close();
         if(tts!=null)tts.shutdown();activity.duck=false;
     }
 }

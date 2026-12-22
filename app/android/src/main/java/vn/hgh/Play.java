@@ -162,7 +162,7 @@ public class Play extends Activity {
             }
         }
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
-        language=pick("Tắt dịch trực tiếp","Anh → Việt","Nhật → Việt","Trung → Việt","Hàn → Việt","Đọc Vietsub");
+        language=pick("Tắt dịch trực tiếp","Nguồn · Anh","Nguồn · Nhật","Nguồn · Trung","Nguồn · Hàn","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
         voice=new CheckBox(this);voice.setText("Đọc phụ đề");fields.addView(voice);

@@ -4,6 +4,12 @@ import Vision
 import Translation
 
 @MainActor final class Live: ObservableObject {
+    static let destinations = ["Tiếng Việt","Tiếng Ả Rập","Tiếng Thái","Tiếng Indonesia","Tiếng Hindi","Tiếng Trung (Giản thể)","Tiếng Trung (Phồn thể)","Tiếng Nhật","Tiếng Hàn"]
+    var playStation = false
+    private let preferredTarget = UserDefaults.standard.string(forKey:"hgh.psTarget") ?? "Tiếng Việt"
+    private var destination: String {
+        playStation && sendText && source != "vi" && Self.destinations.contains(preferredTarget) ? preferredTarget : "Tiếng Việt"
+    }
     @Published var source = "off"
     @Published var band = 0 { didSet { if band != oldValue { resetScan() } } }
     @Published var videoAspect: CGFloat = 16.0 / 9.0
@@ -46,9 +52,20 @@ import Translation
     private var order = [[String]]()
     private var fast = false
     private var interval = 1.0/3.0
+    @Published private(set) var older = ""
+    private var lastTranslation = ""
+    private var clearOlder: Task<Void,Never>?
+    private var volume: Float { Float(UserDefaults.standard.object(forKey:"hgh.volume") as? Double ?? 1) }
+    private var duration: Double {
+        guard hold > 0, UserDefaults.standard.object(forKey:"hgh.adaptiveHold") as? Bool ?? true else { return hold }
+        return max(hold,min(8,max(2.5,Double(lastTranslation.count)*0.065)))
+    }
     private var hold = 3.0
     private var emotion = false
     private var accelerate = false
+    private var quickUntil = 0.0
+    private var reads = 0
+    private var waiting = [(String,String)]()
     private var lastShown = 0.0
     private var contextSize = 4
     init() {
@@ -68,7 +85,7 @@ import Translation
         bilingual = d.bool(forKey:"hgh.bilingual")
         fontScale = d.object(forKey:"hgh.size") as? Double ?? 1
         fast = d.bool(forKey:"hgh.fast")
-        interval = 1.0/Double(max(1,min(5,d.object(forKey:"hgh.scan") as? Int ?? 3)))
+        interval = 1.0/Double(max(1,min(10,d.object(forKey:"hgh.scan") as? Int ?? 3)))
         emotion = d.bool(forKey:"hgh.emotion")
         accelerate = d.bool(forKey:"hgh.accelerate")
         hold = d.object(forKey:"hgh.hold") as? Double ?? 3
@@ -78,28 +95,49 @@ import Translation
         if !text.isEmpty { TvSender.shared.send("") }
         seq += 1
         request?.cancel(); request = nil
-        voiceTask?.cancel(); remote?.stop(); voice.stopSpeaking(at:.immediate)
-        previous = ""; pending = ""; text = ""
+        reads = 0; quickUntil = 0; waiting.removeAll()
+        voiceTask?.cancel(); voiceTask = nil; remote?.stop(); voice.stopSpeaking(at:.immediate)
+        older = ""; lastTranslation = ""; previous = ""; pending = ""; text = ""
         epoch = UUID(); analyzing = false
     }
-    private func speechRate(_ line:String) -> Float {
+    private func speechRate(_ line:String,queued:Bool) -> Float {
         var rate = speed
-        if accelerate && (voice.isSpeaking || remote?.isPlaying == true) { rate *= 1.2 }
+        if accelerate && (queued || voice.isSpeaking || remote?.isPlaying == true) { rate *= 1.2 }
         if emotion && line.hasSuffix("!") { rate *= 1.1 }
         return Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
     }
     private func readVietnamese(_ line:String) {
+        let interrupt = UserDefaults.standard.object(forKey:"hgh.interruptSpeech") as? Bool ?? true
+        if !interrupt && voiceTask != nil {
+            if waiting.count == 2 { waiting.removeFirst() }
+            waiting.append((line,previous))
+            return
+        }
+        waiting.removeAll()
         voiceTask?.cancel()
-        let (speech,timbre,overrideVoice) = CharacterTimbre.dialogue(line,source:previous,game:game)
-        let rate = speechRate(speech)
+        playLine(line,original:previous,queued:false)
+    }
+    private func playLine(_ line:String,original:String,queued:Bool) {
+        let (speech,timbre,overrideVoice) = CharacterTimbre.dialogue(line,source:original,game:game)
+        let rate = speechRate(speech,queued:queued)
         voice.stopSpeaking(at:.immediate)
         remote?.stop()
-        voiceTask = Task {
-            let audio = await DirectVoice.shared.render(speech,index:selected,override:overrideVoice,
+        voiceTask = Task { [weak self] in
+            guard let self else { return }
+            let audio = await DirectVoice.shared.render(speech,index:self.selected,override:overrideVoice,
                                                         speed:Double(rate/AVSpeechUtteranceDefaultSpeechRate))
             guard !Task.isCancelled else { return }
-            if let audio, audio.play() { remote = audio; return }
-            systemSpeech(speech,timbre:timbre,rate:rate)
+            audio?.volume = self.volume
+            if let audio, audio.play() { self.remote = audio }
+            else { self.systemSpeech(speech,timbre:timbre,rate:rate) }
+            repeat {
+                do { try await Task.sleep(nanoseconds:100_000_000) } catch { return }
+            } while self.voice.isSpeaking || self.remote?.isPlaying == true
+            self.voiceTask = nil
+            if self.speak && !self.waiting.isEmpty {
+                let next = self.waiting.removeFirst()
+                self.playLine(next.0,original:next.1,queued:true)
+            }
         }
     }
     private func systemSpeech(_ speech:String, timbre:CharacterTimbre, rate:Float) {
@@ -107,6 +145,7 @@ import Translation
         let utterance = AVSpeechUtterance(string:speech)
         utterance.voice = vi
         utterance.rate = rate
+        utterance.volume = volume
         utterance.pitchMultiplier = Float(timbre.pitch) * ((emotion && speech.hasSuffix("?")) ? 1.12 : 1)
         remote?.stop()
         voice.stopSpeaking(at:.immediate)
@@ -169,18 +208,26 @@ import Translation
             row.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
         }.filter { !$0.isEmpty }.joined(separator:"\n")
         if line.isEmpty {
+            reads = 0
             empty += 1
-            if !previous.isEmpty && empty >= 2 && CACurrentMediaTime() - lastShown >= hold {
+            if !previous.isEmpty && empty >= 2 && CACurrentMediaTime() >= quickUntil && CACurrentMediaTime() - lastShown >= duration {
                 TvSender.shared.send("")
                 seq += 1
                 request?.cancel()
                 request = nil
-                text = ""; pending = ""; previous = ""
+                older = ""; lastTranslation = ""; text = ""; pending = ""; previous = ""
             }
             return
         }
         empty = 0
-        guard previous != line else { return }
+        if previous == line {
+            if reads == 1 && UserDefaults.standard.bool(forKey:"hgh.quickLine") {
+                quickUntil = CACurrentMediaTime() + 2
+            }
+            reads = 2
+            return
+        }
+        reads = 1; quickUntil = 0
         previous = line
         pending = ""
         if hold == 0 { text = "" }
@@ -201,13 +248,13 @@ import Translation
             do {
                 let history = Array(recent.suffix(contextSize))
                 let model = UserDefaults.standard.string(forKey:openAI ? "hgh.openAIModel" : "hgh.geminiModel") ?? ""
-                let key = [openAI ? "openai" : "gemini",game,source,model,DialogueStyle.instruction(game),line] + history
+                let key = [openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
                 let answer: String
                 if let stored = answers[key] {
                     answer = stored
                 } else {
                     try await Task.sleep(nanoseconds: 90_000_000)
-                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI)
+                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI,destination:destination)
                     guard id == seq, tag == epoch, !Task.isCancelled else { return }
                     if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
                     answers[key] = answer
@@ -224,7 +271,11 @@ import Translation
         }
     }
     private func translateLocally(_ line: String) {
-        if source == "vi" { publish(line) } else { pending = line }
+        if destination != "Tiếng Việt" {
+            older = ""; lastTranslation = ""; lastShown = CACurrentMediaTime()
+            text = line + "\nKhông dịch được sang " + destination
+            TvSender.shared.send("")
+        } else if source == "vi" { publish(line) } else { pending = line }
     }
     private func caption(_ result: String) -> String {
         if bilingual && source != "vi" && previous != result {
@@ -233,23 +284,34 @@ import Translation
         return result
     }
     func publish(_ result: String) {
+        quickUntil = 0
+        clearOlder?.cancel()
+        older = UserDefaults.standard.bool(forKey:"hgh.historyLine") && lastTranslation != result ? lastTranslation : ""
+        lastTranslation = result
         text = caption(result)
-        TvSender.shared.send(text)
+        TvSender.shared.send(text,previous:older)
+        if !older.isEmpty {
+            clearOlder = Task { [weak self] in
+                try? await Task.sleep(nanoseconds:3_000_000_000)
+                if !Task.isCancelled { self?.older = "" }
+            }
+        }
         lastShown = CACurrentMediaTime()
-        if speak { readVietnamese(result) }
+        if speak && destination == "Tiếng Việt" { readVietnamese(result) }
     }
     func stop() {
         if !text.isEmpty { TvSender.shared.send("") }
         request?.cancel(); request = nil; remote?.stop(); remote = nil
         recent.removeAll()
         answers.removeAll(); order.removeAll()
+        reads = 0; quickUntil = 0; waiting.removeAll()
         voiceTask?.cancel(); voiceTask = nil
         empty = 0
         epoch = UUID()
         view?.frameHandler = nil
         view?.duck = false
         voice.stopSpeaking(at:.immediate)
-        text = ""; pending = ""; previous = ""; analyzing = false
+        older = ""; lastTranslation = ""; text = ""; pending = ""; previous = ""; analyzing = false
     }
 }
 
@@ -282,8 +344,10 @@ struct LiveOutput: View {
             } else { CaptionText(line:live.pending,scale:live.fontScale).background(.black.opacity(0.75)) }
         }
         if !live.text.isEmpty {
-            CaptionText(line:live.text,scale:live.fontScale)
-                .accessibilityIdentifier("captions")
+            VStack(spacing:4) {
+                if !live.older.isEmpty { CaptionText(line:live.older,scale:live.fontScale*0.75) }
+                CaptionText(line:live.text,scale:live.fontScale).accessibilityIdentifier("captions")
+            }
                 .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
         }
     }

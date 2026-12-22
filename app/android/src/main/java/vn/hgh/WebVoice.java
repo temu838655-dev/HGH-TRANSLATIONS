@@ -105,7 +105,7 @@ final class WebVoice {
                 if(ticket!=utterance||p!=player)return;
                 ui.removeCallbacks(fallback);
                 quiet.on(true);
-                try{p.start();}catch(IllegalStateException e){fallback.run();}
+                try{CharacterSpeech.volume(context,p);p.start();}catch(IllegalStateException e){fallback.run();}
             });
             player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
             player.setOnCompletionListener(p->{if(ticket==utterance)stop();});

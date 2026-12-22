@@ -91,6 +91,8 @@ struct CharacterTimbre: Codable {
     var voice: AVSpeechSynthesisVoice? {
         if !identifier.isEmpty, let chosen = AVSpeechSynthesisVoice(identifier:identifier),
            chosen.language.hasPrefix("vi") { return chosen }
+        if let id = UserDefaults.standard.string(forKey:"hgh.localVoice"), !id.isEmpty,
+           let voice = AVSpeechSynthesisVoice(identifier:id),voice.language.hasPrefix("vi") { return voice }
         return AVSpeechSynthesisVoice(language:"vi-VN")
     }
 
@@ -146,6 +148,7 @@ struct CharacterEditor: View {
                     player.stopSpeaking(at:.immediate)
                     let line = AVSpeechUtterance(string:"Tôi là " + name + ". Hãy đi cùng tôi!")
                     line.voice = voice
+                    line.volume = Float(UserDefaults.standard.object(forKey:"hgh.volume") as? Double ?? 1)
                     line.pitchMultiplier = Float(local.pitch)
                     line.rate = Float(speed) * AVSpeechUtteranceDefaultSpeechRate
                     player.speak(line)

@@ -38,6 +38,19 @@ final class CharacterSpeech {
         voices.sort(Comparator.comparing(Voice::getName));
         return voices;
     }
+    static void chooseLocal(Context owner,TextToSpeech tts){
+        String selected=SettingsPanel.prefs(owner).getString("localVoice","");
+        if(!selected.isEmpty())for(Voice voice:installed(tts))
+            if(voice.getName().equals(selected)){tts.setVoice(voice);break;}
+    }
+    static float level(Context owner){return SettingsPanel.prefs(owner).getInt("voiceVolume",100)/100f;}
+    static android.os.Bundle params(Context owner){
+        android.os.Bundle params=new android.os.Bundle();
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,level(owner));return params;
+    }
+    static void volume(Context owner,android.media.MediaPlayer player){
+        float level=level(owner);player.setVolume(level,level);
+    }
     static int speak(Context owner,TextToSpeech tts,String line,String source,String utterance){
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         String id=prefs.getString("game","default");
@@ -64,6 +77,7 @@ final class CharacterSpeech {
         for(int i=1;i<SettingsPanel.VOICES.length;i++)
             if(SettingsPanel.VOICES[i].endsWith(" · "+selected))index=i;
         tts.setLanguage(Locale.forLanguageTag("vi-VN"));
+        if(index==0)chooseLocal(owner,tts);
         if(index>0){
             ArrayList<Voice> voices=installed(tts);
             if(!voices.isEmpty()){
@@ -74,7 +88,9 @@ final class CharacterSpeech {
             Matcher m=NAME.matcher(line);
             if(m.matches())line=m.group(2);
         }
-        tts.setPitch(pitch>0?pitch:SettingsPanel.PITCH[index]);
-        return tts.speak(line,TextToSpeech.QUEUE_FLUSH,null,utterance);
+        float tone=pitch>0?pitch:SettingsPanel.PITCH[index];
+        if(prefs.getBoolean("emotion",false))tone*=line.endsWith("?")?1.12f:line.endsWith("!")?1.06f:1f;
+        tts.setPitch(tone);
+        return tts.speak(line,TextToSpeech.QUEUE_FLUSH,params(owner),utterance);
     }
 }
