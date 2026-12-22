@@ -64,7 +64,7 @@ final class GeminiKeys {
         return new String(aes.doFinal(encrypted),StandardCharsets.UTF_8);
     }
     synchronized boolean add(String value)throws Exception{
-        if(!value.matches("[A-Za-z0-9_-]{20,256}"))throw new IllegalArgumentException();
+        if(!value.matches("[A-Za-z0-9_-]{16,256}"))throw new IllegalArgumentException();
         List<String> ids=ids();
         for(String id:ids)if(read(id).equals(value))return false;
         if(ids.size()>=MAX)throw new IllegalStateException();
