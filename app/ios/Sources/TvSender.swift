@@ -29,7 +29,7 @@ import Darwin
 
     // Select only the phone's Wi-Fi IPv4 interface. Never use the cellular
     // or VPN address, and do not fall back to an all-interfaces listener.
-    private static func wifi() -> String? {
+    fileprivate static func wifi() -> String? {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0, let head = first else { return nil }
         defer { freeifaddrs(head) }
@@ -293,6 +293,31 @@ import Darwin
     }
 }
 
+@MainActor private struct TVSearch: View {
+    @State private var attempt = 0
+    @State private var result = ""
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            if busy { ProgressView("Đang tìm đầu phát trên Wi-Fi…") }
+            else if !result.isEmpty { Text(result).font(.callout) }
+            Button("Tìm TV khác trên Wi-Fi") { attempt += 1 }.disabled(busy)
+        }.task(id:attempt) {
+            busy = true
+            guard let ip = TvSender.wifi() else {
+                result = "Kết nối Wi-Fi riêng có IPv4 rồi thử lại."
+                busy = false
+                return
+            }
+            let message = await Task.detached(priority:.utility) { TVDiscovery.scan(wifi:ip) }.value
+            guard !Task.isCancelled else { return }
+            result = TvSender.wifi() == ip ? message : "Wi-Fi đã thay đổi. Hãy dò lại."
+            busy = false
+        }
+    }
+}
+
 @MainActor struct TVPairing: View {
     @ObservedObject private var sender = TvSender.shared
     @State private var brand = 0
@@ -319,6 +344,7 @@ import Darwin
                 Text("3 · " + (method == 0 ? "Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI." : steps[brand]))
                 Text("4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.")
             }
+            if !sender.approved { TVSearch() }
             Text("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ ghép và phụ đề truyền qua HTTP không mã hóa. Người có quyền quan sát mạng có thể đọc được.")
                 .font(.footnote).foregroundStyle(.secondary)
             if sender.running {

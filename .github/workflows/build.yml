@@ -149,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check Gemini key failover without network access
-        run: swiftc -swift-version 5 Sources/GeminiRotation.swift Sources/OpenAIResponse.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
+        run: swiftc -swift-version 5 Sources/GeminiRotation.swift Sources/OpenAIResponse.swift Sources/TVDiscovery.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
       - run: brew install xcodegen
       - uses: actions/download-artifact@v4
         with:

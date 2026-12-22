@@ -75,3 +75,10 @@ precondition((try? OpenAIResponse.translation(["status":"incomplete","output":[m
 let refusal: [String:Any] = ["type":"message","role":"assistant","content":[["type":"refusal"]]]
 precondition((try? OpenAIResponse.translation(["status":"completed","output":[refusal]])) == nil)
 print("OpenAI key isolation, rotation and response parsing passed")
+
+let renderer = "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n"
+precondition(TVDiscovery.renderer("HTTP/1.1 200 OK\r\n"+renderer+"\r\n") == "UPnP")
+precondition(TVDiscovery.renderer("HTTP/1.1 200 OK\r\n\r\n"+renderer) == nil)
+precondition(TVDiscovery.renderer("HTTP/1.1 403 Forbidden\r\n"+renderer) == nil)
+precondition(TVDiscovery.renderer("HTTP/1.1 200 OK\r\nST: ssdp:all\r\n") == nil)
+print("SSDP renderer header checks passed")
