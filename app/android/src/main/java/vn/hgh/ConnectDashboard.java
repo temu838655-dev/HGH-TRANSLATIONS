@@ -198,7 +198,6 @@ public final class ConnectDashboard extends Activity {
   add(page,action("🎮  Chơi trên điện thoại",()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showPlaySheet();
   }),12);
-  if(!xbox)add(page,action("⚙  Thiết lập chơi và thử H.264",this::startPlay),10);
  }
  @Override public void onCreate(Bundle state){
   super.onCreate(state);pref=SettingsPanel.prefs(this);host=pref.getString("connect.host","");
