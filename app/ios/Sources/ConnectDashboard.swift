@@ -7,6 +7,7 @@ import Security
 struct ConnectDashboard: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("hgh.ps5") private var ps5 = true
+    @State private var playStation = true
     @AppStorage("hgh.game") private var game = "default"
     @AppStorage("hgh.connect.location") private var location = "home"
     @AppStorage("hgh.connect.quality") private var quality = 0
@@ -34,7 +35,7 @@ struct ConnectDashboard: View {
         case machines, phone, catalog, tv, translate
         var id: String { rawValue }
     }
-    private var console: String { ps5 ? "PS5" : "Xbox" }
+    private var console: String { playStation ? (ps5 ? "PS5" : "PS4") : "Xbox" }
     private var connectedRecord: Bool { paired.contains(ip) && !ip.isEmpty }
 
     private func refresh() {
@@ -47,7 +48,7 @@ struct ConnectDashboard: View {
         var records: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary,&records) == errSecSuccess,
               let rows = records as? [[String:Any]] else { paired = []; return }
-        if !ps5 { paired = []; ip = ""; return }
+        if !playStation { paired = []; ip = ""; return }
         let prefix = console + ":"
         paired = rows.compactMap {
             guard let name = $0[kSecAttrAccount as String] as? String,
@@ -284,15 +285,15 @@ struct ConnectDashboard: View {
                     .overlay(RoundedRectangle(cornerRadius:30).stroke(gold.opacity(0.9),lineWidth:1.5))
                     .shadow(color:gold.opacity(0.25),radius:18)
                 HStack(spacing:3) {
-                    Button { ps5 = true; ip = ""; refresh() } label: {
-                        Text("PX5").font(.title3.bold()).foregroundStyle(ps5 ? .black : .white)
+                    Button { playStation = true; ip = ""; refresh() } label: {
+                        Text("PS").font(.title3.bold()).foregroundStyle(playStation ? .black : .white)
                             .frame(maxWidth:.infinity,minHeight:47)
-                            .background(ps5 ? gold : Color.clear,in:Capsule())
+                            .background(playStation ? gold : Color.clear,in:Capsule())
                     }
-                    Button { ps5 = false; ip = ""; refresh() } label: {
-                        Text("XBO").font(.title3.bold()).foregroundStyle(!ps5 ? .black : .white)
+                    Button { playStation = false; ip = ""; refresh() } label: {
+                        Text("Xbox").font(.title3.bold()).foregroundStyle(!playStation ? .black : .white)
                             .frame(maxWidth:.infinity,minHeight:47)
-                            .background(!ps5 ? gold : Color.clear,in:Capsule())
+                            .background(!playStation ? gold : Color.clear,in:Capsule())
                     }
                 }
                 .padding(4).background(Color(white:0.19),in:Capsule())
@@ -301,7 +302,7 @@ struct ConnectDashboard: View {
                 VStack(spacing:11) {
                     line(connectedRecord ? console + " · Đã ghép" : console + " · Chưa kết nối",
                          ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : "Địa chỉ: " + ip,
-                         "gamecontroller") { if ps5 { panel = .machines } else { xbox = true } }
+                         "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
                     line("Game đang chơi",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
                     HStack(spacing:10) {
                         Button { panel = .translate } label: {
@@ -326,7 +327,7 @@ struct ConnectDashboard: View {
                             .frame(maxWidth:.infinity,minHeight:44)
                     }
                     .accessibilityIdentifier("legacyPlaySettings")
-                    Button { if ps5 { panel = .phone } else { xbox = true } } label: {
+                    Button { if playStation { panel = .phone } else { xbox = true } } label: {
                         Label("Chơi trên điện thoại",systemImage:"gamecontroller.fill")
                             .font(.title3).foregroundStyle(.white)
                             .frame(maxWidth:.infinity,minHeight:59)
