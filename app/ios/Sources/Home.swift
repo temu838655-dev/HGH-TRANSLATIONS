@@ -3,7 +3,7 @@ import GameController
 import Security
 
 private enum DashboardPage: String, Identifiable {
-    case guide, scan, settings, translation, voice, captions, profiles, catalog, tv, video, still
+    case guide, scan, settings, translation, voice, captions, recognition, profiles, catalog, tv, video, still
     var id: String { rawValue }
 }
 
@@ -93,7 +93,7 @@ struct Home: View {
             guard let name = row[kSecAttrAccount as String] as? String, name.hasPrefix(prefix) else { return nil }
             return String(name.dropFirst(prefix.count))
         }
-        if !paired, let newest = addresses.first { ip = newest }
+        if ip.isEmpty, let newest = addresses.first { ip = newest }
     }
 
     private func roundAction(_ symbol: String, _ label: String, _ page: DashboardPage) -> some View {
@@ -226,6 +226,7 @@ struct Home: View {
         case .settings: HGHSettings(page: .hub)
         case .translation: HGHSettings(page: .translation)
         case .voice: HGHSettings(page: .voice)
+        case .recognition: HGHSettings(page:.recognition)
         case .captions: HGHSettings(page: .captions)
         case .profiles: HGHSettings(page: .profiles)
         case .catalog: HGHSettings(page: .catalog)
@@ -240,7 +241,7 @@ struct Home: View {
             VStack(spacing: 11) {
                 header
                 console
-                strip("Phụ đề trên TV", "Xem lời dịch qua mạng nội bộ", "tv", .tv)
+                strip("Phụ đề trên TV", "Samsung · LG · Android TV · Trình duyệt", "tv", .tv)
                 strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
                 HStack(spacing: 11) {
                     tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
@@ -250,6 +251,7 @@ struct Home: View {
                     tile("Kho game", GameProfiles.title(game), "folder.fill", .catalog)
                     tile("Phụ đề", "Kiểu hiển thị", "captions.bubble.fill", .captions)
                 }
+                strip("Nhận diện/OCR", "Tốc độ và cách đọc văn bản", "viewfinder", .recognition)
                 strip("Dịch phụ đề từ ảnh hoặc văn bản", "Mở thư viện ảnh hoặc nhập câu", "text.viewfinder", .still)
                 strip("Hồ sơ game", "Quản lý tùy chọn theo trò chơi", "person.crop.rectangle", .profiles)
             }.padding(.horizontal, 15).padding(.bottom, 86)
@@ -268,7 +270,7 @@ struct Home: View {
         .preferredColorScheme(.dark)
         .sheet(item: $sheet) { route in page(route).tint(sun) }
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }
-        .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard() }
+        .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard(ip:$ip) }
         .fullScreenCover(isPresented:$showXbox) { XboxView() }
         .onAppear(perform:reloadAddresses)
         .onChange(of: ps5) { _ in ip = ""; reloadAddresses() }

@@ -12,7 +12,7 @@ struct ConnectDashboard: View {
     @AppStorage("hgh.connect.location") private var location = "home"
     @AppStorage("hgh.connect.quality") private var quality = 0
     @AppStorage("hgh.connect.fps") private var fps = 0
-    @State private var ip = ""
+    @Binding var ip: String
     @State private var paired = [String]()
     @State private var panel: Panel?
     @State private var startAfterSheet = false
@@ -53,14 +53,14 @@ struct ConnectDashboard: View {
         var records: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary,&records) == errSecSuccess,
               let rows = records as? [[String:Any]] else { paired = []; return }
-        if !playStation { paired = []; ip = ""; return }
+        if !playStation { paired = []; return }
         let prefix = console + ":"
         paired = rows.compactMap {
             guard let name = $0[kSecAttrAccount as String] as? String,
                   name.hasPrefix(prefix) else { return nil }
             return String(name.dropFirst(prefix.count))
         }
-        if !paired.contains(ip) { ip = paired.first ?? ip }
+        if ip.isEmpty { ip = paired.first ?? "" }
     }
 
     private func surface<Content:View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -239,12 +239,12 @@ struct ConnectDashboard: View {
                     .overlay(RoundedRectangle(cornerRadius:30).stroke(gold.opacity(0.9),lineWidth:1.5))
                     .shadow(color:gold.opacity(0.25),radius:18)
                 HStack(spacing:3) {
-                    Button { playStation = true; ip = ""; refresh(); scan() } label: {
+                    Button { playStation = true; refresh(); scan() } label: {
                         Text("PS").font(.title3.bold()).foregroundStyle(playStation ? .black : .white)
                             .frame(maxWidth:.infinity,minHeight:47)
                             .background(playStation ? gold : Color.clear,in:Capsule())
                     }
-                    Button { playStation = false; ip = ""; refresh() } label: {
+                    Button { playStation = false; refresh() } label: {
                         Text("Xbox").font(.title3.bold()).foregroundStyle(!playStation ? .black : .white)
                             .frame(maxWidth:.infinity,minHeight:47)
                             .background(!playStation ? gold : Color.clear,in:Capsule())
@@ -261,7 +261,7 @@ struct ConnectDashboard: View {
                 }
                 VStack(spacing:11) {
                     line(connectedRecord ? console + " · Đã ghép" : console + " · Chưa kết nối",
-                         ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : "Địa chỉ: " + ip,
+                         playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : "Địa chỉ: " + ip) : "Tìm máy qua tài khoản Microsoft",
                          "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
                     line("Hồ sơ game",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
                     HStack(spacing:10) {

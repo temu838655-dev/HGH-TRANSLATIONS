@@ -90,7 +90,7 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         prefs=SettingsPanel.prefs(this);
-        if(state!=null)host=state.getString("host","");
+        host=prefs.getString("connect.host","");
         getWindow().setStatusBarColor(0xff0b0b10);getWindow().setNavigationBarColor(0xff0b0b10);
         FrameLayout canvas=new FrameLayout(this);
         canvas.setBackgroundColor(0xff0b0b10);
@@ -120,9 +120,9 @@ public class Main extends Activity {
         LinearLayout brand=stack(true);
         add(header,brand,0,-2,11,0);
         TextView title=label("HGH Translator",25,Color.WHITE,true);
-        title.setAutoSizeTextTypeUniformWithConfiguration(12,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        title.setAutoSizeTextTypeUniformWithConfiguration(15,25,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         title.setSingleLine(true);title.setShadowLayer(dp(5),0,1,Color.BLACK);
-        add(brand,title,-1,30,0,0);
+        add(brand,title,-1,34,0,0);
         TextView tag=label("Tiếng Việt trong từng màn chơi",15,0xffffdfad,false);
         tag.setShadowLayer(dp(4),0,1,Color.BLACK);
         add(brand,tag,-1,-2,0,0);
@@ -169,12 +169,13 @@ public class Main extends Activity {
         game=tile(media,"games","Kho game",false,v->openPlay(true));
         subtitles=tile(media,"captions","Phụ đề",true,v->SettingsPanel.show(this,"captions"));
         add(page,games,-1,-2,0,10);
-        tile(games,"profile","Hồ sơ game",false,v->SettingsPanel.show(this,"profiles")).setText("Tuỳ chỉnh");
-        tile(games,"scan","Ghép nối",true,v->discoverDialog()).setText("Dò PlayStation");
+        tile(games,"scan","Nhận diện/OCR",false,v->SettingsPanel.show(this,"ocr")).setText("Tần suất quét");
+        tile(games,"profile","Hồ sơ game",true,v->SettingsPanel.show(this,"profiles")).setText("Tuỳ chỉnh");
         add(page,card("image","Dịch phụ đề từ ảnh hoặc văn bản",null,false,
                 v->startActivity(new Intent(this,Subtitles.class))),-1,-2,0,10);
     }
     private void openPlay(boolean catalog){
+        if(!catalog&&!host.isEmpty())prefs.edit().putString("connect.host",host).apply();
         startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",catalog));
     }
     private void mode(boolean narration){
@@ -195,9 +196,8 @@ public class Main extends Activity {
         subtitles.setText(prefs.getBoolean("bilingual",false)?"Song ngữ":"Tiếng Việt");
     }
     private final SharedPreferences.OnSharedPreferenceChangeListener observe=(p,k)->refresh();
-    @Override protected void onResume(){super.onResume();prefs.registerOnSharedPreferenceChangeListener(observe);refresh();}
+    @Override protected void onResume(){super.onResume();host=prefs.getString("connect.host",host);prefs.registerOnSharedPreferenceChangeListener(observe);refresh();}
     @Override protected void onPause(){prefs.unregisterOnSharedPreferenceChangeListener(observe);super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("host",host);}
     private void discoverDialog(){
         LinearLayout box=stack(true);box.setPadding(dp(19),dp(10),dp(19),dp(6));
         add(box,label("Kết nối điện thoại và PlayStation cùng Wi-Fi. Để trống địa chỉ để tự tìm.",15,SUB,false),-1,-2,0,0);
@@ -241,6 +241,7 @@ public class Main extends Activity {
                 });
             }).start();
         });
+        scan.performClick();
     }
     private static boolean valid(String addr){
         return !addr.contains(":")&&android.util.Patterns.IP_ADDRESS.matcher(addr).matches();

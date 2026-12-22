@@ -282,7 +282,10 @@ public class Play extends Activity {
                     if(user.length!=8){finishPlay(ticket,"Account ID cần đúng 8 byte");return;}
                     byte[] registered=pair(ip,ps5,user,Integer.parseInt(code));
                     if(registered==null){finishPlay(ticket,"Ghép thất bại. Kiểm tra mã, tài khoản và IP.");return;}
-                    if(ticket==generation.get())storage(name,registered);
+                    if(ticket==generation.get()){
+                        storage(name,registered);
+                        SettingsPanel.prefs(this).edit().putString("connect.host",ip).apply();
+                    }
                     Arrays.fill(registered,(byte)0);finishPlay(ticket,"Đã ghép. Chọn chất lượng và bắt đầu.");return;
                 }
                 byte[] data=storage(name,null);

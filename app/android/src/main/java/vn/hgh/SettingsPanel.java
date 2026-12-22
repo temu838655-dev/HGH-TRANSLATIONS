@@ -57,6 +57,7 @@ final class SettingsPanel {
             case "voice":name="Giọng đọc";break;
             case "engine":name="Cách dịch";break;
             case "profiles":name="Hồ sơ game";break;
+            case "ocr":name="Nhận diện/OCR";break;
             case "captions":name="Phụ đề";break;
             case "tv":name="Phụ đề trên TV";break;
             case "cast":name="Giọng theo nhân vật";break;
@@ -73,6 +74,7 @@ final class SettingsPanel {
             case "voice":voice();break;
             case "engine":engine();break;
             case "profiles":profiles();break;
+            case "ocr":recognition();break;
             case "captions":captions();break;
             case "tv":tv();break;
             case "cast":cast();break;
@@ -264,6 +266,9 @@ final class SettingsPanel {
         choose(CaptionView.NAMES,CaptionView.index(p,"captionEdge",1),n->p.edit().putInt("captionEdge",n).apply());
         slider("Độ dày viền","captionStroke",0,4,1," dp");
         help("Chọn 0 để tắt viền. Thay đổi áp dụng ngay cho phụ đề trong game, video web và lớp dịch nổi.");
+        recognition();
+    }
+    private void recognition(){
         card("NHẬN DIỆN CHỮ");
         slider("Số lần quét mỗi giây","frequency",1,5,3,"");
         help("Giảm tần suất khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");

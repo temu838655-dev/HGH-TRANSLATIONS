@@ -58,6 +58,7 @@ enum GameProfiles {
 
 enum SettingsPage: String, CaseIterable {
     case hub = "Cài đặt", translation = "Cách dịch", voice = "Giọng đọc"
+    case recognition = "Nhận diện/OCR"
     case captions = "Phụ đề", profiles = "Hồ sơ game", catalog = "Kho game", tv = "Phụ đề trên TV"
 }
 
@@ -125,6 +126,7 @@ enum SettingsPage: String, CaseIterable {
                 case .translation: translation
                 case .voice: voices
                 case .captions: captions
+                case .recognition: recognition
                 case .tv: television
                 case .profiles: profiles
                 case .catalog: EmptyView()
@@ -193,6 +195,11 @@ enum SettingsPage: String, CaseIterable {
                 Slider(value:$hold,in:0...8,step:1)
             }
             CaptionStyleControls(scale:$scale)
+            recognition
+        }
+    }
+    private var recognition: some View {
+        Group {
             Section("Nhận dạng hình ảnh") {
                 Picker("Cách đọc",selection:$fast) {
                     Text("Kỹ").tag(false)

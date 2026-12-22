@@ -77,6 +77,16 @@ public final class ConnectDashboard extends Activity {
   LinearLayout box=column();box.setPadding(dp(18),dp(18),dp(18),dp(18));
   add(box,text("Máy và người chơi",25,WHITE,true),0);
   LinearLayout machines=section("Máy");
+  for(String tag:getSharedPreferences("ps",0).getAll().keySet()){
+   if(!tag.startsWith("PS4:")&&!tag.startsWith("PS5:"))continue;
+   String saved=tag.substring(4);
+   if(!android.util.Patterns.IP_ADDRESS.matcher(saved).matches()||saved.contains(":"))continue;
+   add(machines,action(tag.substring(0,3)+" · "+saved+" · Đã ghép",()->{
+    host=saved;pref.edit().putString("connect.host",host).apply();
+    if(activeDialog!=null)activeDialog.dismiss();
+    render();
+   }),8);
+  }
   EditText address=new EditText(this);address.setSingleLine();address.setHint("IPv4 của PlayStation");
   address.setText(host);address.setInputType(InputType.TYPE_CLASS_PHONE);add(machines,address,12);
   add(machines,action("Lưu địa chỉ máy",()->{
@@ -231,5 +241,5 @@ public final class ConnectDashboard extends Activity {
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll);
   page=column();page.setPadding(dp(17),dp(28),dp(17),dp(30));scroll.addView(page);setContentView(root);scan();
  }
- @Override protected void onResume(){super.onResume();if(page!=null)render();}
+ @Override protected void onResume(){super.onResume();if(page!=null){host=pref.getString("connect.host",host);render();}}
 }
