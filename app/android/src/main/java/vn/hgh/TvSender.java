@@ -46,7 +46,37 @@ final class TvSender {
         url="http://"+address.getAddress().getHostAddress()+":"+server.getLocalPort();
     }
 
+    private static android.widget.Spinner choice(Activity owner,LinearLayout group,String title,String[] items){
+        TextView heading=new TextView(owner);
+        heading.setText(title);
+        heading.setTextColor(0xffffd48e);
+        heading.setTextSize(17);
+        group.addView(heading);
+        android.widget.Spinner picker=new android.widget.Spinner(owner);
+        picker.setAdapter(new android.widget.ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,items));
+        picker.setMinimumHeight((int)(48*owner.getResources().getDisplayMetrics().density));
+        group.addView(picker);
+        return picker;
+    }
     static void settings(Activity owner,LinearLayout group){
+        android.widget.Spinner brand=choice(owner,group,"1 · Chọn TV",new String[]{"Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"});
+        android.widget.Spinner mode=choice(owner,group,"2 · Cách hiển thị",new String[]{"Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"});
+        String[] steps={"Mở Apps, bật Developer Mode theo model. Nhập Host PC IP của máy chạy Tizen Studio, khởi động lại nếu cần. Lấy IP TV, kết nối Device Manager, cài WGT HGH đã ký cho TV rồi mở ứng dụng.","Bật Developer Mode và Key Server nếu cần. Dùng IP TV và passphrase với webOS CLI trên máy tính, kiểm tra phiên bản webOS, cài IPK HGH tương thích rồi mở ứng dụng.","Trên Android TV 9 trở lên, cài APK HGH TV từ máy tính đã được TV cho phép qua ADB. Mở ứng dụng và cấp quyền hiển thị trên ứng dụng khác nếu có.","Mở trình duyệt hỗ trợ Fetch trên TV.","Dùng đầu nhận tương thích giao thức HGH hoặc chọn trình duyệt."};
+        TextView guide=new TextView(owner);
+        guide.setTextColor(0xfffaf7f2);
+        guide.setTextSize(16);
+        guide.setPadding(0,16,0,18);
+        group.addView(guide);
+        android.widget.AdapterView.OnItemSelectedListener update=new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> view){}
+            public void onItemSelected(android.widget.AdapterView<?> view,View child,int index,long id){
+                int method=mode.getSelectedItemPosition();
+                guide.setText(method==2?"Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.":"3 · "+(method==0?"Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI.":steps[Math.max(0,brand.getSelectedItemPosition())])+"\n\n4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.");
+            }
+        };
+        mode.setOnItemSelectedListener(update);
+        brand.setOnItemSelectedListener(update);
+        TvDiscovery.attach(owner,group);
         TextView info=new TextView(owner);
         info.setText("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ, mã phiên và phụ đề được truyền qua HTTP không mã hóa. Dừng chia sẻ sau khi chơi.");
         info.setTextColor(0xffdfd5c6);
@@ -58,7 +88,7 @@ final class TvSender {
         status.setTextIsSelectable(true);
         status.setPadding(0,24,0,24);
         group.addView(status);
-        Button start=button(owner,group,"Bật chia sẻ qua Wi-Fi");
+        Button start=button(owner,group,"Mở địa chỉ ghép qua HTTP");
         Button approve=button(owner,group,"Mã trùng khớp · Kết nối");
         Button test=button(owner,group,"Gửi phụ đề thử");
         Button stop=button(owner,group,"Ngắt kết nối và dừng chia sẻ");
@@ -71,7 +101,7 @@ final class TvSender {
                 shown=null;
                 boolean paired=false;
                 if(tv!=null){
-                    message="Mở trình duyệt TV cùng Wi-Fi và nhập\n"+tv.url+"\n\n";
+                    message="Nhập trên TV cùng Wi-Fi\n"+tv.url+"\n\n";
                     synchronized(tv.session){
                         tv.session.expire(SystemClock.elapsedRealtime());
                         paired=tv.session.approved;

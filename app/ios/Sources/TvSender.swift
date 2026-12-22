@@ -267,9 +267,26 @@ import Darwin
 
 @MainActor struct TVPairing: View {
     @ObservedObject private var sender = TvSender.shared
+    @State private var brand = 0
+    @State private var method = 0
+    private let brands = ["Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"]
+    private let modes = ["Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"]
+    private let steps = ["Mở Apps, bật Developer Mode theo model. Nhập Host PC IP của máy chạy Tizen Studio, khởi động lại nếu cần. Lấy IP TV, kết nối Device Manager, cài WGT HGH đã ký cho TV rồi mở ứng dụng.","Bật Developer Mode và Key Server nếu cần. Dùng IP TV và passphrase với webOS CLI trên máy tính, kiểm tra phiên bản webOS, cài IPK HGH tương thích rồi mở ứng dụng.","Trên Android TV 9 trở lên, cài APK HGH TV từ máy tính đã được TV cho phép qua ADB. Mở ứng dụng và cấp quyền hiển thị trên ứng dụng khác nếu có.","Mở trình duyệt hỗ trợ Fetch trên TV.","Dùng đầu nhận tương thích giao thức HGH hoặc chọn trình duyệt."]
 
     var body: some View {
         Section("Phụ đề trên TV") {
+            Picker("1 · Chọn TV",selection:$brand) {
+                ForEach(brands.indices,id: \.self) { i in Text(brands[i]).tag(i) }
+            }
+            Picker("2 · Cách hiển thị",selection:$method) {
+                ForEach(modes.indices,id: \.self) { i in Text(modes[i]).tag(i) }
+            }
+            if method == 2 {
+                Text("Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.")
+            } else {
+                Text("3 · " + (method == 0 ? "Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI." : steps[brand]))
+                Text("4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.")
+            }
             Text("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ ghép và phụ đề truyền qua HTTP không mã hóa. Người có quyền quan sát mạng có thể đọc được.")
                 .font(.footnote).foregroundStyle(.secondary)
             if sender.running {
@@ -290,7 +307,7 @@ import Darwin
                 }
                 Button("Dừng chia sẻ",role:.destructive) { sender.stop() }
             } else {
-                Button("Bật chia sẻ qua Wi-Fi") { sender.start() }
+                Button("Mở địa chỉ ghép qua HTTP") { sender.start() }
             }
             if !sender.status.isEmpty { Text(sender.status).font(.callout) }
             Text("Giữ ứng dụng mở khi chơi. Khi đã ghép, TV nhận phụ đề game và video web. Trình duyệt TV không tự hiển thị đè lên nguồn HDMI.")
