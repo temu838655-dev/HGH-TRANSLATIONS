@@ -163,7 +163,7 @@ public class Main extends Activity {
         if(!getPackageManager().queryIntentActivities(tvLab,0).isEmpty())
             add(page,card("tv","TV Lab · thử nghiệm LAN","Samsung, LG, Android TV",false,
                     v->startActivity(tvLab)),-1,-2,0,9);
-        add(page,card("video","Dịch video trên web","Mở video và đọc phụ đề tiếng Việt",false,
+        add(page,card("video","Dịch video trên web","YouTube hoặc trang khác: dịch phụ đề, thuyết minh, OCR",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,9);
         LinearLayout methods=stack(false),media=stack(false),games=stack(false);
         add(page,methods,-1,-2,0,10);

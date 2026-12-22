@@ -10,7 +10,8 @@
  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
  <application android:label="HGH Translator" android:icon="@mipmap/hgh" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
  <service android:name=".XboxCaptions" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="mediaProjection"/>
- <activity android:name=".WebVideo" android:screenOrientation="portrait" android:exported="false"/>
+ <activity android:name=".WebVideo" android:screenOrientation="portrait" android:exported="false"
+  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"/>
  <activity android:name=".Subtitles" android:screenOrientation="portrait" android:exported="false"/>
  <activity android:name=".Xbox" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:screenOrientation="portrait" android:exported="false"/>
  <activity android:name=".ConnectDashboard" android:screenOrientation="portrait" android:exported="false"/>
