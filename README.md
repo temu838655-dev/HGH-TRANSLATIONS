@@ -34,11 +34,11 @@ Chọn **Dịch máy** với ML Kit trên Android hoặc Apple Translation từ 
 
 ## Dịch trực tiếp với khóa Gemini cá nhân
 
-Ứng dụng dùng Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`).
+Khi nâng cấp, hãy chọn model một lần trong **Cách dịch**. HGH lấy danh sách từ Google qua khóa của bạn. Danh sách chỉ gồm các model Gemini có khai báo `generateContent` ở trang đầu tiên (tối đa 100 mục). Khả năng dịch văn bản và hạn mức cần kiểm tra bằng một lần dịch thật.
 
 1. Tạo khóa tại [Google AI Studio](https://aistudio.google.com/apikey). Giới hạn quyền cho Gemini API và kiểm tra hạn mức của dự án Google.
 2. Mở **Cách dịch → Google Gemini**, dán khóa và lưu. Android mã hóa khóa bằng Android Keystore. iPhone lưu trong Keychain. Có thể thêm tối đa tám khóa được phép sử dụng hoặc xóa từng khóa. Khóa cũ được giữ khi nâng cấp. Lưu thành công chỉ xác nhận lưu trữ trên máy.
-3. Mở **Dịch phụ đề từ ảnh hoặc văn bản**, nhập “Wait for me!” rồi chọn dịch với Gemini để kiểm tra kết nối. Google có thể tính phí theo tài khoản API. Chọn Dịch máy để dịch cục bộ.
+3. Nhấn **Kiểm tra khóa và chọn model Gemini**, chọn model văn bản phù hợp, rồi mở **Dịch phụ đề từ ảnh hoặc văn bản**, nhập “Wait for me!” rồi chọn dịch với Gemini để kiểm tra kết nối. Google có thể tính phí theo tài khoản API. Chọn Dịch máy để dịch cục bộ.
 4. Chỉ văn bản và ngữ cảnh được gửi trực tiếp đến Google. Chất lượng và tốc độ tùy mô hình, hạn mức và kết nối mạng.
 
 ### Tự chuyển khóa Gemini
@@ -49,10 +49,13 @@ Chọn **Dịch máy** với ML Kit trên Android hoặc Apple Translation từ 
 
 ## Dùng khi chơi
 
+Xem [bảng tương thích và kiểm thử](docs/HGH-MOBILE-TV.md). Chọn máy đã ghép rồi bấm **Dịch khi chơi TV** để chạy Remote Play trên điện thoại. Bạn có thể kết nối TV trong phiên. Chọn **Nhận diện/OCR** để đặt tần suất 1–5 lần mỗi giây. Ngữ cảnh Gemini có thể đặt từ 0 tới 10 câu dịch trước, mặc định 4. Chọn 0 nếu không muốn gửi các câu trước.
+
+
 - **Phụ đề trên TV** dùng mạng Wi-Fi riêng. Mở địa chỉ do điện thoại hiển thị trên TV. Chọn **Ghép TV** rồi xác nhận trên điện thoại khi mã tám chữ số khớp. Phiên HTTP không mã hóa. Xem [Android TV](app/tv-android/README.md), [LG và Samsung](app/tv-web/README.md).
 - Khi bật OCR, mở **CC → Chỉnh vùng quét** trong phiên PS, kéo khung hoặc góc để chọn vùng và nhấn **Xong**. **Hủy** giữ vùng cũ. Trên Xbox Android, dùng **Vùng quét** ở lớp dịch nổi khi chia sẻ cửa sổ.
 - **Phụ đề** có bản xem thử cỡ chữ, màu chữ, màu và độ dày viền. Đặt độ dày về 0 để tắt viền.
-- **Hồ sơ game** lưu riêng phong cách Gemini cho từng game. Chọn Tự nhiên, Sát nghĩa, Ngắn gọn, Điện ảnh, Đời thường, Trang trọng, Kỳ ảo, Quân sự, Hài hước hoặc tự viết chỉ dẫn tối đa 1.000 ký tự. Ví dụ “Giữ nguyên tên vũ khí. Xưng ta và ngươi trong hội thoại. Dùng động từ ngắn cho menu.” Không đưa bí mật vào chỉ dẫn.
+- **Hồ sơ game** lưu riêng phong cách Gemini cho từng game. Chọn Tự nhiên, Sát nghĩa, Ngắn gọn, Điện ảnh, Đời thường, Trang trọng, Kỳ ảo, Quân sự, Hài hước, Anh–em, Bụi bặm, Cao bồi, Podcast, Thuyết minh, Tin tức, Học tập hoặc tự viết chỉ dẫn tối đa 1.000 ký tự. Ví dụ “Giữ nguyên tên vũ khí. Xưng ta và ngươi trong hội thoại. Dùng động từ ngắn cho menu.” Không đưa bí mật vào chỉ dẫn.
 - **Giọng đọc → Giọng theo nhân vật** cho phép gán giọng, đặt cao độ và nghe thử. Tên được nhận từ nhãn như `Jason: Wait!` hoặc `Jason – Wait!`. Giọng trên máy tùy gói ngôn ngữ đã cài. ViNeu cần URL HTTPS của dịch vụ tổng hợp giọng tương thích và khóa nếu dịch vụ yêu cầu. Nội dung cần đọc sẽ được gửi đến dịch vụ đã chọn.
 
 ## Dựng ứng dụng

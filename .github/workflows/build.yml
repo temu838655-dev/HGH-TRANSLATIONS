@@ -49,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 app/check_mobile.py
+      - run: node --test app/tv-web/receiver.test.mjs
   tv:
     runs-on: ubuntu-latest
     steps:
