@@ -137,6 +137,7 @@ button{background:#ffca73;color:#091426;font-weight:bold}
   }
   function update(state){
     if(sock!==state)return;
+    clearTimeout(watchdog);
     function failed(){
       if(sock===state)reset('Đã ngắt kết nối · Kiểm tra Wi-Fi và ghép lại');
     }
@@ -189,6 +190,9 @@ button{background:#ffca73;color:#091426;font-weight:bold}
     }
   };
   window.onpagehide=function(){reset('Đã ngắt kết nối');};
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden && sock)reset('Đã tạm ngắt kết nối khi rời ứng dụng TV');
+  });
 }());
 </script>
 </body></html>
