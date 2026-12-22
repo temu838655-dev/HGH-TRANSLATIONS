@@ -12,6 +12,11 @@ final class GoldPad extends FrameLayout {
     private final float dp;
     private final View[] keys=new View[18];
     private final Stick left,right;
+    private static final int[] TRAY={13,14,12};
+    private static final float[] DX={0,1,-1,0,-1,1,0,0},DY={1,0,0,-1,0,0,-1,1};
+    private final RadialGradient halo=new RadialGradient(0,0,1,
+        new int[]{0xee15141b,0xcc030309,0xe8302e38,0xa1d8ad74},
+        new float[]{0,.91f,.978f,1},Shader.TileMode.CLAMP);
     private float radius,cx,cy;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final String[] names={"×","○","□","△","‹","›","⌃","⌄","L1","R1","L3","R3","☰","❐","•••","PS","L2","R2"};
@@ -86,8 +91,7 @@ final class GoldPad extends FrameLayout {
         cx=tall?w*.242f:1.87f*s;
         cy=tall?h*.425f:h-1.91f*s;
         float d=1.01f*s;
-        float[] dx={0,1,-1,0,-1,1,0,0},dy={1,0,0,-1,0,0,-1,1};
-        for(int i=0;i<8;i++)position(keys[i],(i<4?w-cx:cx)+d*dx[i],cy+d*dy[i],s,s);
+        for(int i=0;i<8;i++)position(keys[i],(i<4?w-cx:cx)+d*DX[i],cy+d*DY[i],s,s);
         float shoulder=tall?.65f*s:1.72f*s;
         float outer=tall?w*.077f:.78f*s;
         float inner=tall?w*.218f:2.29f*s;
@@ -96,7 +100,7 @@ final class GoldPad extends FrameLayout {
         position(keys[8],inner,shoulder,s*1.15f,s*.92f);
         position(keys[9],w-inner,shoulder,s*1.15f,s*.92f);
         float tray=tall?shoulder:1.72f*s;
-        for(int i=0;i<3;i++)position(keys[new int[]{13,14,12}[i]],w*.5f+(i-1)*1.04f*s,tray,s*.98f,s*.9f);
+        for(int i=0;i<3;i++)position(keys[TRAY[i]],w*.5f+(i-1)*1.04f*s,tray,s*.98f,s*.9f);
         float sx=tall?cx:4.97f*s;
         float sy=tall?h-1.51f*s:h-1.54f*s;
         position(left,sx,sy,2.68f*s,2.68f*s);position(right,w-sx,sy,2.68f*s,2.68f*s);
@@ -110,11 +114,13 @@ final class GoldPad extends FrameLayout {
 
     @Override protected void onDraw(Canvas c){
         if(portrait)c.drawColor(0xff0b0b12);
+        paint.setShader(halo);
         for(int i=0;i<2;i++){
-            float x=i==0?cx:getWidth()-cx;
-            paint.setShader(new RadialGradient(x,cy,radius,new int[]{0xee15141b,0xcc030309,0xe8302e38,0xa1d8ad74},
-                new float[]{0,.91f,.978f,1},Shader.TileMode.CLAMP));
-            c.drawCircle(x,cy,radius,paint);
+            int save=c.save();
+            c.translate(i==0?cx:getWidth()-cx,cy);
+            c.scale(radius,radius);
+            c.drawCircle(0,0,1,paint);
+            c.restoreToCount(save);
         }
         paint.setShader(null);
     }

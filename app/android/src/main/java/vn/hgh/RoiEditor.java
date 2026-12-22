@@ -100,7 +100,9 @@ final class RoiEditor extends FrameLayout {
             ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(2*density);ink.setColor(0xffffcd70);
             c.drawRect(box,ink);
             ink.setStyle(Paint.Style.FILL);
-            for(float x:new float[]{box.left,box.right})for(float y:new float[]{box.top,box.bottom}){
+            for(int corner=0;corner<4;corner++){
+                float x=(corner&1)==0?box.left:box.right;
+                float y=(corner&2)==0?box.top:box.bottom;
                 ink.setColor(0xff4a2c0d);c.drawCircle(x,y,dp(8),ink);
                 ink.setColor(0xffffdc90);c.drawCircle(x,y,dp(6),ink);
             }
