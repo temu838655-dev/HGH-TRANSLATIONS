@@ -48,7 +48,8 @@ public class Play extends Activity {
     volatile Spoken spoken;
     EditText game;
     Spinner speaker,speed;
-    CheckBox cloud,bilingual;
+    CheckBox bilingual;
+    Spinner provider;
     TextView status;
     FrameLayout root;
     GameScreen screen;
@@ -165,8 +166,9 @@ public class Play extends Activity {
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
         voice=new CheckBox(this);voice.setText("Đọc phụ đề");fields.addView(voice);
-        cloud=new CheckBox(this);cloud.setText("Dịch Gemini · gửi chữ OCR trực tiếp tới Google bằng khóa cá nhân");fields.addView(cloud);
-        Button engine=button("Cách dịch và khóa Gemini");fields.addView(engine);
+        provider=pick("Dịch trên máy","Gửi chữ OCR tới Gemini","Gửi chữ OCR tới OpenAI");
+        provider.setTag("psTranslationProvider");
+        Button engine=button("Cách dịch và khóa cá nhân");fields.addView(engine);
         engine.setOnClickListener(v->SettingsPanel.show(this,"engine"));
         game=field("Mã gói game · mặc định default");
         GamePicker picker=new GamePicker(this);
@@ -179,7 +181,7 @@ public class Play extends Activity {
         boolean readVoice=narration||options.getBoolean("voice",false);
         game.setText(options.getString("game","default"));
         language.setSelection(narration?5:1);
-        cloud.setChecked(options.getBoolean("gemini",false));
+        provider.setSelection(options.getBoolean("openAI",false)?2:options.getBoolean("gemini",false)?1:0);
         voice.setChecked(readVoice);
         bilingual.setChecked(options.getBoolean("bilingual",false));
         speaker.setSelection(readVoice?options.getInt("speaker",0):0);
@@ -246,17 +248,19 @@ public class Play extends Activity {
             hosts.add(s);
         }
         String route=hosts.get(attempt%hosts.size());
-        if(!pairing&&cloud.isChecked()&&!gameId().matches("[a-zA-Z0-9_-]{1,64}")){
+        if(!pairing&&provider.getSelectedItemPosition()!=0&&!gameId().matches("[a-zA-Z0-9_-]{1,64}")){
             status.setText("Mã game gồm 1–64 chữ Latin, số, dấu - hoặc _");return;
         }
-        if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()==0){
+        if(!pairing&&provider.getSelectedItemPosition()!=0&&language.getSelectedItemPosition()==0){
             status.setText("Chọn ngôn ngữ trước khi dịch");return;
         }
-        if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()!=5&&SettingsPanel.prefs(this).getString("geminiModel","").isEmpty()){
-            status.setText("Mở Cách dịch để kiểm tra khóa và chọn model Gemini hoặc bỏ chọn Gemini để dịch trên máy.");return;
-        }
-        if(!pairing&&cloud.isChecked()&&language.getSelectedItemPosition()!=5&&!Gemini.has(this)){
-            status.setText("Thêm khóa Gemini trong Cách dịch hoặc bỏ chọn Gemini để dịch trên máy.");return;
+        if(!pairing&&provider.getSelectedItemPosition()!=0&&language.getSelectedItemPosition()!=5){
+            boolean openAI=provider.getSelectedItemPosition()==2;
+            GeminiKeys keys=openAI?GeminiKeys.openAI(this):GeminiKeys.get(this);
+            if(!keys.has()||SettingsPanel.prefs(this).getString(openAI?"openAIModel":"geminiModel","").isEmpty()){
+                status.setText("Mở Cách dịch để thêm khóa và chọn model "+(openAI?"OpenAI":"Gemini")+" hoặc chọn dịch trên máy.");
+                return;
+            }
         }
         if(!pairing&&!gameId().equals(SettingsPanel.prefs(this).getString("game","default"))&&gameId().matches("[a-zA-Z0-9_-]{1,64}")){
             SettingsPanel.select(this,gameId(),gameId().equals("default")?"Mặc định":gameId());
@@ -272,7 +276,7 @@ public class Play extends Activity {
         final int nextRate=adaptive?previous[2]:rate;
         String code=pin.getText().toString(),id=account.getText().toString().trim();
         if(pairing&&!code.matches("[0-9]{8}")){status.setText("Mã liên kết cần 8 số");return;}
-        pin.setText("");start.setEnabled(false);pairButton.setEnabled(false);
+        pin.setText("");provider.setEnabled(false);start.setEnabled(false);pairButton.setEnabled(false);
         int ticket=generation.incrementAndGet();
         status.setText(pairing?"Đang ghép…":"Đang mở phiên…");
         worker.execute(()->{
@@ -313,7 +317,7 @@ public class Play extends Activity {
         });
         root.addView(screen);
         int lang=language.getSelectedItemPosition();
-        if(!ip.isEmpty()&&cloud.isChecked()&&lang>0&&lang<5)spoken=new Spoken(this,gameId());
+        if(!ip.isEmpty()&&provider.getSelectedItemPosition()!=0&&lang>0&&lang<5)spoken=new Spoken(this,gameId(),provider.getSelectedItemPosition()==2);
         if(lang>0)live=new LiveText(this,view,screen.videoArea,lang,!ip.isEmpty()&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         GoldPad controls=screen.controls;
         Button back=GoldPad.key(this,"Kết thúc",12,true);
@@ -526,7 +530,7 @@ public class Play extends Activity {
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         slx=sly=srx=sry=tl=tr=0;
         if(screen!=null){root.removeView(screen);screen=null;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);}form.setVisibility(View.VISIBLE);
-        start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
+        provider.setEnabled(true);start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
     }
     public boolean dispatchKeyEvent(KeyEvent e){
         if(playing&&(e.isFromSource(InputDevice.SOURCE_GAMEPAD)||e.isFromSource(InputDevice.SOURCE_DPAD))){

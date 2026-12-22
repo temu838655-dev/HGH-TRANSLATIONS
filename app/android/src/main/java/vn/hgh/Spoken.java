@@ -2,9 +2,10 @@ package vn.hgh;
 
 import android.media.MediaDataSource;
 
-/** Only one Gemini call in flight. Keep the newest pending OCR result. */
+/** Only one provider call in flight. Keep the newest pending OCR result. */
 final class Spoken {
     private final Play owner;
+    private final boolean openAI;
     private final String game,style;
     private String pending;
     private final java.util.ArrayList<String> recent=new java.util.ArrayList<>();
@@ -15,7 +16,8 @@ final class Spoken {
     private boolean sending,closed;
     int seq;
 
-    Spoken(Play owner,String game){
+    Spoken(Play owner,String game,boolean openAI){
+        this.openAI=openAI;
         this.owner=owner;
         this.game=game;
         contextSize=Math.max(0,Math.min(10,SettingsPanel.prefs(owner).getInt("context",4)));
@@ -37,7 +39,7 @@ final class Spoken {
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         java.util.List<String> key=new java.util.ArrayList<>(history);
         key.add(game);key.add(style);key.add(prefs.getString("prompt."+game,""));
-        key.add(prefs.getString("geminiModel",""));key.add(line);
+        key.add(prefs.getString(openAI?"openAIModel":"geminiModel",""));key.add(line);
         String cached=cache.get(key);
         if(cached!=null){
             sending=false;
@@ -46,7 +48,7 @@ final class Spoken {
         }
         new Thread(()->{
             String result;
-            try{result=Gemini.translate(owner.getApplicationContext(),line,game,style,history);}
+            try{result=openAI?OpenAI.translate(owner.getApplicationContext(),line,game,style,history):Gemini.translate(owner.getApplicationContext(),line,game,style,history);}
             catch(Exception e){result=null;}
             String text=result;
             owner.runOnUiThread(()->{

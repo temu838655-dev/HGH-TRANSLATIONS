@@ -156,7 +156,7 @@ final class Gemini {
     private static JSONObject body(InputStream input)throws Exception{
         return body(input,65536);
     }
-    private static JSONObject body(InputStream input,int limit)throws Exception{
+    static JSONObject body(InputStream input,int limit)throws Exception{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         byte[] block=new byte[4096];int n;
         while((n=input.read(block))!=-1){

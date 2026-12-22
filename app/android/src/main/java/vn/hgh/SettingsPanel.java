@@ -143,58 +143,70 @@ final class SettingsPanel {
     }
     private void engine(){
         card("BỘ DỊCH");
-        slider("Câu dịch trước gửi kèm Gemini khi chơi","context",0,10,4," câu");
+        slider("Câu dịch trước gửi kèm khi dịch trực tuyến","context",0,10,4," câu");
         RadioGroup options=new RadioGroup(owner);
-        for(String name:new String[]{"Dịch máy","Google Gemini"}){
+        for(String name:new String[]{"Dịch máy","Google Gemini","OpenAI · PlayStation"}){
             RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
             row.setButtonTintList(ColorStateList.valueOf(GOLD));options.addView(row);
         }
-        options.check(options.getChildAt(p.getBoolean("gemini",false)?1:0).getId());
-        options.setOnCheckedChangeListener((g,id)->p.edit().putBoolean("gemini",id==options.getChildAt(1).getId()).apply());group.addView(options);
-        help("Dịch máy chạy trên thiết bị. Chọn Gemini để dịch bằng AI. Google có thể tính phí theo mức sử dụng.");
-        card("KHÓA GEMINI CÁ NHÂN");
+        options.check(options.getChildAt(p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0).getId());
+        options.setOnCheckedChangeListener((g,id)->{
+            int choice=g.indexOfChild(g.findViewById(id));
+            p.edit().putBoolean("gemini",choice==1).putBoolean("openAI",choice==2).apply();
+            if(owner instanceof Play&&((Play)owner).provider.isEnabled())((Play)owner).provider.setSelection(choice);
+        });
+        group.addView(options);
+        help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Có thể phát sinh phí. OpenAI áp dụng cho phiên PlayStation. Khi lỗi, chỉ thử dịch trên máy.");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        help("Khóa được mã hóa bằng Android Keystore. Khi dịch trực tiếp, ứng dụng gửi chữ và tên game tới Google Gemini.");
+        providerKeys(false);
+        providerKeys(true);
+        link("Phong cách dịch theo game","profiles");
+    }
+    private void providerKeys(boolean openAI){
+        String provider=openAI?"OpenAI":"Gemini";
+        String modelKey=openAI?"openAIModel":"geminiModel";
+        card("KHÓA "+provider.toUpperCase(Locale.ROOT)+" CÁ NHÂN");
+        help("Khóa lưu riêng trong Android Keystore."+(openAI?" Danh sách do OpenAI trả về có thể gồm model không hỗ trợ Responses API. Hãy chọn model tạo văn bản.":""));
         help("Thêm tối đa 8 khóa của bạn. Khi một khóa hết hạn mức, ứng dụng tạm ngưng khóa đó và thử khóa kế tiếp. Các khóa cùng dự án có thể dùng chung hạn mức.");
         LinearLayout rows=new LinearLayout(owner);
         rows.setOrientation(LinearLayout.VERTICAL);
         group.addView(rows);
         TextView status=label("Đang đọc danh sách khóa…",15,GOLD);
         group.addView(status);
-        GeminiKeys keys=GeminiKeys.get(owner);
-        updateKeys(status,rows,null);
+        GeminiKeys keys=openAI?GeminiKeys.openAI(owner):GeminiKeys.get(owner);
+        updateKeys(keys,status,rows,null);
         EditText apiKey=new EditText(owner);
-        apiKey.setHint("Khóa API Gemini");
+        apiKey.setHint("Khóa API "+provider);
         apiKey.setSingleLine(true);
         apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         apiKey.setSaveEnabled(false);
         apiKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         group.addView(apiKey);
-        action("Thêm khóa Gemini",()->{
+        action("Thêm khóa "+provider,()->{
             String key=apiKey.getText().toString().trim();
             if(!key.matches("[A-Za-z0-9_-]{20,256}")){apiKey.setError("Kiểm tra định dạng khóa API");return;}
             apiKey.getText().clear();
-            updateKeys(status,rows,()->keys.add(key)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
+            updateKeys(keys,status,rows,()->keys.add(key)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
         });
-        TextView model=label("Model · "+p.getString("geminiModel","Chưa chọn"),16,WHITE);
+        TextView model=label("Model · "+p.getString(modelKey,"Chưa chọn"),16,WHITE);
         group.addView(model);
         Button list=new Button(owner);
         list.setAllCaps(false);
-        list.setText("Kiểm tra khóa và chọn model Gemini");
+        list.setText("Kiểm tra khóa và chọn model "+provider);
         group.addView(list);
         list.setOnClickListener(v->{
             list.setEnabled(false);
             new Thread(()->{
                 try{
-                    String[] names=Gemini.models(owner.getApplicationContext());
+                    String[] names=openAI?OpenAI.models(owner.getApplicationContext()):Gemini.models(owner.getApplicationContext());
                     owner.runOnUiThread(()->{
                         if(!sheet.isShowing()||owner.isFinishing()||owner.isDestroyed())return;
                         list.setEnabled(true);
-                        if(names.length==0){toast("Không có model hỗ trợ generateContent");return;}
-                        new AlertDialog.Builder(owner).setTitle("Chọn model từ Google")
+                        if(names.length==0){toast("Không có model phù hợp");return;}
+                        new AlertDialog.Builder(owner).setTitle("Chọn model · "+provider)
                             .setItems(names,(d,i)->{
-                                p.edit().putString("geminiModel",names[i]).apply();
+                                p.edit().putString(modelKey,names[i]).apply();
                                 model.setText("Model · "+names[i]);
                             }).show();
                     });
@@ -204,19 +216,17 @@ final class SettingsPanel {
                         if(sheet.isShowing())toast("Không lấy được model. Kiểm tra mạng, khóa và hạn mức.");
                     });
                 }
-            },"Gemini models").start();
+            },provider+" models").start();
         });
-        action("Cập nhật trạng thái",()->updateKeys(status,rows,null));
-        action("Lấy khóa tại Google AI Studio  ↗",()->{
+        action("Cập nhật trạng thái",()->updateKeys(keys,status,rows,null));
+        if(!openAI)action("Lấy khóa tại Google AI Studio  ↗",()->{
             try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://aistudio.google.com/apikey")));}
             catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
         });
-        link("Phong cách dịch theo game","profiles");
     }
     private static final java.util.concurrent.Executor keyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private void updateKeys(TextView status,LinearLayout rows,java.util.concurrent.Callable<String> change){
+    private void updateKeys(GeminiKeys keys,TextView status,LinearLayout rows,java.util.concurrent.Callable<String> change){
         status.setText("Đang cập nhật…");
-        GeminiKeys keys=GeminiKeys.get(owner);
         keyWorker.execute(()->{
             try{
                 String result=change==null?"":change.call();
@@ -235,7 +245,7 @@ final class SettingsPanel {
                         remove.setContentDescription("Xóa "+title);
                         remove.setOnClickListener(v->new AlertDialog.Builder(owner).setTitle("Xóa khóa này?")
                             .setMessage(title).setNegativeButton("Hủy",null)
-                            .setPositiveButton("Xóa",(d,w)->updateKeys(status,rows,()->{
+                            .setPositiveButton("Xóa",(d,w)->updateKeys(keys,status,rows,()->{
                                 keys.remove(item.id);return "Đã xóa khóa";
                             })).show());
                         row.addView(remove);rows.addView(row);
@@ -355,7 +365,7 @@ final class SettingsPanel {
             p.edit().putString("prompt."+id,value).putString("style."+id,"custom").apply();
             tone.setSelection(STYLE.length-1);toast("Đã lưu cho game này");
         });
-        help("Phong cách và prompt áp dụng khi dịch bằng Gemini. Không nhập thông tin bí mật.");
+        help("Phong cách và prompt áp dụng khi dịch trực tuyến. Không nhập thông tin bí mật.");
         action("Chọn trong Kho game   ›",()->{sheet.dismiss();owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));});
         link("Giọng theo nhân vật","cast");
         if(!id.equals("default"))action("Xóa hồ sơ này",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của hồ sơ này?").setNegativeButton("Hủy",null)

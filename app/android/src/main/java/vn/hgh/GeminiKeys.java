@@ -22,7 +22,11 @@ final class GeminiKeys {
     static final int MAX=8;
     private final String alias;
     private final SharedPreferences prefs;
-    private static GeminiKeys shared;
+    private static GeminiKeys shared,openAIKeys;
+    static synchronized GeminiKeys openAI(Context c){
+        if(openAIKeys==null)openAIKeys=new GeminiKeys(c.getApplicationContext(),"hgh.openai.personal.v1");
+        return openAIKeys;
+    }
     static synchronized GeminiKeys get(Context c){
         if(shared==null)shared=new GeminiKeys(c.getApplicationContext(),"hgh.gemini.personal.v1");
         return shared;
@@ -159,7 +163,7 @@ final class GeminiKeys {
         boolean global=error!=null&&"UNAVAILABLE".equals(error.optString("status"));
         String message=error==null?"":error.optString("message").toLowerCase(Locale.ROOT);
         global|=message.contains("overloaded")||message.contains("global rate limit");
-        boolean invalid=message.contains("api key not valid")||message.contains("invalid api key")
+        boolean invalid=(code==401&&error!=null&&"invalid_api_key".equals(error.optString("code")))||message.contains("api key not valid")||message.contains("invalid api key")
                 ||message.contains("api key expired")||message.contains("api key has been revoked");
         for(int i=0;details!=null&&i<details.length();i++){
             JSONObject info=details.optJSONObject(i);
@@ -176,7 +180,7 @@ final class GeminiKeys {
         }
         if(code==429)return new Refusal(wait>now?wait:now+60000L,global);
         if((code==400||code==401||code==403)&&invalid)return new Refusal(Long.MAX_VALUE,false);
-        return new IOException("Gemini HTTP "+code);
+        return new IOException("Translation HTTP "+code);
     }
     interface Request {String send(String credential)throws Exception;}
     String execute(Request request)throws Exception{

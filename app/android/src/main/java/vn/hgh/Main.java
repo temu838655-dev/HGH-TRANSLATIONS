@@ -190,7 +190,7 @@ public class Main extends Activity {
         narrate.setTextColor(narration?INK:SUB);translate.setTextColor(narration?SUB:INK);
         int count=getSharedPreferences("ps",0).getAll().size();
         current.setText(!host.isEmpty()?host:count==0?"Chưa ghép PlayStation":"Đã ghép "+count+" máy");
-        engine.setText(narration?"Đọc tiếng Việt":prefs.getBoolean("gemini",false)?"Google Gemini":"Dịch trên máy");
+        engine.setText(narration?"Đọc tiếng Việt":prefs.getBoolean("openAI",false)?"OpenAI · PS":prefs.getBoolean("gemini",false)?"Google Gemini":"Dịch trên máy");
         voice.setText(String.format(Locale.US,"%s · %.1f×",narration||prefs.getBoolean("voice",false)?"Đã bật":"Tắt",prefs.getFloat("speed",1f)));
         game.setText(prefs.getString("gameTitle","Mặc định"));
         subtitles.setText(prefs.getBoolean("bilingual",false)?"Song ngữ":"Tiếng Việt");

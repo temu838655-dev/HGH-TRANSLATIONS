@@ -63,10 +63,13 @@ public class SmokeTest {
  @Test public void cloudTranslationIsOptIn(){
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
     onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(scrollTo(),click());
-    String cloud="Dịch Gemini · gửi chữ OCR trực tiếp tới Google bằng khóa cá nhân";
-    onView(withText(cloud)).check(matches(isNotChecked())).perform(scrollTo(),click());
-    onView(withText(cloud)).check(matches(isChecked()));
-    onView(withText(cloud)).perform(click()).check(matches(isNotChecked()));
+    androidx.test.espresso.ViewInteraction provider=onView(withTagValue(is((Object)"psTranslationProvider")));
+    provider.check(matches(withSpinnerText("Dịch trên máy")));
+    for(String choice:new String[]{"Gửi chữ OCR tới Gemini","Gửi chữ OCR tới OpenAI","Dịch trên máy"}){
+        provider.perform(scrollTo(),click());
+        onData(is(choice)).perform(click());
+        provider.check(matches(withSpinnerText(choice)));
+    }
  }
  private void awaitFirstGame(String expected)throws Exception{
     for(int i=0;i<50;i++){
