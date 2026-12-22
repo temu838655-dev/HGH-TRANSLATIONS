@@ -194,6 +194,14 @@ public class Play extends Activity {
             language.setSelection(5);band.setSelection(0);
             showVideo(generation.incrementAndGet(),"",false,new byte[0],720,30,0);
         });
+        if(getIntent().getBooleanExtra("translate",false)){
+            String ip=host.getText().toString().trim();
+            SharedPreferences saved=getSharedPreferences("ps",0);
+            boolean ps4=saved.contains("PS4:"+ip), ps5=saved.contains("PS5:"+ip);
+            if(ps4&&!ps5)model.setSelection(1);
+            if(ps4!=ps5)root.post(()->{if(!isFinishing()&&!isDestroyed())start.performClick();});
+            else status.setText(ps4?"Chọn PS4 hoặc PS5 để bắt đầu":"Ghép PlayStation trước khi dịch");
+        }
         Button forget=button("Quên máy đã ghép");fields.addView(forget);
         forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
     }
@@ -418,6 +426,7 @@ public class Play extends Activity {
             else captions.setVisibility(visible?View.INVISIBLE:View.VISIBLE);
             return true;
         });
+        menu.add("Phụ đề trên TV").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"tv");return true;});
         menu.add("Kiểu chữ và viền…").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"captions");return true;});
         for(int size:new int[]{14,18,22,26}){
             menu.add("Cỡ chữ · "+size).setOnMenuItemClickListener(v->{SettingsPanel.prefs(this).edit().putInt("size",Math.round(size*100f/17)).apply();return true;});

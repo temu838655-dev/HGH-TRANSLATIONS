@@ -27,12 +27,22 @@ struct ConnectDashboard: View {
     @State private var advanced = false
     @State private var wan = ""
     @State private var vpn = ""
+    @State private var translateNow = false
+    private func scan() {
+        guard playStation, !scanBusy else { return }
+        scanBusy = true
+        scanMessage = ""
+        Task {
+            scanMessage = await Task.detached { discover("") }.value
+            scanBusy = false
+        }
+    }
     @State private var scanBusy = false
     @State private var scanMessage = ""
 
     private let gold = Color(red:1,green:0.79,blue:0.42)
     private enum Panel: String, Identifiable {
-        case machines, phone, catalog, tv, translate
+        case machines, phone, catalog, tv
         var id: String { rawValue }
     }
     private var console: String { playStation ? (ps5 ? "PS5" : "PS4") : "Xbox" }
@@ -116,11 +126,7 @@ struct ConnectDashboard: View {
                         .autocorrectionDisabled().padding(12)
                         .background(Color.black.opacity(0.25),in:RoundedRectangle(cornerRadius:12))
                     Button("Dò máy cùng Wi-Fi") {
-                        scanBusy = true
-                        Task {
-                            scanMessage = await Task.detached { discover("") }.value
-                            scanBusy = false
-                        }
+                        scan()
                     }.disabled(scanBusy)
                     if scanBusy { ProgressView("Đang tìm PlayStation…") }
                     if !scanMessage.isEmpty {
@@ -285,7 +291,7 @@ struct ConnectDashboard: View {
                     .overlay(RoundedRectangle(cornerRadius:30).stroke(gold.opacity(0.9),lineWidth:1.5))
                     .shadow(color:gold.opacity(0.25),radius:18)
                 HStack(spacing:3) {
-                    Button { playStation = true; ip = ""; refresh() } label: {
+                    Button { playStation = true; ip = ""; refresh(); scan() } label: {
                         Text("PS").font(.title3.bold()).foregroundStyle(playStation ? .black : .white)
                             .frame(maxWidth:.infinity,minHeight:47)
                             .background(playStation ? gold : Color.clear,in:Capsule())
@@ -298,14 +304,24 @@ struct ConnectDashboard: View {
                 }
                 .padding(4).background(Color(white:0.19),in:Capsule())
                 .frame(width:230).padding(.top,18)
-                Spacer(minLength:28)
+                if playStation {
+                    if scanBusy { ProgressView("Đang tìm PlayStation…") }
+                    else {
+                        Button("Dò lại trên Wi-Fi", action:scan).foregroundStyle(gold)
+                        Button(scanMessage) { panel = .machines }.foregroundStyle(.white)
+                    }
+                }
                 VStack(spacing:11) {
                     line(connectedRecord ? console + " · Đã ghép" : console + " · Chưa kết nối",
                          ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : "Địa chỉ: " + ip,
                          "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
-                    line("Game đang chơi",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
+                    line("Hồ sơ game",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
                     HStack(spacing:10) {
-                        Button { panel = .translate } label: {
+                        Button {
+                            if !playStation { xbox = true }
+                            else if ip.isEmpty { panel = .machines }
+                            else { translateNow = true; play = true }
+                        } label: {
                             VStack(spacing:3) {
                                 Label("Dịch khi chơi TV",systemImage:"captions.bubble.fill").font(.headline)
                                 Text("Phụ đề hiện trên điện thoại").font(.subheadline)
@@ -338,7 +354,7 @@ struct ConnectDashboard: View {
             }
         }
         .preferredColorScheme(.dark).tint(gold)
-        .onAppear(perform:refresh)
+        .onAppear { refresh(); scan() }
         .sheet(item:$panel) { page in
             NavigationStack {
                 ScrollView {
@@ -348,14 +364,13 @@ struct ConnectDashboard: View {
                         case .phone: phoneSheet
                         case .catalog: HGHSettings(page:.catalog)
                         case .tv: HGHSettings(page:.tv)
-                        case .translate: HGHSettings(page:.captions)
                         }
                     }.padding(18)
                 }
                 .background(Color(white:0.075))
             }.presentationDetents([.large])
         }
-        .fullScreenCover(isPresented:$play) { PlayView(ip:ip) }
+        .fullScreenCover(isPresented:$play, onDismiss:{ translateNow = false; refresh() }) { PlayView(ip:ip, translateNow:translateNow && connectedRecord) }
         .fullScreenCover(isPresented:$xbox) { XboxView() }
     }
 }

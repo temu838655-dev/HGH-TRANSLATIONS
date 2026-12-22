@@ -173,6 +173,25 @@ public final class ConnectDashboard extends Activity {
   public void onTextChanged(CharSequence s,int start,int before,int count){change.accept(s.toString());}
   public void afterTextChanged(android.text.Editable e){}
  }
+ private boolean scanning;
+ private String results="";
+ private void scan(){
+  if(scanning)return;
+  scanning=true;results="";render();
+  new Thread(()->{
+   String found=Main.discover("");
+   runOnUiThread(()->{
+    if(isFinishing()||isDestroyed())return;
+    scanning=false;results=found;render();
+   });
+  },"PS discovery").start();
+ }
+ private void translate(){
+  if(xbox){startActivity(new Intent(this,Xbox.class));return;}
+  if(host.isEmpty()){showMachines();return;}
+  startActivity(new Intent(this,Play.class).putExtra("host",host)
+    .putExtra("connectDashboard",true).putExtra("translate",true));
+ }
  private void render(){
   page.removeAllViews();
   LinearLayout header=row();TextView back=text("❮",27,WHITE,true);back.setPadding(dp(10),dp(8),dp(18),dp(8));
@@ -184,21 +203,31 @@ public final class ConnectDashboard extends Activity {
   ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.hghmark);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
   LinearLayout.LayoutParams image=new LinearLayout.LayoutParams(dp(140),dp(140));image.gravity=Gravity.CENTER_HORIZONTAL;image.topMargin=dp(38);page.addView(logo,image);
   LinearLayout tabs=row();
-  TextView ps=text("PX5",20,xbox?WHITE:0xff1c1309,true),xb=text("XBO",20,xbox?0xff1c1309:WHITE,true);
+  TextView ps=text("PS",20,xbox?WHITE:0xff1c1309,true),xb=text("Xbox",20,xbox?0xff1c1309:WHITE,true);
   ps.setGravity(Gravity.CENTER);xb.setGravity(Gravity.CENTER);
   ps.setBackground(bg(xbox?0xff303034:GOLD,24));xb.setBackground(bg(xbox?GOLD:0xff303034,24));
   tabs.addView(ps,new LinearLayout.LayoutParams(0,dp(52),1));tabs.addView(xb,new LinearLayout.LayoutParams(0,dp(52),1));
   ps.setOnClickListener(v->{xbox=false;render();});xb.setOnClickListener(v->{xbox=true;render();});
   add(page,tabs,18);
-  Space space=new Space(this);add(page,space,100);
-  add(page,action(xbox?"🎮  Xbox · Kết nối":"🎮  "+(host.isEmpty()?"PS5 · Chưa kết nối":"PlayStation · "+host),()->{
+  if(!xbox){
+   add(page,action(scanning?"Đang tìm PlayStation…":"Dò lại trên Wi-Fi",this::scan),14);
+   if(!results.isEmpty())for(String result:results.split("\n")){
+    String ip=result.split(" ")[0];
+    if(android.util.Patterns.IP_ADDRESS.matcher(ip).matches()){
+     add(page,action(result,()->{
+      host=ip;pref.edit().putString("connect.host",ip).apply();render();
+     }),6);
+    }else add(page,text(result,15,MUTED,false),8);
+   }
+  }
+  add(page,action(xbox?"🎮  Xbox · Kết nối":"🎮  "+(host.isEmpty()?"PS4/PS5 · Chưa kết nối":"PlayStation · "+host),()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showMachines();
   }),10);
-  add(page,action("🎮  Game đang chơi\n       "+pref.getString("gameTitle","Chọn trong kho game"),()->{
+  add(page,action("🎮  Hồ sơ game\n       "+pref.getString("gameTitle","Chọn trong kho game"),()->{
    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",true));
   }),10);
   LinearLayout buttons=row();
-  TextView captions=goldButton("▤  Dịch khi chơi TV",()->SettingsPanel.show(this,"captions"));
+  TextView captions=goldButton("▤  Dịch khi chơi TV",this::translate);
   TextView tv=action("▣ TV",()->SettingsPanel.show(this,"tv"));
   buttons.addView(captions,new LinearLayout.LayoutParams(0,dp(65),1));
   LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(dp(94),dp(65));small.leftMargin=dp(9);buttons.addView(tv,small);
@@ -216,7 +245,7 @@ public final class ConnectDashboard extends Activity {
   background.setScaleType(ImageView.ScaleType.CENTER_CROP);root.addView(background,new FrameLayout.LayoutParams(-1,-1));
   View shade=new View(this);shade.setBackgroundColor(0xb9000000);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll);
-  page=column();page.setPadding(dp(17),dp(28),dp(17),dp(30));scroll.addView(page);setContentView(root);render();
+  page=column();page.setPadding(dp(17),dp(28),dp(17),dp(30));scroll.addView(page);setContentView(root);scan();
  }
  @Override protected void onResume(){super.onResume();if(page!=null)render();}
 }

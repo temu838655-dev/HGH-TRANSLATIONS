@@ -119,11 +119,11 @@ public class Main extends Activity {
         add(header,mark,50,50,0,0);
         LinearLayout brand=stack(true);
         add(header,brand,0,-2,11,0);
-        TextView title=label("HGH Translator",22,Color.WHITE,true);
+        TextView title=label("HGH Translator",25,Color.WHITE,true);
         title.setAutoSizeTextTypeUniformWithConfiguration(12,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         title.setSingleLine(true);title.setShadowLayer(dp(5),0,1,Color.BLACK);
         add(brand,title,-1,30,0,0);
-        TextView tag=label("Tiếng Việt trong từng màn chơi",13,0xffffdfad,false);
+        TextView tag=label("Tiếng Việt trong từng màn chơi",15,0xffffdfad,false);
         tag.setShadowLayer(dp(4),0,1,Color.BLACK);
         add(brand,tag,-1,-2,0,0);
         FrameLayout gear=new FrameLayout(this);gear.setContentDescription("Cài đặt");gear.setBackground(panel(false,16));
@@ -157,12 +157,8 @@ public class Main extends Activity {
         add(console,card("xbox","Xbox One / Series X|S",null,false,
                 v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,7);
 
-        add(page,card("tv","Phụ đề trên TV","Ghép màn hình và gửi phụ đề",false,
+        add(page,card("tv","Phụ đề trên TV","Samsung · LG · Android TV · Trình duyệt",false,
                 v->SettingsPanel.show(this,"tv")),-1,-2,0,12);
-        Intent tvLab=new Intent().setClassName(this,"vn.hgh.TvLab");
-        if(!getPackageManager().queryIntentActivities(tvLab,0).isEmpty())
-            add(page,card("tv","TV Lab · thử nghiệm LAN","Samsung, LG, Android TV",false,
-                    v->startActivity(tvLab)),-1,-2,0,9);
         add(page,card("video","Dịch video trên web","YouTube hoặc trang khác: dịch phụ đề, thuyết minh, OCR",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,9);
         LinearLayout methods=stack(false),media=stack(false),games=stack(false);
@@ -249,7 +245,7 @@ public class Main extends Activity {
     private static boolean valid(String addr){
         return !addr.contains(":")&&android.util.Patterns.IP_ADDRESS.matcher(addr).matches();
     }
- String discover(String addr){
+ static String discover(String addr){
   Set<String> found=new LinkedHashSet<>();
   try(DatagramSocket socket=new DatagramSocket()){
    socket.setBroadcast(true);

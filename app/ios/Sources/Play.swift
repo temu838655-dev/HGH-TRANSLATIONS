@@ -213,6 +213,8 @@ struct PlayView: View {
     @Environment(\.scenePhase) var phase
     @StateObject private var player = PSPlayer()
     @State var ip: String
+    var translateNow = false
+    @State private var startedTranslation = false
     @AppStorage("hgh.ps5") private var ps5 = true
     @State private var account = ""
     @State private var code = ""
@@ -384,6 +386,13 @@ struct PlayView: View {
                 }
             }
         }.preferredColorScheme(.dark)
+        .onAppear {
+            guard translateNow, !startedTranslation else { return }
+            startedTranslation = true
+            if player.live.source == "off" { player.live.source = "en" }
+            showPad = false
+            connect(false)
+        }
         .onDisappear { player.stop() }
         .onChange(of: phase) { value in if value == .background { player.stop() } }
     }
