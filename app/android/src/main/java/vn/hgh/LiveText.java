@@ -28,18 +28,38 @@ final class LiveText implements Runnable {
     void setRegion(RectF selected){
         setRegion(-3);
         custom=new RectF(selected);
+        SettingsPanel.prefs(activity).edit().putString("liveRegion",selected.left+","+selected.top+","+selected.right+","+selected.bottom).apply();
         setVisible(true);
     }
-    private final int interval,holdMillis;
+    private int interval,holdMillis;
+    private boolean voiceEnabled;
+    String detected(){return previous.isEmpty()?"Chưa nhận diện được chữ":previous;}
+    void setVoice(boolean enabled){
+        voiceEnabled=enabled;
+        if(!enabled){waiting.clear();stopSpeech();}
+    }
+    private void position(){
+        int pos=SettingsPanel.prefs(activity).getInt("captionPosition",2);
+        FrameLayout.LayoutParams layout=(FrameLayout.LayoutParams)overlay.getLayoutParams();
+        int gravity=Gravity.CENTER_HORIZONTAL|(pos==0?Gravity.TOP:pos==1?Gravity.CENTER_VERTICAL:Gravity.BOTTOM);
+        if(layout.gravity!=gravity){layout.gravity=gravity;layout.bottomMargin=pos==2?42:0;overlay.setLayoutParams(layout);}
+    }
     private long lastShown,quickUntil;
     private int reads;
-    private final boolean quick;
+    private boolean quick;
+    private String candidate="";
+    void updateTiming(android.content.SharedPreferences prefs){
+        quick=prefs.getBoolean("quickLine",false);interval=DialogueTiming.interval(prefs.getInt("frequency",3));
+    }
+    void resetDialogue(){
+        RectF area=custom;setRegion(band);custom=area;
+    }
     private String lastTranslation="";
     private int captionVersion;
     private int revision;
     void setVisible(boolean visible){overlay.setVisibility(visible?View.VISIBLE:View.GONE);}
     void setRegion(int value){
-        waiting.clear();stopSpeech();custom=null;band=value;signature=0;previous="";misses=0;revision++;
+        waiting.clear();stopSpeech();custom=null;candidate="";band=value;signature=0;previous="";misses=0;revision++;
         overlay.setMaxLines(value<0?10:4);
         lastTranslation="";captionVersion++;overlay.setText("");
         TvSender.clearCaption();
@@ -47,7 +67,7 @@ final class LiveText implements Runnable {
     }
     private final Play activity;
     private final Spoken cloud;
-    private final boolean bilingual;
+    private boolean bilingual;
     private TextToSpeech tts;
     private final java.util.concurrent.ExecutorService speech=java.util.concurrent.Executors.newSingleThreadExecutor();
     private android.media.MediaPlayer player;
@@ -72,7 +92,7 @@ final class LiveText implements Runnable {
         }
     }
     private void readAloud(String text,String original){
-        if(tts==null)return;
+        if(tts==null||!voiceEnabled)return;
         if(speaking&&!SettingsPanel.prefs(activity).getBoolean("interruptSpeech",true)){
             while(waiting.size()>=2)waiting.removeFirst();
             waiting.addLast(new String[]{text,original});
@@ -158,7 +178,12 @@ final class LiveText implements Runnable {
             case 4:reader=TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build());break;
             default:reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         }
-        if(speak&&(cloud==null||cloud.destination.equals("Tiếng Việt")))tts=new TextToSpeech(owner,result->ui.post(()->{
+        voiceEnabled=speak;
+        if(owner.getIntent().getBooleanExtra("translate",false)){
+            String[] area=settings.getString("liveRegion","").split(",");
+            if(area.length==4)setRegion(new RectF(Float.parseFloat(area[0]),Float.parseFloat(area[1]),Float.parseFloat(area[2]),Float.parseFloat(area[3])));
+        }
+        if((speak||owner.getIntent().getBooleanExtra("translate",false))&&(cloud==null||cloud.destination.equals("Tiếng Việt")))tts=new TextToSpeech(owner,result->ui.post(()->{
             if(closed||result!=0)return;
             ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
             tts.setSpeechRate(owner.voiceSpeed());
@@ -181,7 +206,7 @@ final class LiveText implements Runnable {
             overlay.setText("Đang tải mô hình dịch…");
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
-                if(t.isSuccessful()){lastTranslation="";captionVersion++;overlay.setText("");next();}
+                if(t.isSuccessful()){lastTranslation="";captionVersion++;overlay.setText(activity.getIntent().getBooleanExtra("translate",false)?"Đang đợi câu thoại…":"");next();}
                 else overlay.setText("Chưa tải được mô hình dịch");
             });
         }
@@ -189,6 +214,14 @@ final class LiveText implements Runnable {
     private void next(){if(!closed)ui.postDelayed(this,interval);}
     public void run(){
         if(closed)return;
+        if(!activity.hasPicture){next();return;}
+        if(activity.getIntent().getBooleanExtra("translate",false)){
+            android.content.SharedPreferences prefs=SettingsPanel.prefs(activity);
+            position();
+            interval=DialogueTiming.interval(prefs.getInt("frequency",3));
+            bilingual=prefs.getBoolean("bilingual",false);
+            holdMillis=prefs.getBoolean("hold",true)?prefs.getInt("seconds",4)*1000:0;
+        }
         if(view.getHeight()<10||!view.getHolder().getSurface().isValid()){next();return;}
         Rect bounds=view.getHolder().getSurfaceFrame();
         int w=bounds.width(),h=bounds.height();
@@ -218,15 +251,20 @@ final class LiveText implements Runnable {
                 String line=task.isSuccessful()?task.getResult().getText().trim().replaceAll("[ \\t]+"," "):"";
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
-                    signature=0;
+                    candidate="";signature=0;
                     reads=0;
-                    if(++misses>=2&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=DialogueTiming.duration(lastTranslation,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true))&&!previous.isEmpty()){
+                    misses++;
+                    if(misses>=2&&lastTranslation.isEmpty()&&overlay.length()==0&&SystemClock.elapsedRealtime()>=quickUntil&&cloud==null)previous="";
+                    if(misses>=2&&!SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=DialogueTiming.duration(lastTranslation,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true))&&!previous.isEmpty()){
                         previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
                         if(cloud!=null)cloud.submit(null,this);
                     }
                     next();return;
                 }
                 misses=0;
+                if(SettingsPanel.prefs(activity).getBoolean("progressive",false)&&!line.equals(candidate)){
+                    candidate=line;signature=0;next();return;
+                }
                 if(line.equals(previous)){
                     if(quick&&reads==1)quickUntil=SystemClock.elapsedRealtime()+2000;
                     reads=2;next();return;
@@ -260,6 +298,11 @@ final class LiveText implements Runnable {
                 },3000);
             }else overlay.setText(shown);
             TvSender.sendDialogue(activity,history?old:"",shown);
+            if(SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)){
+                ui.postDelayed(()->{
+                    if(!closed&&version==captionVersion){overlay.setText("");lastTranslation="";if(misses>=2)previous="";captionVersion++;TvSender.clearCaption();}
+                },SettingsPanel.prefs(activity).getInt("seconds",4)*1000L);
+            }
             readAloud(text,previous);
         }
     }

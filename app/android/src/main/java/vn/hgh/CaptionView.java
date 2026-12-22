@@ -34,6 +34,10 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
         return COLORS[index(prefs,key,fallback)];
     }
     private void applyStyle(){
+        int opacity=prefs.getInt("captionOpacity",69)*255/100;
+        setBackgroundColor((opacity<<24)|(color(prefs,"captionBackground",1)&0xffffff));
+        setTypeface(android.graphics.Typeface.create(prefs.getBoolean("handwriting",false)?"cursive":"sans-serif",
+            prefs.getBoolean("captionBold",false)?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL));
         setTextSize(17*Math.max(50,Math.min(200,prefs.getInt("size",100)))/100f);
         setTextColor(COLORS[index(prefs,"captionColor",0)]);
         edge=COLORS[index(prefs,"captionEdge",1)];
@@ -53,7 +57,7 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
         super.onDetachedFromWindow();
     }
     @Override public void onSharedPreferenceChanged(SharedPreferences p,String key){
-        if(key==null||"size".equals(key)||"captionColor".equals(key)||"captionEdge".equals(key)||"captionStroke".equals(key))
+        if(key==null||key.startsWith("caption")||"handwriting".equals(key)||"size".equals(key)||"captionColor".equals(key)||"captionEdge".equals(key)||"captionStroke".equals(key))
             applyStyle();
     }
     @Override protected void onDraw(Canvas canvas){

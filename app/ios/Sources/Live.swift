@@ -29,6 +29,30 @@ import Translation
         band = 5
         resetScan()
     }
+    var detected: String { previous.isEmpty ? "Chưa nhận diện được chữ" : previous }
+    private var expiry: Task<Void,Never>?
+    func setSpeech(_ on:Bool) {
+        UserDefaults.standard.set(on,forKey:"hgh.speak")
+        speak = on
+        if !on {
+            waiting.removeAll(); voiceTask?.cancel(); voiceTask = nil
+            remote?.stop(); voice.stopSpeaking(at:.immediate)
+        }
+    }
+    func refreshDisplay() {
+        let d = UserDefaults.standard
+        bilingual = d.bool(forKey:"hgh.bilingual")
+        fontScale = d.object(forKey:"hgh.size") as? Double ?? 1
+        hold = d.object(forKey:"hgh.hold") as? Double ?? 3
+        speed = d.object(forKey:"hgh.speed") as? Double ?? 1
+        selected = max(0,min(names.count-1,d.integer(forKey:"hgh.voice")))
+        fast = d.bool(forKey:"hgh.fast")
+        interval = 1 / Double(max(1,min(10,d.object(forKey:"hgh.scan") as? Int ?? 3)))
+        accelerate = d.bool(forKey:"hgh.accelerate")
+        emotion = d.bool(forKey:"hgh.emotion")
+        game = d.string(forKey:"hgh.game") ?? "default"
+        if d.object(forKey:"hgh.speak") != nil { setSpeech(d.bool(forKey:"hgh.speak")) }
+    }
     @Published var speak = false
     @Published var text = ""
     @Published var pending = ""
@@ -64,6 +88,7 @@ import Translation
     private var emotion = false
     private var accelerate = false
     private var quickUntil = 0.0
+    private var candidate = ""
     private var reads = 0
     private var waiting = [(String,String)]()
     private var lastShown = 0.0
@@ -95,7 +120,7 @@ import Translation
         if !text.isEmpty { TvSender.shared.send("") }
         seq += 1
         request?.cancel(); request = nil
-        reads = 0; quickUntil = 0; waiting.removeAll()
+        expiry?.cancel(); candidate = ""; reads = 0; quickUntil = 0; waiting.removeAll()
         voiceTask?.cancel(); voiceTask = nil; remote?.stop(); voice.stopSpeaking(at:.immediate)
         older = ""; lastTranslation = ""; previous = ""; pending = ""; text = ""
         epoch = UUID(); analyzing = false
@@ -208,9 +233,10 @@ import Translation
             row.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
         }.filter { !$0.isEmpty }.joined(separator:"\n")
         if line.isEmpty {
-            reads = 0
+            candidate = ""; reads = 0
             empty += 1
-            if !previous.isEmpty && empty >= 2 && CACurrentMediaTime() >= quickUntil && CACurrentMediaTime() - lastShown >= duration {
+            if empty >= 2 && text.isEmpty && request == nil && pending.isEmpty { previous = "" }
+            if !UserDefaults.standard.bool(forKey:"hgh.fixed") && !previous.isEmpty && empty >= 2 && CACurrentMediaTime() >= quickUntil && CACurrentMediaTime() - lastShown >= duration {
                 TvSender.shared.send("")
                 seq += 1
                 request?.cancel()
@@ -220,6 +246,10 @@ import Translation
             return
         }
         empty = 0
+        if UserDefaults.standard.bool(forKey:"hgh.progressive") && candidate != line {
+            candidate = line
+            return
+        }
         if previous == line {
             if reads == 1 && UserDefaults.standard.bool(forKey:"hgh.quickLine") {
                 quickUntil = CACurrentMediaTime() + 2
@@ -288,7 +318,19 @@ import Translation
         clearOlder?.cancel()
         older = UserDefaults.standard.bool(forKey:"hgh.historyLine") && lastTranslation != result ? lastTranslation : ""
         lastTranslation = result
+        pending = ""
         text = caption(result)
+        expiry?.cancel()
+        if UserDefaults.standard.bool(forKey:"hgh.fixed") {
+            let seconds = max(2,min(8,hold))
+            expiry = Task { [weak self] in
+                do { try await Task.sleep(nanoseconds:UInt64(seconds*1e9)) } catch { return }
+                guard let self else { return }
+                self.text = ""; self.older = ""; self.lastTranslation = ""
+                if self.empty >= 2 { self.previous = "" }
+                TvSender.shared.send("")
+            }
+        }
         TvSender.shared.send(text,previous:older)
         if !older.isEmpty {
             clearOlder = Task { [weak self] in
@@ -304,7 +346,7 @@ import Translation
         request?.cancel(); request = nil; remote?.stop(); remote = nil
         recent.removeAll()
         answers.removeAll(); order.removeAll()
-        reads = 0; quickUntil = 0; waiting.removeAll()
+        expiry?.cancel(); candidate = ""; reads = 0; quickUntil = 0; waiting.removeAll()
         voiceTask?.cancel(); voiceTask = nil
         empty = 0
         epoch = UUID()
@@ -317,12 +359,15 @@ import Translation
 
 struct LiveOutput: View {
     @ObservedObject var live: Live
+    @AppStorage("hgh.position") private var position = 2
+    @AppStorage("hgh.caption.bg") private var bg = 0
+    @AppStorage("hgh.caption.opacity") private var opacity = 0.75
     var pinTop = false
     var body: some View {
         VStack(spacing: 6) {
-            if pinTop { content }
-            Spacer(minLength: 0)
-            if !pinTop { content }
+            if !pinTop && position != 0 { Spacer(minLength:0) }
+            content
+            if pinTop || position != 2 { Spacer(minLength:0) }
         }
         .padding(pinTop ? .top : .bottom, 10)
         .allowsHitTesting(false)
@@ -348,7 +393,7 @@ struct LiveOutput: View {
                 if !live.older.isEmpty { CaptionText(line:live.older,scale:live.fontScale*0.75) }
                 CaptionText(line:live.text,scale:live.fontScale).accessibilityIdentifier("captions")
             }
-                .padding(8).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
+                .padding(8).background(Color(uiColor(bg)).opacity(opacity),in:RoundedRectangle(cornerRadius:8))
         }
     }
 }

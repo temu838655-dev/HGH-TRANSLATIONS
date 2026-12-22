@@ -276,8 +276,46 @@ final class SettingsPanel {
             }
         });
     }
+    private void presets(boolean tv){
+        String[] names={"Mèo máy","Chuông vàng","Trắng sáng","Điện ảnh","Truyện tranh","Bạc hà","Hoàng hôn","Hoa anh đào","Tím đêm","Bút mực","Phấn trắng","Thư tay","Đại dương","Màu ngọc","Kẹo bông","Sao băng","Tương phản cao"};
+        // Fill, outline, stroke width, bold, handwriting.
+        int[][] styles={
+            {5,1,2,1,0},
+            {2,1,2,1,0},
+            {0,1,1,0,0},
+            {0,1,3,1,0},
+            {1,0,3,1,0},
+            {4,1,1,0,0},
+            {3,1,2,1,0},
+            {6,1,1,0,0},
+            {7,1,2,1,0},
+            {1,0,2,0,1},
+            {0,1,1,0,1},
+            {2,1,1,0,1},
+            {5,1,2,1,1},
+            {4,1,2,1,1},
+            {6,1,2,1,1},
+            {0,7,3,1,0},
+            {2,1,4,1,0}
+        };
+        action("Đổi kiểu khác (17)   ›",()->new AlertDialog.Builder(owner).setTitle("Kiểu phụ đề")
+            .setItems(names,(d,i)->{
+                int[] style=styles[i];
+                p.edit().putInt(tv?"tvColor":"captionColor",style[0])
+                    .putInt(tv?"tvEdge":"captionEdge",style[1])
+                    .putInt(tv?"tvStroke":"captionStroke",style[2])
+                    .putBoolean(tv?"tvBold":"captionBold",style[3]!=0)
+                    .putBoolean(tv?"tvHandwriting":"handwriting",style[4]!=0).apply();
+                sheet.dismiss();show(owner,tv?"tv":"captions");
+            }).show());
+    }
     private void captions(){
         card("HIỂN THỊ");
+        slider("Âm lượng giọng đọc","voiceVolume",0,100,100,"%");
+        help("Vị trí phụ đề trên điện thoại");
+        choose(new String[]{"Trên","Giữa","Dưới"},p.getInt("captionPosition",2),n->p.edit().putInt("captionPosition",n).apply());
+        toggle("Thời gian cố định","fixedCaption",false);
+        help("Khi bật, phụ đề tự ẩn sau thời gian đã chọn. Khi tắt, phụ đề đi theo lời thoại trong game.");
         toggle("Hiện câu gốc","bilingual",false);
         toggle("Giữ câu đủ lâu để đọc","hold",true);
         toggle("Tự điều chỉnh theo độ dài","adaptiveHold",true);
@@ -290,7 +328,13 @@ final class SettingsPanel {
         example.setTag("captionPreview");
         example.setText("Này, đợi đã!\nCùng mở cánh cửa này nhé.");
         group.addView(example,new LinearLayout.LayoutParams(-1,-2));
+        presets(false);
         slider("Cỡ chữ","size",50,200,100,"%");
+        toggle("Chữ đậm","captionBold",false);
+        toggle("Kiểu viết tay","handwriting",false);
+        help("Màu nền");
+        choose(CaptionView.NAMES,CaptionView.index(p,"captionBackground",1),n->p.edit().putInt("captionBackground",n).apply());
+        slider("Độ đậm nền","captionOpacity",0,100,69,"%");
         help("Màu chữ");
         choose(CaptionView.NAMES,CaptionView.index(p,"captionColor",0),n->p.edit().putInt("captionColor",n).apply());
         help("Màu viền chữ");
@@ -302,6 +346,7 @@ final class SettingsPanel {
     private void recognition(){
         card("NHẬN DIỆN CHỮ");
         slider("Số lần quét mỗi giây","frequency",1,10,3,"");
+        toggle("Chữ hiện dần · đợi hai lần đọc giống nhau","progressive",false);
         toggle("Giữ câu hiện nhanh (Beta)","quickLine",false);
         help("Trong Remote Play, khi đọc trùng hai lần, ứng dụng chờ thêm tối đa 2 giây để nhận bản dịch nếu chữ biến mất. Câu mới vẫn được ưu tiên.");
         help("Mặc định 3 lần/giây. Thử 4, 6 hoặc 10 cho thoại nhanh. Giảm khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
@@ -437,7 +482,7 @@ final class SettingsPanel {
             tone.setSelection(STYLE.length-1);toast("Đã lưu cho game này");
         });
         help("Phong cách và prompt áp dụng khi dịch trực tuyến. Không nhập thông tin bí mật.");
-        action("Chọn trong Kho game   ›",()->{sheet.dismiss();owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));});
+        action("Chọn trong Kho game   ›",()->{sheet.dismiss();if(owner instanceof Play&&((Play)owner).currentPicker!=null)((Play)owner).chooseLiveGame();else owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));});
         link("Giọng theo nhân vật","cast");
         if(!id.equals("default"))action("Xóa hồ sơ này",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của hồ sơ này?").setNegativeButton("Hủy",null)
             .setPositiveButton("Xóa",(d,w)->{
@@ -531,6 +576,15 @@ final class SettingsPanel {
     private void tv(){
         card("KẾT NỐI TV");
         TvSender.settings(owner,group);
+        card("HIỂN THỊ TRÊN TV");
+        presets(true);
+        slider("Độ dày viền trên TV","tvStroke",0,4,p.getInt("captionStroke",1)," dp");
+        help("Vị trí trên TV");
+        choose(new String[]{"Trên","Giữa","Dưới"},p.getInt("tvPosition",2),n->p.edit().putInt("tvPosition",n).apply());
+        toggle("Chữ đậm trên TV","tvBold",true);
+        toggle("Kiểu viết tay trên TV","tvHandwriting",false);
+        help("Màu chữ trên TV");
+        choose(CaptionView.NAMES,CaptionView.index(p,"tvColor",CaptionView.index(p,"captionColor",0)),n->p.edit().putInt("tvColor",n).apply());
         slider("Cỡ chữ trên TV","tvSize",50,200,p.getInt("size",100),"%");
     }
     private void toast(String message){Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}

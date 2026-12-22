@@ -300,7 +300,6 @@ struct ConnectDashboard: View {
                     HStack(spacing:10) {
                         Button {
                             if !playStation { xbox = true }
-                            else if ip.isEmpty { panel = .machines }
                             else { translateNow = true; play = true }
                         } label: {
                             VStack(spacing:3) {

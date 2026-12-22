@@ -172,10 +172,13 @@ import Darwin
     private static func style() -> [String:Any] {
         let d = UserDefaults.standard
         let scale = d.object(forKey:"hgh.tv.size") as? Double ?? d.object(forKey:"hgh.size") as? Double ?? 1
-        let width = d.object(forKey:"hgh.caption.stroke") as? Double ?? 1
-        let fill = d.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
-        let edge = d.integer(forKey:"hgh.caption.edge")
-        return ["size":min(200,max(50,Int((scale*100).rounded()))),
+        let width = d.object(forKey:"hgh.tv.stroke") as? Double ?? d.object(forKey:"hgh.caption.stroke") as? Double ?? 1
+        let fill = d.object(forKey:"hgh.tv.fill") as? Int ?? d.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
+        let edge = d.object(forKey:"hgh.tv.edge") as? Int ?? d.integer(forKey:"hgh.caption.edge")
+        return ["position":d.object(forKey:"hgh.tv.position") as? Int ?? 2,
+                "bold":d.object(forKey:"hgh.tv.bold") as? Bool ?? true,
+                "handwriting":d.bool(forKey:"hgh.tv.handwriting"),
+                "size":min(200,max(50,Int((scale*100).rounded()))),
                 "color":String(format:"#%06X",fill & 0xffffff),
                 "outline":String(format:"#%06X",edge & 0xffffff),
                 "width":min(8,max(0,Int(width.rounded())))]
@@ -325,8 +328,14 @@ import Darwin
 
 @MainActor struct TVPairing: View {
     @ObservedObject private var sender = TvSender.shared
-    @State private var brand = 0
-    @State private var method = 0
+    @AppStorage("hgh.tv.stroke") private var tvStroke = 1.0
+    @AppStorage("hgh.tv.position") private var position = 2
+    @AppStorage("hgh.tv.bold") private var bold = true
+    @AppStorage("hgh.tv.handwriting") private var handwriting = false
+    @AppStorage("hgh.tv.fill") private var tvColor = UserDefaults.standard.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
+    @State private var step = 0
+    @AppStorage("hgh.tv.brand") private var brand = 0
+    @AppStorage("hgh.tv.method") private var method = 0
     @AppStorage("hgh.tv.size") private var tvScale = UserDefaults.standard.object(forKey:"hgh.size") as? Double ?? 1.0
     private let brands = ["Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"]
     private let modes = ["Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"]
@@ -334,12 +343,21 @@ import Darwin
 
     var body: some View {
         Section("Phụ đề trên TV") {
-            Picker("1 · Chọn TV",selection:$brand) {
+            Label(sender.approved ? "Đã ghép TV" : "Chưa ghép TV",systemImage:"tv").onAppear { if sender.running { step = 2 } }
+            Picker("Thiết lập TV",selection:$step) {
+                Text("Hãng TV").tag(0)
+                Text("Cài app").tag(1)
+                Text("Kết nối").tag(2)
+            }.pickerStyle(.segmented)
+            if step == 0 {
+            Picker("Chọn TV",selection:$brand) {
                 ForEach(brands.indices,id: \.self) { i in Text(brands[i]).tag(i) }
             }
             Picker("2 · Cách hiển thị",selection:$method) {
                 ForEach(modes.indices,id: \.self) { i in Text(modes[i]).tag(i) }
             }
+            Button("Tiếp tục") { step = 1 }
+            } else if step == 1 {
             if method == 2 && brand == 0 {
                 Text(steps[0])
                 Text("Nếu TV liệt kê cổng HDMI, chọn nguồn có tín hiệu trước khi ghép. TVWindow cần hỗ trợ BEHIND. Chưa xác minh trên TV thật.")
@@ -349,6 +367,9 @@ import Darwin
                 Text("3 · " + (method == 0 ? "Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI." : steps[brand]))
                 Text("4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.")
             }
+            Button("Quay lại") { step = 0 }
+            Button("Tiếp tục ghép TV") { step = 2 }
+            } else {
             if !sender.approved { TVSearch() }
             Text("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ ghép và phụ đề truyền qua HTTP không mã hóa. Người có quyền quan sát mạng có thể đọc được.")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -371,6 +392,28 @@ import Darwin
                 Button("Dừng chia sẻ",role:.destructive) { sender.stop() }
             } else {
                 Button("Mở địa chỉ ghép qua HTTP") { sender.start() }
+            }
+            Button("Quay lại") { step = 1 }
+            }
+            CaptionPresets(tv:true)
+            Text("Độ dày viền trên TV · \(Int(tvStroke))")
+            Slider(value:$tvStroke,in:0...4,step:1)
+            Picker("Vị trí trên TV",selection:$position) {
+                Text("Trên").tag(0)
+                Text("Giữa").tag(1)
+                Text("Dưới").tag(2)
+            }.pickerStyle(.segmented)
+            Toggle("Chữ đậm trên TV",isOn:$bold)
+            Toggle("Kiểu viết tay trên TV",isOn:$handwriting)
+            Picker("Màu chữ trên TV",selection:$tvColor) {
+                Text("Trắng").tag(0xffffff)
+                Text("Vàng").tag(0xffe04a)
+                Text("Xanh").tag(0x80d4ff)
+                Text("Cam").tag(0xff9948)
+                Text("Xanh ngọc").tag(0x74ffcb)
+                Text("Hồng").tag(0xff9ece)
+                Text("Tím").tag(0xccaaff)
+                Text("Đen").tag(0)
             }
             Text("Cỡ chữ trên TV · \(Int((tvScale * 100).rounded()))%")
             Slider(value:$tvScale,in:0.5...2.0,step:0.05)

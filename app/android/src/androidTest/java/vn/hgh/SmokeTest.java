@@ -24,6 +24,20 @@ public class SmokeTest {
     }
     org.junit.Assert.fail("Expected portrait="+portrait);
  }
+ @Test public void translationToolsWithoutPairedHost(){
+    start.getScenario().onActivity(home->home.startActivity(new android.content.Intent(home,Play.class)
+        .putExtra("translate",true).putExtra("host","")));
+    for(String title:new String[]{"Khung","Chữ","TV","Giọng","Tắt màn","Cài đặt"})
+        onView(withText(endsWith("\n"+title))).check(matches(isDisplayed()));
+    onView(withText(endsWith("\nKhung"))).perform(click());
+    onView(withText("Hiển thị trên TV")).perform(click());
+    onView(withText("Hiển thị thử trên TV")).check(matches(isDisplayed()));
+    onView(withText("Xong")).perform(click());
+    onView(withText(endsWith("\nTắt màn"))).perform(click());
+    onView(withContentDescription("Chạm để bật màn hình")).perform(click());
+    onView(withText(endsWith("\nChữ"))).perform(click());
+    onView(withText("Vị trí phụ đề trên điện thoại")).check(matches(isDisplayed()));
+ }
  @Test public void startToPairingWizard(){
     onView(withText("Bắt đầu dịch")).perform(scrollTo(),click());
     onView(withText("Trước khi chơi")).check(matches(isDisplayed()));

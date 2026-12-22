@@ -1,17 +1,60 @@
 import SwiftUI
 import UIKit
 
-private func uiColor(_ rgb: Int) -> UIColor {
+func uiColor(_ rgb: Int) -> UIColor {
     UIColor(red: CGFloat((rgb >> 16) & 255)/255, green: CGFloat((rgb >> 8) & 255)/255,
             blue: CGFloat(rgb & 255)/255, alpha: 1)
 }
 
+struct CaptionPresets: View {
+    let tv: Bool
+    private static let styles: [(String,Int,Int,Double,Bool,Bool)] = [
+        ("Mèo máy",0x80d4ff,0x000000,2,true,false),
+        ("Chuông vàng",0xffe04a,0x000000,2,true,false),
+        ("Trắng sáng",0xffffff,0x000000,1,false,false),
+        ("Điện ảnh",0xffffff,0x000000,3,true,false),
+        ("Truyện tranh",0x000000,0xffffff,3,true,false),
+        ("Bạc hà",0x74ffcb,0x000000,1,false,false),
+        ("Hoàng hôn",0xff9948,0x000000,2,true,false),
+        ("Hoa anh đào",0xff9ece,0x000000,1,false,false),
+        ("Tím đêm",0xccaaff,0x000000,2,true,false),
+        ("Bút mực",0x000000,0xffffff,2,false,true),
+        ("Phấn trắng",0xffffff,0x000000,1,false,true),
+        ("Thư tay",0xffe04a,0x000000,1,false,true),
+        ("Đại dương",0x80d4ff,0x000000,2,true,true),
+        ("Màu ngọc",0x74ffcb,0x000000,2,true,true),
+        ("Kẹo bông",0xff9ece,0x000000,2,true,true),
+        ("Sao băng",0xffffff,0xccaaff,3,true,false),
+        ("Tương phản cao",0xffe04a,0x000000,4,true,false)
+    ]
+    var body: some View {
+        Menu("Đổi kiểu khác (17)") {
+            ForEach(Self.styles.indices,id:\.self) { index in
+                Button(Self.styles[index].0) {
+                    let (_,fill,edge,stroke,bold,handwriting) = Self.styles[index]
+                    let prefix = tv ? "hgh.tv." : "hgh.caption."
+                    let d = UserDefaults.standard
+                    d.set(fill,forKey:prefix+"fill")
+                    d.set(edge,forKey:prefix+"edge")
+                    d.set(stroke,forKey:prefix+"stroke")
+                    d.set(bold,forKey:prefix+"bold")
+                    d.set(handwriting,forKey:prefix+"handwriting")
+                }
+            }
+        }
+    }
+}
+
 struct CaptionStyleControls: View {
     @Binding var scale: Double
+    @AppStorage("hgh.caption.bold") private var bold = false
+    @AppStorage("hgh.caption.handwriting") private var handwriting = false
     @AppStorage("hgh.caption.fill") private var fill = 0xffffff
     @AppStorage("hgh.caption.edge") private var edge = 0
     @AppStorage("hgh.caption.stroke") private var stroke = 1.0
 
+    @AppStorage("hgh.caption.bg") private var bg = 0
+    @AppStorage("hgh.caption.opacity") private var opacity = 0.75
     private func color(_ rgb: Binding<Int>) -> Binding<Color> {
         Binding(get: { Color(uiColor(rgb.wrappedValue)) }, set: { selected in
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
@@ -25,13 +68,22 @@ struct CaptionStyleControls: View {
         Section("Kiểu phụ đề") {
             CaptionText(line:"Theo tôi, đi lối này!", scale:scale)
                 .padding(10).frame(maxWidth:.infinity)
-                .background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:8))
+                .background(Color(uiColor(bg)).opacity(opacity),in:RoundedRectangle(cornerRadius:8))
+            CaptionPresets(tv:false)
             Text("Cỡ chữ · \(Int((scale*100).rounded()))%")
             Slider(value:$scale,in:0.5...2.0,step:0.05)
+            Picker("Kiểu chữ",selection:$handwriting) {
+                Text("Hiện đại").tag(false)
+                Text("Viết tay").tag(true)
+            }.pickerStyle(.segmented)
+            Toggle("Chữ đậm",isOn:$bold)
+            ColorPicker("Màu nền",selection:color($bg),supportsOpacity:false)
+            Text("Độ đậm nền · \(Int((opacity*100).rounded()))%")
+            Slider(value:$opacity,in:0...1,step:0.05)
             ColorPicker("Màu chữ",selection:color($fill),supportsOpacity:false)
             ColorPicker("Màu viền",selection:color($edge),supportsOpacity:false)
             Text(String(format:"Độ dày viền · %.1f pt",stroke))
-            Slider(value:$stroke,in:0...3,step:0.5)
+            Slider(value:$stroke,in:0...4,step:0.5)
         }
     }
 }
@@ -39,6 +91,8 @@ struct CaptionStyleControls: View {
 struct CaptionText: UIViewRepresentable {
     let line: String
     let scale: Double
+    @AppStorage("hgh.caption.bold") private var bold = false
+    @AppStorage("hgh.caption.handwriting") private var handwriting = false
     @AppStorage("hgh.caption.fill") private var fill = 0xffffff
     @AppStorage("hgh.caption.edge") private var edge = 0
     @AppStorage("hgh.caption.stroke") private var stroke = 1.0
@@ -53,8 +107,10 @@ struct CaptionText: UIViewRepresentable {
     func updateUIView(_ label: UILabel, context: Context) {
         let size = 17 * scale
         // A negative stroke width draws the fill and stroke, in percent of the font size.
+        let system = UIFont.systemFont(ofSize:size,weight:bold ? .bold : .semibold)
+        let font = handwriting ? UIFont(name:bold ? "ChalkboardSE-Bold" : "ChalkboardSE-Regular",size:size) ?? system : system
         label.attributedText = NSAttributedString(string:line, attributes:[
-            .font:UIFont.systemFont(ofSize:size,weight:.semibold),
+            .font:font,
             .foregroundColor:uiColor(fill), .strokeColor:uiColor(edge),
             .strokeWidth: -100 * stroke / size
         ])

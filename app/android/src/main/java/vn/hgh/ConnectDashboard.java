@@ -149,7 +149,6 @@ public final class ConnectDashboard extends Activity {
  }
  private void translate(){
   if(xbox){startActivity(new Intent(this,Xbox.class));return;}
-  if(host.isEmpty()){showMachines();return;}
   startActivity(new Intent(this,Play.class).putExtra("host",host)
     .putExtra("connectDashboard",true).putExtra("translate",true));
  }

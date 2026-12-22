@@ -67,7 +67,30 @@ final class TvSender {
         group.addView(picker);
         return picker;
     }
-    static void settings(Activity owner,LinearLayout group){
+    static void settings(Activity owner,LinearLayout container){
+        TextView state=new TextView(owner);state.setTextSize(17);state.setTextColor(0xff96eaff);
+        container.addView(state);
+        LinearLayout tabs=new LinearLayout(owner);container.addView(tabs);
+        LinearLayout[] pages=new LinearLayout[3];Button[] labels=new Button[3];
+        String[] titles={"Hãng TV","Cài app","Kết nối"};
+        for(int i=0;i<3;i++){
+            pages[i]=new LinearLayout(owner);pages[i].setOrientation(LinearLayout.VERTICAL);container.addView(pages[i]);
+            labels[i]=new Button(owner);labels[i].setAllCaps(false);labels[i].setText(titles[i]);labels[i].setTextSize(13);
+            tabs.addView(labels[i],new LinearLayout.LayoutParams(0,-2,1));
+        }
+        class Steps {
+            void show(int step){
+                for(int i=0;i<3;i++){
+                    pages[i].setVisibility(step==i?View.VISIBLE:View.GONE);
+                    labels[i].setTextColor(step==i?0xffffd581:0xffc4d3eb);
+                }
+            }
+        }
+        Steps stepsUI=new Steps();
+        for(int i=0;i<3;i++){int n=i;labels[i].setOnClickListener(v->stepsUI.show(n));}
+        stepsUI.show(running==null?0:2);
+        LinearLayout group=pages[0];
+        SharedPreferences prefs=SettingsPanel.prefs(owner);
         android.widget.Spinner brand=choice(owner,group,"1 · Chọn TV",new String[]{"Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"});
         android.widget.Spinner mode=choice(owner,group,"2 · Cách hiển thị",new String[]{"Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"});
         String[] steps={"Mở Apps, bật Developer Mode theo model. Nhập Host PC IP của máy chạy Tizen Studio, khởi động lại nếu cần. Lấy IP TV, kết nối Device Manager, cài WGT HGH đã ký cho TV rồi mở ứng dụng.","Bật Developer Mode và Key Server nếu cần. Dùng IP TV và passphrase với webOS CLI trên máy tính, kiểm tra phiên bản webOS, cài IPK HGH tương thích rồi mở ứng dụng.","Trên Android TV 9 trở lên, cài APK HGH TV từ máy tính đã được TV cho phép qua ADB. Mở ứng dụng và cấp quyền hiển thị trên ứng dụng khác nếu có.","Mở trình duyệt hỗ trợ Fetch trên TV.","Dùng đầu nhận tương thích giao thức HGH hoặc chọn trình duyệt."};
@@ -75,11 +98,18 @@ final class TvSender {
         guide.setTextColor(0xfffaf7f2);
         guide.setTextSize(16);
         guide.setPadding(0,16,0,18);
-        group.addView(guide);
+        brand.setSelection(prefs.getInt("tvBrand",0));mode.setSelection(prefs.getInt("tvMethod",0));
+        button(owner,group,"Tiếp tục").setOnClickListener(v->stepsUI.show(1));
+        pages[1].addView(guide);
+        button(owner,pages[1],"Quay lại").setOnClickListener(v->stepsUI.show(0));
+        button(owner,pages[1],"Tiếp tục ghép TV").setOnClickListener(v->stepsUI.show(2));
+        group=pages[2];
         android.widget.AdapterView.OnItemSelectedListener update=new android.widget.AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(android.widget.AdapterView<?> view){}
             public void onItemSelected(android.widget.AdapterView<?> view,View child,int index,long id){
                 int method=mode.getSelectedItemPosition();
+                if(method<0||brand.getSelectedItemPosition()<0)return;
+                prefs.edit().putInt("tvBrand",brand.getSelectedItemPosition()).putInt("tvMethod",method).apply();
                 guide.setText(method==2&&brand.getSelectedItemPosition()==0?"Tizen · Cài WGT đã ký theo hướng dẫn ứng dụng. Nếu TV liệt kê cổng HDMI, chọn cổng có tín hiệu trước khi ghép. TVWindow cần hỗ trợ BEHIND. Chưa xác minh trên TV thật.":method==2?"Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.":"3 · "+(method==0?"Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI.":steps[Math.max(0,brand.getSelectedItemPosition())])+"\n\n4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.");
             }
         };
@@ -121,6 +151,7 @@ final class TvSender {
                         else message+="Đang chờ yêu cầu từ TV…";
                     }
                 }
+                state.setText(paired?"Đã ghép TV":tv==null?"Chưa kết nối TV":"Chờ ghép TV");
                 if(!status.getText().toString().equals(message))status.setText(message);
                 start.setVisibility(tv==null&&!starting?View.VISIBLE:View.GONE);
                 approve.setVisibility(shown!=null?View.VISIBLE:View.GONE);
@@ -372,10 +403,13 @@ final class TvSender {
     }
     static JSONObject payload(SharedPreferences p,String text)throws Exception{
         JSONObject style=new JSONObject()
+                .put("position",p.getInt("tvPosition",2))
+                .put("bold",p.getBoolean("tvBold",true))
+                .put("handwriting",p.getBoolean("tvHandwriting",false))
                 .put("size",Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100)))))
-                .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"captionColor",0)&0xffffff))
-                .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"captionEdge",1)&0xffffff))
-                .put("width",Math.max(0,Math.min(8,p.getInt("captionStroke",1))));
+                .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))&0xffffff))
+                .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvEdge",CaptionView.index(p,"captionEdge",1))&0xffffff))
+                .put("width",Math.max(0,Math.min(8,p.getInt("tvStroke",p.getInt("captionStroke",1)))));
         if(text.codePointCount(0,text.length())>4096)text=text.substring(0,text.offsetByCodePoints(0,4096));
         return new JSONObject().put("text",text).put("style",style);
     }

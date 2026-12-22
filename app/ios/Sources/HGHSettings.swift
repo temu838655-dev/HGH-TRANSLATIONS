@@ -56,7 +56,8 @@ enum GameProfiles {
     }
 }
 
-enum SettingsPage: String, CaseIterable {
+enum SettingsPage: String, CaseIterable, Identifiable {
+    var id: String { rawValue }
     case hub = "Cài đặt", translation = "Cách dịch", voice = "Giọng đọc"
     case recognition = "Nhận diện/OCR"
     case captions = "Phụ đề", profiles = "Hồ sơ game", catalog = "Kho game", tv = "Phụ đề trên TV"
@@ -71,6 +72,8 @@ enum SettingsPage: String, CaseIterable {
     @AppStorage("hgh.engine") private var engine = "local"
     @AppStorage("hgh.context") private var context = 4
     @AppStorage("hgh.bilingual") private var bilingual = false
+    @AppStorage("hgh.position") private var position = 2
+    @AppStorage("hgh.fixed") private var fixed = false
     @AppStorage("hgh.hold") private var hold = 3.0
     @AppStorage("hgh.size") private var scale = 1.0
     @AppStorage("hgh.scan") private var scan = 3
@@ -222,11 +225,23 @@ enum SettingsPage: String, CaseIterable {
     private var captions: some View {
         Group {
             Section {
+                Text("Âm lượng giọng đọc · \(Int((volume*100).rounded()))%")
+                Slider(value:$volume,in:0...1,step:0.05)
+                Text("Vị trí phụ đề")
+                Picker("Vị trí",selection:$position) {
+                    Text("Trên").tag(0)
+                    Text("Giữa").tag(1)
+                    Text("Dưới").tag(2)
+                }.pickerStyle(.segmented)
+                Picker("Thời gian",selection:$fixed) {
+                    Text("Theo phụ đề game").tag(false)
+                    Text("Cố định").tag(true)
+                }.pickerStyle(.segmented)
                 Toggle("Hiện cả câu gốc",isOn:$bilingual)
-                Toggle("Giữ câu đủ lâu để đọc",isOn:Binding(get:{hold > 0},set:{hold = $0 ? 3 : 0}))
-                if hold > 0 {
-                    Toggle("Tự điều chỉnh theo độ dài",isOn:$adaptiveHold)
-                    Text("Giữ tối thiểu · \(Int(hold)) giây")
+                if !fixed { Toggle("Giữ câu đủ lâu để đọc",isOn:Binding(get:{hold > 0},set:{hold = $0 ? 3 : 0})) }
+                if fixed || hold > 0 {
+                    if !fixed { Toggle("Tự điều chỉnh theo độ dài",isOn:$adaptiveHold) }
+                    Text("Thời gian giữ · \(max(2,Int(hold))) giây")
                     Slider(value:$hold,in:2...8,step:1)
                 }
                 Toggle("Thoại cũ",isOn:$historyLine)

@@ -52,6 +52,15 @@ public class CaptionStyleTest {
         p.edit().putInt("tvSize",180).apply();
         assertEquals(180,TvSender.payload(p,"TV").getJSONObject("style").getInt("size"));
         assertEquals(145,p.getInt("size",0));
+        p.edit().putInt("tvColor",5).putInt("tvStroke",2).putInt("tvPosition",0)
+            .putBoolean("tvBold",false).putBoolean("tvHandwriting",true).apply();
+        JSONObject tv=TvSender.payload(p,"TV").getJSONObject("style");
+        assertEquals("#80D4FF",tv.getString("color"));
+        assertEquals(2,tv.getInt("width"));
+        assertEquals(0,tv.getInt("position"));
+        assertFalse(tv.getBoolean("bold"));
+        assertTrue(tv.getBoolean("handwriting"));
+        assertEquals(2,p.getInt("captionColor",-1));
         assertEquals(3,style.getInt("width"));
         assertEquals("#FFE04A",style.getString("color"));
         assertEquals("#000000",style.getString("outline"));

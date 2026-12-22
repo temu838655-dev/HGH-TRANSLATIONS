@@ -6,7 +6,11 @@ import android.media.MediaDataSource;
 final class Spoken {
     private final Play owner;
     private final boolean openAI;
-    private final String game,style;
+    private String game,style;
+    void changeGame(String id){
+        seq++;pending=null;recent.clear();cache.evictAll();
+        game=id;style=SettingsPanel.prefs(owner).getString("style."+id,"natural");
+    }
     private String pending;
     private final java.util.ArrayList<String> recent=new java.util.ArrayList<>();
     // One Spoken instance per game session. Store successful translations only.
@@ -34,6 +38,7 @@ final class Spoken {
     private void startPending(){
         if(sending||closed||pending==null)return;
         String line=pending;
+        final String game=this.game,style=this.style;
         int current=seq;
         pending=null;
         sending=true;

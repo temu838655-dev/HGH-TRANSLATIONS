@@ -21,3 +21,22 @@ test("TV address rejects public, ambiguous and malformed destinations",()=>{
     "http://10.0.0.1:80/path","http://10.0.0.1:80?session=x","http://10.1.1.1"])
     assert.equal(lan(url),false,url)
 })
+
+test("subtitle styles reset on the next update and cannot inject CSS",()=>{
+  const cap={style:{}}
+  let expiry
+  const source=script.slice(script.indexOf("function color("),script.indexOf("function lan("))
+  const draw=new Script(source+";draw").runInNewContext({
+    cap,timer:null,clearTimeout(){},setTimeout(_,delay){expiry=delay}
+  })
+  draw({text:"Câu mới",style:{position:1,bold:false,handwriting:true}})
+  assert.equal(cap.style.top,"50%")
+  assert.equal(cap.style.fontWeight,"normal")
+  assert.equal(cap.style.fontFamily,"cursive")
+  assert.equal(expiry,8000)
+  draw({text:"Câu sau",style:{position:"top",color:"invalid"}})
+  assert.equal(cap.style.bottom,"9%")
+  assert.equal(cap.style.transform,"none")
+  assert.equal(cap.style.fontFamily,"sans-serif")
+  assert.equal(cap.style.color,"#FFFFFF")
+})

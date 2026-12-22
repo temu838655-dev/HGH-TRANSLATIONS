@@ -115,8 +115,17 @@ public class Captions extends Service {
                 String text = data.getString("text").trim();
                 if (text.isEmpty()) clear.run();
                 else {
-                    overlay.show(text.substring(0,Math.min(4096,text.length())),data.optJSONObject("style"));
-                    ui.postDelayed(clear,6000);
+                    JSONObject style=data.optJSONObject("style");
+                    int position=style==null?2:style.optInt("position",2);
+                    WindowManager.LayoutParams layout=(WindowManager.LayoutParams)overlay.getLayoutParams();
+                    int gravity=position==0?Gravity.TOP:position==1?Gravity.CENTER:Gravity.BOTTOM;
+                    if(layout.gravity!=gravity){
+                        layout.gravity=gravity;
+                        layout.y=position==1?0:getResources().getDisplayMetrics().heightPixels/12;
+                        manager.updateViewLayout(overlay,layout);
+                    }
+                    overlay.show(text.substring(0,Math.min(4096,text.length())),style);
+                    ui.postDelayed(clear,8000);
                 }
             }
             ui.postDelayed(poll,350);
@@ -167,6 +176,8 @@ public class Captions extends Service {
         }
         void show(String text, JSONObject style) {
             if (style == null) style = new JSONObject();
+            paint.setTypeface(Typeface.create(style.optBoolean("handwriting",false)?"cursive":"sans-serif",
+                style.optBoolean("bold",true)?Typeface.BOLD:Typeface.NORMAL));
             color = color(style.optString("color"),Color.WHITE);
             outline = color(style.optString("outline"),Color.BLACK);
             stroke = Math.max(0,Math.min(12,style.optInt("width",2)));

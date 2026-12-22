@@ -45,6 +45,7 @@ private struct Monitor: UIViewRepresentable {
         return instance
     }()
     @Published var message = "Bật Remote Play và chọn Liên kết thiết bị trên console."
+    @Published var hasPicture = false
     @Published var active = false
     @Published var busy = false
     @Published private(set) var pairedAddress: String?
@@ -90,6 +91,7 @@ private struct Monitor: UIViewRepresentable {
         let resume = retry
         let profile = handle.map { hgh_recommend($0) }
         stop()
+        message = "Không nhận được hình từ PlayStation. Kiểm tra máy và kết nối mạng."
         guard let resume, autoRetry, attempt < 4 else { return }
         let seconds = 1 << attempt
         attempt += 1
@@ -148,7 +150,7 @@ private struct Monitor: UIViewRepresentable {
             let nextFps = min(Int32(fps), adaptive?.fps ?? Int32(fps))
             let nextRate = adaptive?.kbps ?? Int32(kbps)
             busy = true
-            message = "Đang mở phiên…"
+            message = "Đang kết nối…"
             io.async {
                 let ptr = hgh_open(route, model, Array(data), nextHeight, nextFps, nextRate)
                 DispatchQueue.main.async {
@@ -203,6 +205,7 @@ private struct Monitor: UIViewRepresentable {
             if n == 0 { break }
             lastFrame = Date()
             surface.showFrame(Data(picture.prefix(Int(n))))
+            if !hasPicture { hasPicture = true }
         }
         if Date().timeIntervalSince(lastFrame) > 15 { disconnected() }
     }
@@ -221,6 +224,7 @@ private struct Monitor: UIViewRepresentable {
         touch = 0
         leftStick = .zero; rightStick = .zero
         busy = false
+        hasPicture = false
         active = false
         message = "Đã kết thúc phiên"
     }
@@ -340,6 +344,7 @@ struct PlayView: View {
             Monitor(surface:player.surface)
                 .overlay { ScanEditor(draft:$draft,live:player.live) }
             HStack {
+                Button("Đặt lại") { draft = CGRect(x:0.08,y:0.70,width:0.84,height:0.25) }
                 Button("Hủy") { finishScan(false) }.buttonStyle(.bordered)
                 Spacer()
                 Text("Kéo khung để di chuyển, kéo góc vàng để đổi cỡ.")
@@ -354,6 +359,144 @@ struct PlayView: View {
         if save { player.live.confirmScan(draft) }
         player.live.editingScan = false
         editingScan = false
+    }
+
+    @State private var panel: SettingsPage?
+    @State private var darkScreen = false
+    @State private var savedBrightness: CGFloat = 0.5
+    private func restoreBrightness() {
+        if darkScreen { UIScreen.main.brightness = savedBrightness; darkScreen = false }
+    }
+    private func key(_ title:String,_ symbol:String) -> some View {
+        VStack(spacing:5) {
+            Image(systemName:symbol).font(.title3)
+            Text(title).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
+        }.frame(maxWidth:.infinity,minHeight:54).contentShape(Rectangle())
+    }
+    @State private var showingFrame = false
+    @State private var tvTab = false
+    @AppStorage("hgh.progressive") private var progressive = false
+    @AppStorage("hgh.game") private var currentGame = "default"
+    @AppStorage("hgh.tv.size") private var tvScale = 1.0
+    private var frameTools: some View {
+        Button { showingFrame = true } label: { key("Khung","crop") }
+            .sheet(isPresented:$showingFrame,onDismiss:{ player.live.refreshDisplay() }) {
+                NavigationStack {
+                    Form {
+                        Picker("Chỉnh khung",selection:$tvTab) {
+                            Text("Chỉnh khung").tag(false)
+                            Text("Hiển thị trên TV").tag(true)
+                        }.pickerStyle(.segmented)
+                        if tvTab {
+                            Section("Hiển thị trên TV") {
+                                Text(TvSender.shared.approved ? "Đã ghép TV" : "Chưa ghép TV. Tùy chỉnh vẫn được lưu.")
+                                Text("Cỡ chữ · \(Int((tvScale*100).rounded()))%")
+                                Slider(value:$tvScale,in:0.5...2,step:0.05)
+                                Button("Hiển thị thử") { TvSender.shared.send("HGH Translator · Xin chào, đây là phụ đề mẫu.") }
+                                    .disabled(!TvSender.shared.approved)
+                                NavigationLink("Cài đặt TV") { HGHSettings(page:.tv) }
+                                NavigationLink("Kiểu phụ đề") { HGHSettings(page:.captions) }
+                            }
+                        } else {
+                            Section("Vùng phụ đề") {
+                                if !player.hasPicture { Text("Chưa có hình từ PlayStation.") }
+                                Button("Kéo và thay đổi cỡ khung") {
+                                    showingFrame = false
+                                    draft = player.live.scanArea
+                                    player.live.editingScan = true
+                                    player.live.resetScan()
+                                    editingScan = true
+                                }.disabled(!player.hasPicture)
+                                Button("Đặt lại khung") {
+                                    UserDefaults.standard.removeObject(forKey:"hgh.scanArea")
+                                    player.live.band = 0
+                                }
+                                Text("Kéo góc khung để vừa 2–3 dòng thoại.").font(.footnote)
+                            }
+                            Section("Chữ đọc được trong khung") {
+                                Text(player.live.detected)
+                                Toggle("Chữ hiện dần",isOn:$progressive)
+                                Text("Chờ hai lần đọc trùng nhau trước khi dịch.").font(.footnote)
+                                NavigationLink("Nhận diện chữ") { HGHSettings(page:.recognition) }
+                            }
+                        }
+                    }.scrollContentBackground(.hidden).background(Color(red:0.03,green:0.13,blue:0.25))
+                    .navigationTitle("Chỉnh khung")
+                    .toolbar { Button("Xong") { showingFrame = false } }
+                }.tint(.yellow).presentationDetents([.large])
+            }
+    }
+    private var voiceTools: some View {
+        Menu {
+            Button("Giọng nhân vật") { panel = .profiles }
+            Button(player.muted ? "Bật tiếng game trên điện thoại" : "Tắt tiếng game trên điện thoại") {
+                muted.toggle(); player.muted = muted
+            }
+            Text("Chưa hỗ trợ đọc trên loa TV")
+            Button("Đọc trên điện thoại") { player.live.setSpeech(true) }
+            Button("Tắt đọc") { player.live.setSpeech(false) }
+            Button("Cài đặt giọng đọc") { panel = .voice }
+        } label: { key("Giọng","speaker.wave.2") }
+    }
+    private var translationTools: some View {
+        HStack(spacing:0) {
+            frameTools
+            Button { panel = .captions } label: { key("Chữ","textformat.size") }
+            Button { panel = .tv } label: { key("TV","tv") }
+            voiceTools
+            Button {
+                savedBrightness = UIScreen.main.brightness
+                UIScreen.main.brightness = 0.01
+                darkScreen = true
+            } label: { key("Tắt màn","moon") }
+            Button { panel = .hub } label: { key("Cài đặt","gearshape") }
+        }.foregroundStyle(Color.yellow).padding(6)
+            .background(Color(red:0.06,green:0.19,blue:0.34),in:RoundedRectangle(cornerRadius:22))
+    }
+    private var tvSession: some View {
+        VStack(spacing:10) {
+            HStack {
+                Button { dismiss() } label: { Image(systemName:"chevron.left").frame(width:44,height:44) }
+                Button(GameProfiles.title(currentGame)) { panel = .catalog }.lineLimit(1)
+                Spacer()
+                Menu("Vùng quét") {
+                    Button("Phụ đề dưới"){ player.live.band = 0 }
+                    Button("Giữa"){ player.live.band = 1 }
+                    Button("Trên"){ player.live.band = 2 }
+                    Button("Toàn màn hình"){ player.live.band = 3 }
+                    Button("Menu"){ player.live.band = 4 }
+                }
+                Text((player.hasPicture ? "● " : "○ ") + (ps5 ? "PS5" : "PS4")).font(.caption.bold())
+            }.padding(.trailing,10).foregroundStyle(.white)
+            ZStack {
+                if player.active { monitor(portrait:true).opacity(player.hasPicture ? 1 : 0) }
+                if !player.hasPicture {
+                    ScrollView {
+                        VStack(spacing:14) {
+                            Image("PocketPad").resizable().scaledToFit().frame(height:96)
+                            if player.busy || player.active {
+                                ProgressView().tint(.cyan)
+                                Text(player.active ? "Đang chờ hình…" : player.message).font(.headline)
+                            } else {
+                                Text(player.message).font(.headline)
+                                Text("Kiểm tra Wi-Fi, địa chỉ máy và quyền Mạng cục bộ.").font(.callout)
+                                Button("Thử lại") { connect(false) }.buttonStyle(.borderedProminent)
+                                Button("Đổi máy hoặc ghép nối") { dismiss() }
+                            }
+                        }.padding(20).frame(maxWidth:.infinity)
+                            .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:24))
+                    }.frame(maxHeight:330).padding(.horizontal,18)
+                }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            if !player.hasPicture { Text("Đang đợi câu thoại…").padding(12) }
+            translationTools
+        }.padding(10).background(Color(red:0.02,green:0.08,blue:0.18).ignoresSafeArea())
+        .overlay {
+            if darkScreen {
+                Color.black.ignoresSafeArea().onTapGesture { restoreBrightness() }.accessibilityLabel("Chạm để bật lại")
+            }
+        }
+        .sheet(item:$panel,onDismiss:{ player.live.refreshDisplay() }) { item in HGHSettings(page:item) }
     }
 
     private var gameplay: some View {
@@ -378,7 +521,10 @@ struct PlayView: View {
 
     var body: some View {
         ZStack {
-            if player.active {
+            if translateNow {
+                if editingScan { scanEditor }
+                else { tvSession }
+            } else if player.active {
                 gameplay
             } else {
                 NavigationStack {
@@ -411,14 +557,18 @@ struct PlayView: View {
             }
         }.preferredColorScheme(.dark)
         .onAppear {
+            if translateNow && !autoStart { player.message = "Chọn và ghép PlayStation trước khi dịch." }
             guard autoStart, !startedTranslation else { return }
             startedTranslation = true
             if player.live.source == "off" { player.live.source = "en" }
             showPad = !translateNow
             connect(false)
         }
-        .onDisappear { player.stop() }
-        .onChange(of: phase) { value in if value == .background { player.stop() } }
+        .onChange(of:player.active) { active in
+            if !active { restoreBrightness(); finishScan(false) }
+        }
+        .onDisappear { restoreBrightness(); player.stop() }
+        .onChange(of: phase) { value in if value == .background { restoreBrightness(); player.stop() } }
     }
 }
 
