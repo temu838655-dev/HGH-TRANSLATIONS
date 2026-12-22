@@ -103,14 +103,17 @@ button{background:#ffca73;color:#091426;font-weight:bold}
   }
   function color(v,d){return /^#[0-9a-f]{6}$/i.test(v)?v:d;}
   function draw(data){
-    var style=data.style||{}, w=Math.min(8,Math.max(0,Number(style.width)));
-    if(isNaN(w))w=2;
-    cap.style.fontSize=(24*Math.max(50,Math.min(300,Number(style.size)||100))/100)+'px';
+    var style=data.style && typeof data.style==='object'?data.style:{}, w=Math.min(8,Math.max(0,Number(style.width)));
+    if(!isFinite(w))w=2;
+    var size=Number(style.size);
+    if(!isFinite(size))size=100;
+    cap.style.fontSize=(24*Math.max(50,Math.min(300,size||100))/100)+'px';
     cap.style.color=color(style.color,'#FFFFFF');
     cap.style.webkitTextStroke=w+'px '+color(style.outline,'#000000');
     cap.style.paintOrder='stroke fill';
-    cap.textContent=data.text;
     clearTimeout(timer);
+    cap.textContent=data.text.slice(0,2000);
+    if(!cap.textContent)return;
     timer=setTimeout(function(){cap.textContent='';},6000);
   }
   function lan(url){
@@ -152,7 +155,7 @@ button{background:#ffca73;color:#091426;font-weight:bold}
           tip('Đã ghép · Nhấn OK để ngắt kết nối');
           if(state.source)video(state,state.source);
         }
-        if(typeof data.seq!=='number'||typeof data.text!=='string')throw Error();
+        if(typeof data.seq!=='number'||!isFinite(data.seq)||typeof data.text!=='string')throw Error();
         if(state.seq!==data.seq){state.seq=data.seq;draw(data);}
       }else if(ready || data.ready!==false)throw Error();
       state.poll=setTimeout(function(){update(state);},350);
