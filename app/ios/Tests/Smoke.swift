@@ -22,7 +22,10 @@ final class Smoke: XCTestCase {
         let key = app.secureTextFields["geminiKey"]
         if !key.exists { app.swipeUp() }
         XCTAssertTrue(key.waitForExistence(timeout:5))
-        XCTAssertFalse(app.buttons["Lưu khóa"].isEnabled)
+        let save = app.buttons["Lưu khóa"]
+        if !save.exists { app.swipeUp() }
+        XCTAssertTrue(save.waitForExistence(timeout:5))
+        XCTAssertFalse(save.isEnabled)
         app.swipeDown()
         app.buttons["Dịch máy"].tap()
     }
@@ -95,18 +98,9 @@ final class Smoke: XCTestCase {
     func testLocalCatalog() {
         let app = XCUIApplication()
         app.launch()
-        let play = app.buttons["Ghép và chơi PS4 / PS5"]
-        XCTAssertTrue(play.waitForExistence(timeout:20))
-        if !play.isHittable { app.swipeUp() }
-        play.tap()
-        let legacy = app.buttons["legacyPlaySettings"]
-        XCTAssertTrue(legacy.waitForExistence(timeout:10))
-        legacy.tap()
-        let link = app.buttons["gameCatalog"]
-        for _ in 0..<10 {
-            if link.isHittable { break }
-            app.swipeUp()
-        }
+        let link = app.buttons["Kho game"]
+        XCTAssertTrue(link.waitForExistence(timeout:20))
+        if !link.isHittable { app.swipeUp() }
         XCTAssertTrue(link.isHittable)
         link.tap()
         let search = app.textFields["gameSearch"]

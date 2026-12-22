@@ -21,7 +21,7 @@ final class SettingsPanel {
         .93f,.88f,.86f,1.10f,1.06f,.91f,1.12f,.95f,1.14f,.98f,1.05f,
         .89f,1.09f,.92f,1.07f,1.13f,.87f};
     private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","siblings","gritty","western","podcast","narration","news","study","humorous","custom"};
-    private static final int GOLD=0xffffd48c, INK=0xff06162e, WHITE=0xfff8f6f2;
+    private static final int GOLD=0xffd9b675, INK=0xff09090c, SURFACE=0xff141419, BORDER=0x26ffffff, WHITE=0xfff4f2ed, SUB=0xff9b9a9f;
     private final Activity owner;
     private final Dialog sheet;
     private final LinearLayout stack;
@@ -51,7 +51,7 @@ final class SettingsPanel {
         stack.setPadding(dp(18),dp(18),dp(18),dp(48));
         scroll.addView(stack);
         sheet.setContentView(scroll);
-        sheet.setOnDismissListener(d->{generation++;if(sample!=null)sample.release();if(preview!=null){preview.shutdown();preview=null;}});
+        sheet.setOnDismissListener(d->{generation++;if(sample!=null){sample.release();sample=null;}if(preview!=null){preview.shutdown();preview=null;}});
         String name;
         switch(page){
             case "voice":name="Giọng đọc";break;
@@ -65,12 +65,15 @@ final class SettingsPanel {
         }
         LinearLayout header=new LinearLayout(owner);
         header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
-        ImageView icon=new ImageView(owner);icon.setImageResource(R.drawable.pocket);
-        header.addView(icon,new LinearLayout.LayoutParams(dp(50),dp(50)));
-        TextView title=label(name,23,WHITE);title.setTypeface(Typeface.DEFAULT_BOLD);
+        ImageView icon=new ImageView(owner);icon.setImageResource(R.drawable.hghmark);
+        GradientDrawable iconBg=new GradientDrawable();iconBg.setCornerRadius(dp(10));iconBg.setColor(0xff000000);
+        iconBg.setStroke(Math.max(1,dp(1)/2),0x59d9b675);icon.setBackground(iconBg);icon.setClipToOutline(true);
+        LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(36),dp(36));iconLp.rightMargin=dp(12);
+        header.addView(icon,iconLp);
+        TextView title=label(name,20,WHITE);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        TextView done=label("Xong",17,GOLD);
-        done.setMinimumHeight(dp(48));done.setGravity(Gravity.CENTER);
+        TextView done=label("Xong",16,GOLD);
+        done.setMinimumHeight(dp(44));done.setGravity(Gravity.CENTER);
         done.setOnClickListener(v->sheet.dismiss());header.addView(done);
         switch(page){
             case "voice":voice();break;
@@ -94,20 +97,20 @@ final class SettingsPanel {
         v.setPadding(dp(4),dp(9),dp(4),dp(9));return v;
     }
     private void card(String title){
-        TextView tag=label(title,14,0xff75e2ff);tag.setLetterSpacing(.09f);tag.setPadding(dp(6),dp(23),0,dp(8));stack.addView(tag);
-        group=new LinearLayout(owner);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(8),dp(14),dp(8));
-        GradientDrawable shape=new GradientDrawable();shape.setColor(0xff10345a);shape.setCornerRadius(dp(21));shape.setStroke(dp(1),0xff287bae);
+        TextView tag=label(title,12,SUB);tag.setLetterSpacing(.08f);tag.setPadding(dp(6),dp(22),0,dp(8));stack.addView(tag);
+        group=new LinearLayout(owner);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(8),dp(14),dp(10));
+        GradientDrawable shape=new GradientDrawable();shape.setColor(SURFACE);shape.setCornerRadius(dp(14));shape.setStroke(Math.max(1,dp(1)/2),BORDER);
         group.setBackground(shape);stack.addView(group);
     }
-    private void help(String text){group.addView(label(text,14,0xffc4e5ff));}
+    private void help(String text){group.addView(label(text,13,SUB));}
     private void action(String name,Runnable run){
-        TextView row=label(name,17,GOLD);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(49));
+        TextView row=label(name,15,GOLD);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(48));
         row.setOnClickListener(v->run.run());group.addView(row);
     }
     private void link(String label,String page){action(label+"   ›",()->show(owner,page));}
     private Switch toggle(String text,String key,boolean fallback){
-        Switch row=new Switch(owner);row.setText(text);row.setTextSize(16);row.setTextColor(WHITE);row.setMinHeight(dp(52));row.setSwitchPadding(dp(10));
-        row.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{GOLD,0xff65656a}));
+        Switch row=new Switch(owner);row.setText(text);row.setTextSize(15);row.setTextColor(WHITE);row.setMinHeight(dp(48));row.setSwitchPadding(dp(10));
+        row.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{GOLD,0xff3a3a40}));
         row.setChecked(p.getBoolean(key,fallback));row.setOnCheckedChangeListener((v,on)->p.edit().putBoolean(key,on).apply());
         group.addView(row);return row;
     }
@@ -234,6 +237,7 @@ final class SettingsPanel {
                     });
                 }catch(Exception e){
                     owner.runOnUiThread(()->{
+                        if(owner.isFinishing()||owner.isDestroyed())return;
                         list.setEnabled(true);
                         if(sheet.isShowing())toast("Không lấy được model. Kiểm tra mạng, khóa và hạn mức.");
                     });
@@ -254,7 +258,7 @@ final class SettingsPanel {
                 String result=change==null?"":change.call();
                 List<GeminiKeys.Summary> list=keys.summaries();
                 owner.runOnUiThread(()->{
-                    if(!sheet.isShowing())return;
+                    if(owner.isFinishing()||owner.isDestroyed()||!sheet.isShowing())return;
                     rows.removeAllViews();
                     int index=0;
                     for(GeminiKeys.Summary item:list){
@@ -277,7 +281,7 @@ final class SettingsPanel {
             }catch(Exception error){
                 String message=error instanceof IllegalStateException?"Đã lưu đủ 8 khóa. Hãy xóa một khóa trước khi thêm.":
                         "Không thể cập nhật khóa. Kiểm tra Android Keystore.";
-                owner.runOnUiThread(()->{if(sheet.isShowing())status.setText(message);});
+                owner.runOnUiThread(()->{if(!owner.isFinishing()&&!owner.isDestroyed()&&sheet.isShowing())status.setText(message);});
             }
         });
     }
@@ -592,5 +596,5 @@ final class SettingsPanel {
         choose(CaptionView.NAMES,CaptionView.index(p,"tvColor",CaptionView.index(p,"captionColor",0)),n->p.edit().putInt("tvColor",n).apply());
         slider("Cỡ chữ trên TV","tvSize",50,200,p.getInt("size",100),"%");
     }
-    private void toast(String message){Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}
+    private void toast(String message){if(!owner.isFinishing()&&!owner.isDestroyed())Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}
 }

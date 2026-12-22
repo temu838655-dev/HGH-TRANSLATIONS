@@ -49,8 +49,7 @@ public class SmokeTest {
  }
  @Test public void videoAndOCR() throws Exception {
     awaitLayout(true);
-    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(scrollTo(),click());
+    start.getScenario().onActivity(home->home.startActivity(new android.content.Intent(home,Play.class)));
     onView(withText("Thử H.264 và Vietsub")).perform(scrollTo(),click());
     for(int i=0;i<60;i++){
         java.util.concurrent.atomic.AtomicBoolean seen=new java.util.concurrent.atomic.AtomicBoolean();
@@ -84,8 +83,7 @@ public class SmokeTest {
     awaitLayout(true);
  }
  @Test public void cloudTranslationIsOptIn(){
-    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
-    onView(withText("⚙  Thiết lập chơi và thử H.264")).perform(scrollTo(),click());
+    start.getScenario().onActivity(home->home.startActivity(new android.content.Intent(home,Play.class)));
     androidx.test.espresso.ViewInteraction provider=onView(withTagValue(is((Object)"psTranslationProvider")));
     provider.check(matches(withSpinnerText("Dịch trên máy")));
     for(String choice:new String[]{"Gửi chữ OCR tới Gemini","Gửi chữ OCR tới OpenAI","Dịch trên máy"}){

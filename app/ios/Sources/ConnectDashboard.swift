@@ -37,7 +37,10 @@ struct ConnectDashboard: View {
     @State private var scanBusy = false
     @State private var scanMessage = ""
 
-    private let gold = Color(red:1,green:0.79,blue:0.42)
+    private let gold = Color(red: 0.85, green: 0.71, blue: 0.46)
+    private let ink = Color(red: 0.086, green: 0.071, blue: 0.043)
+    private let surfaceColor = Color(red: 0.078, green: 0.078, blue: 0.098)
+    private let obsidian = Color(red: 0.035, green: 0.035, blue: 0.047)
     private enum Panel: String, Identifiable {
         case machines, phone, catalog, tv
         var id: String { rawValue }
@@ -69,23 +72,23 @@ struct ConnectDashboard: View {
         content()
             .padding(16)
             .frame(maxWidth:.infinity,alignment:.leading)
-            .background(Color(red:0.06,green:0.2,blue:0.36),in:RoundedRectangle(cornerRadius:23))
-            .overlay(RoundedRectangle(cornerRadius:23).stroke(gold.opacity(0.17)))
+            .background(surfaceColor.opacity(0.92),in:RoundedRectangle(cornerRadius:16,style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:16,style:.continuous).stroke(Color.white.opacity(0.11),lineWidth:0.8))
     }
     private func line(_ title:String,_ subtitle:String,_ symbol:String,action:@escaping ()->Void) -> some View {
         Button(action:action) {
-            HStack(spacing:14) {
-                Image(systemName:symbol).font(.title2).foregroundStyle(gold)
-                    .frame(width:44,height:44).background(gold.opacity(0.10),in:Circle())
-                VStack(alignment:.leading,spacing:5) {
-                    Text(title).font(.headline).foregroundStyle(.white)
-                    Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.67)).lineLimit(2)
+            HStack(spacing:12) {
+                Image(systemName:symbol).font(.title3).foregroundStyle(gold)
+                    .frame(width:38,height:38).background(gold.opacity(0.10),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+                VStack(alignment:.leading,spacing:3) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.62)).lineLimit(2)
                 }
                 Spacer(minLength:0)
-                Image(systemName:"chevron.right").foregroundStyle(.white.opacity(0.7))
-            }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
-                .background(Color(red:0.06,green:0.2,blue:0.36),in:RoundedRectangle(cornerRadius:22))
-                .overlay(RoundedRectangle(cornerRadius:22).stroke(.white.opacity(0.13)))
+                Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.5))
+            }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
+                .background(surfaceColor.opacity(0.92),in:RoundedRectangle(cornerRadius:14,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:14,style:.continuous).stroke(Color.white.opacity(0.11),lineWidth:0.8))
         }.buttonStyle(.plain)
     }
     private func choice(_ title:String,_ detail:String,_ symbol:String,_ value:String) -> some View {
@@ -120,7 +123,8 @@ struct ConnectDashboard: View {
             if scanBusy { ProgressView("Đang tìm máy…") }
             ForEach(scanMessage.components(separatedBy:"\n"),id:\.self) { result in
                 let host = String(result.split(separator:" ").first ?? "")
-                if host.split(separator:".").count == 4 {
+                var addr = in_addr()
+                if inet_pton(AF_INET, host, &addr) == 1 {
                     Button(result) { ip = host; step = 2 }
                 } else if !result.isEmpty { Text(result).font(.footnote) }
             }
@@ -250,81 +254,85 @@ struct ConnectDashboard: View {
 
     var body: some View {
         ZStack {
-            Image("HGHBackdrop").resizable().scaledToFill().ignoresSafeArea()
-            Color(red:0.03,green:0.10,blue:0.22).opacity(0.77).ignoresSafeArea()
+            Image("HGHBackdrop").resizable().scaledToFill().opacity(0.45).ignoresSafeArea()
+            obsidian.opacity(0.84).ignoresSafeArea()
             ScrollView {
             VStack(spacing:0) {
                 HStack {
                     Button { dismiss() } label: {
-                        Image(systemName:"chevron.left").font(.title2.bold())
-                            .frame(width:48,height:48)
-                            .background(Color(white:0.19),in:Circle())
+                        Image(systemName:"chevron.left").font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(width:40,height:40)
+                            .background(surfaceColor,in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                            .overlay(RoundedRectangle(cornerRadius:12,style:.continuous).stroke(Color.white.opacity(0.11),lineWidth:0.8))
                     }
                     Spacer()
-                    Text("Kết nối").font(.title3.bold())
+                    Text("Kết nối").font(.headline).foregroundStyle(.white)
                     Spacer()
-                    Color.clear.frame(width:48,height:48)
-                }.padding(.horizontal,18).padding(.top,8)
+                    Color.clear.frame(width:40,height:40)
+                }.padding(.horizontal,16).padding(.top,8)
                 Spacer(minLength:20)
-                Image("PocketPad").resizable().scaledToFit()
-                    .frame(width:140,height:140)
-                    .clipShape(RoundedRectangle(cornerRadius:30))
-                    .overlay(RoundedRectangle(cornerRadius:30).stroke(gold.opacity(0.9),lineWidth:1.5))
-                    .shadow(color:gold.opacity(0.25),radius:18)
+                Image("HGHMark").resizable().scaledToFit()
+                    .frame(width:72,height:72)
+                    .clipShape(RoundedRectangle(cornerRadius:18,style:.continuous))
+                    .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).stroke(gold.opacity(0.38),lineWidth:0.8))
                 HStack(spacing:3) {
                     Button { playStation = true; refresh(); scan() } label: {
-                        Text("PS4/PS5").font(.title3.bold()).foregroundStyle(playStation ? .black : .white)
-                            .frame(maxWidth:.infinity,minHeight:47)
-                            .background(playStation ? gold : Color.clear,in:Capsule())
+                        Text("PS4 / PS5").font(.subheadline.weight(.semibold)).foregroundStyle(playStation ? ink : Color.white.opacity(0.65))
+                            .frame(maxWidth:.infinity,minHeight:38)
+                            .background(playStation ? gold : Color.clear,in:RoundedRectangle(cornerRadius:8,style:.continuous))
                     }
                     Button { playStation = false; refresh() } label: {
-                        Text("Xbox").font(.title3.bold()).foregroundStyle(!playStation ? .black : .white)
-                            .frame(maxWidth:.infinity,minHeight:47)
-                            .background(!playStation ? gold : Color.clear,in:Capsule())
+                        Text("Xbox").font(.subheadline.weight(.semibold)).foregroundStyle(!playStation ? ink : Color.white.opacity(0.65))
+                            .frame(maxWidth:.infinity,minHeight:38)
+                            .background(!playStation ? gold : Color.clear,in:RoundedRectangle(cornerRadius:8,style:.continuous))
                     }
                 }
-                .padding(4).background(Color(white:0.19),in:Capsule())
-                .frame(width:230).padding(.top,18)
+                .padding(3).background(Color(red:0.05,green:0.05,blue:0.067),in:RoundedRectangle(cornerRadius:11,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:11,style:.continuous).stroke(Color.white.opacity(0.1),lineWidth:0.8))
+                .frame(width:240).padding(.top,20)
                 if playStation {
-                    if scanBusy { ProgressView("Đang tìm PlayStation…") }
+                    if scanBusy { ProgressView("Đang tìm PlayStation…").padding(.top,12) }
                     else {
-                        Button("Dò lại trên Wi-Fi", action:scan).foregroundStyle(gold)
-                        Button(scanMessage) { panel = .machines }.foregroundStyle(.white)
+                        Button("Dò lại trên Wi-Fi", action:scan).font(.subheadline.weight(.medium)).foregroundStyle(gold).padding(.top,12)
+                        if !scanMessage.isEmpty {
+                            Button(scanMessage) { panel = .machines }.font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.top,4)
+                        }
                     }
                 }
-                VStack(spacing:11) {
+                VStack(spacing:10) {
                     line(playStation ? "Ghép nối máy" : "Kết nối Xbox",
                          playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : (connectedRecord ? "Đã ghép · " : "Địa chỉ · ") + ip) : "Tìm máy qua tài khoản Microsoft",
                          "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
-                    line("Game đang chơi",GameProfiles.title(game),"gamecontroller.fill") { panel = .catalog }
+                    line("Game đang chơi",GameProfiles.title(game),"folder") { panel = .catalog }
                     HStack(spacing:10) {
                         Button {
                             if !playStation { xbox = true }
                             else { translateNow = true; play = true }
                         } label: {
-                            VStack(spacing:3) {
-                                Label("Dịch khi chơi TV",systemImage:"captions.bubble.fill").font(.headline)
-                                Text("Phụ đề hiện trên điện thoại").font(.subheadline)
-                            }.foregroundStyle(.black).frame(maxWidth:.infinity,minHeight:67)
-                                .background(gold,in:Capsule())
+                            VStack(spacing:2) {
+                                Label("Dịch khi chơi TV",systemImage:"captions.bubble.fill").font(.subheadline.weight(.semibold))
+                                Text("Phụ đề hiện trên điện thoại").font(.caption)
+                            }.foregroundStyle(ink).frame(maxWidth:.infinity,minHeight:60)
+                                .background(gold,in:RoundedRectangle(cornerRadius:12,style:.continuous))
                         }
                         Button { panel = .tv } label: {
                             VStack(spacing:3) {
-                                Image(systemName:"tv").font(.title2)
-                                Text("Kết nối TV").font(.caption.bold())
-                            }.foregroundStyle(gold).frame(width:90,height:67)
-                                .background(Color.black.opacity(0.65),in:RoundedRectangle(cornerRadius:20))
-                                .overlay(RoundedRectangle(cornerRadius:20).stroke(gold.opacity(0.6)))
+                                Image(systemName:"tv").font(.title3)
+                                Text("Kết nối TV").font(.caption.weight(.semibold))
+                            }.foregroundStyle(gold).frame(width:92,height:60)
+                                .background(surfaceColor.opacity(0.92),in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                                .overlay(RoundedRectangle(cornerRadius:12,style:.continuous).stroke(gold.opacity(0.32),lineWidth:0.8))
                         }
                     }
                     Button { if playStation { panel = .phone } else { xbox = true } } label: {
-                        Label("Chơi trên điện thoại",systemImage:"gamecontroller.fill")
-                            .font(.title3).foregroundStyle(.white)
-                            .frame(maxWidth:.infinity,minHeight:59)
-                            .background(Color.black.opacity(0.65),in:Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.2)))
+                        Label("Chơi trên điện thoại",systemImage:"gamecontroller")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .frame(maxWidth:.infinity,minHeight:50)
+                            .background(surfaceColor.opacity(0.92),in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                            .overlay(RoundedRectangle(cornerRadius:12,style:.continuous).stroke(Color.white.opacity(0.11),lineWidth:0.8))
                     }
-                }.padding(.horizontal,16).padding(.bottom,20)
+                }.padding(.horizontal,16).padding(.top,16).padding(.bottom,24)
             }
             }
         }

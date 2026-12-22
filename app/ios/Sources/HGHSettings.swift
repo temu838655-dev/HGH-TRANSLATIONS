@@ -135,13 +135,15 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         } else {
             Form {
                 if [.translation,.profiles,.captions,.voice,.recognition].contains(item) {
-                    HStack(spacing:14) {
-                        Image("PocketPad").resizable().scaledToFit().frame(width:60,height:60)
-                        VStack(alignment:.leading) {
-                            Text("HGH Translator").foregroundStyle(.cyan).font(.headline)
-                            Text(GameProfiles.title(live.game)).font(.subheadline)
+                    HStack(spacing:12) {
+                        Image("HGHMark").resizable().scaledToFill().frame(width:40,height:40)
+                            .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
+                            .overlay(RoundedRectangle(cornerRadius:10,style:.continuous).stroke(Color(red:0.85,green:0.71,blue:0.46).opacity(0.38),lineWidth:0.8))
+                        VStack(alignment:.leading,spacing:2) {
+                            Text("HGH Translator").foregroundStyle(Color(red:0.85,green:0.71,blue:0.46)).font(.subheadline.weight(.semibold))
+                            Text(GameProfiles.title(live.game)).font(.caption).foregroundStyle(.secondary)
                         }
-                    }.listRowBackground(Color(red:0.06,green:0.22,blue:0.39))
+                    }.listRowBackground(Color(red:0.078,green:0.078,blue:0.098))
                 }
                 switch item {
                 case .hub: hub

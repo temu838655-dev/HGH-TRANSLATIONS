@@ -473,9 +473,11 @@ struct PlayView: View {
                 if !player.hasPicture {
                     ScrollView {
                         VStack(spacing:14) {
-                            Image("PocketPad").resizable().scaledToFit().frame(height:96)
+                            Image("HGHMark").resizable().scaledToFill().frame(width:64,height:64)
+                                .clipShape(RoundedRectangle(cornerRadius:16,style:.continuous))
+                                .overlay(RoundedRectangle(cornerRadius:16,style:.continuous).stroke(Color(red:0.85,green:0.71,blue:0.46).opacity(0.38),lineWidth:0.8))
                             if player.busy || player.active {
-                                ProgressView().tint(.cyan)
+                                ProgressView().tint(Color(red:0.85,green:0.71,blue:0.46))
                                 Text(player.active ? "Đang chờ hình…" : player.message).font(.headline)
                             } else {
                                 Text(player.message).font(.headline)

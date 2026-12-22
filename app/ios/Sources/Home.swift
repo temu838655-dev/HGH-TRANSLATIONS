@@ -7,9 +7,13 @@ private enum DashboardPage: String, Identifiable {
     var id: String { rawValue }
 }
 
-private let sun = Color(red: 1, green: 0.79, blue: 0.41)
+private let sun = Color(red: 0.85, green: 0.71, blue: 0.46)
+private let ink = Color(red: 0.086, green: 0.071, blue: 0.043)
+private let surface = Color(red: 0.078, green: 0.078, blue: 0.098)
+private let obsidian = Color(red: 0.035, green: 0.035, blue: 0.047)
+private let mutedText = Color(red: 0.61, green: 0.60, blue: 0.62)
 private let goldSurface = LinearGradient(
-    colors: [Color(red: 1, green: 0.93, blue: 0.73), sun, Color(red: 0.95, green: 0.58, blue: 0.18)],
+    colors: [Color(red: 0.91, green: 0.80, blue: 0.58), sun, Color(red: 0.76, green: 0.61, blue: 0.35)],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 
 private struct DarkMetal: ViewModifier {
@@ -17,26 +21,9 @@ private struct DarkMetal: ViewModifier {
     let lit: Bool
     func body(content: Content) -> some View {
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let highlight = LinearGradient(
-            stops: [.init(color: sun.opacity(lit ? 1 : 0.8), location: 0),
-                    .init(color: .white.opacity(0.14), location: 0.31),
-                    .init(color: .white.opacity(0.08), location: 0.65),
-                    .init(color: sun.opacity(lit ? 0.93 : 0.5), location: 1)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
         content
-            .background {
-                ZStack {
-                    LinearGradient(colors: [Color(red:0.06,green:0.24,blue:0.43), Color(red:0.03,green:0.09,blue:0.19)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    RadialGradient(colors: [sun.opacity(lit ? 0.23 : 0.13), .clear],
-                                   center: .topLeading, startRadius: 0, endRadius: 112)
-                    RadialGradient(colors: [sun.opacity(lit ? 0.14 : 0.06), .clear],
-                                   center: .bottomTrailing, startRadius: 0, endRadius: 90)
-                }.clipShape(outline)
-            }
-            .overlay(outline.strokeBorder(highlight, lineWidth: lit ? 1.4 : 1))
-            .shadow(color: .black.opacity(0.45), radius: 7, y: 4)
-            .shadow(color: sun.opacity(lit ? 0.14 : 0.04), radius: 10)
+            .background(surface.opacity(lit ? 0.94 : 0.88), in: outline)
+            .overlay(outline.strokeBorder(lit ? sun.opacity(0.32) : Color.white.opacity(0.11), lineWidth: 0.8))
     }
 }
 
@@ -44,8 +31,8 @@ private struct DashboardButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(configuration.isPressed ? 0.973 : 1)
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
@@ -80,44 +67,49 @@ struct Home: View {
     }
     private func shortcut(_ title:String,_ symbol:String,_ route:DashboardPage) -> some View {
         Button { sheet = route } label: {
-            VStack {
-                Image(systemName:symbol).font(.title2).frame(width:54,height:54)
-                    .background(Color(red:0.04,green:0.21,blue:0.39),in:Circle())
-                    .overlay(Circle().stroke(.cyan.opacity(0.65)))
-                Text(title).font(.subheadline.bold())
-            }.frame(maxWidth:.infinity).foregroundStyle(.white)
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.subheadline.weight(.medium)).foregroundStyle(sun)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .modifier(DarkMetal(radius: 12, lit: false))
         }
     }
     private var hero: some View {
-        VStack(spacing:12) {
-            VStack {
-                HStack {
-                    Text(nickname.isEmpty ? "Đặt tên của bạn" : nickname).font(.title3.bold())
-                    Spacer()
-                    Button("Sửa tên") { draft = nickname; rename = true }.foregroundStyle(sun).frame(minHeight:44)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image("HGHMark").resizable().scaledToFill()
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(sun.opacity(0.38), lineWidth: 0.8))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(nickname.isEmpty ? "Đặt tên của bạn" : nickname).font(.headline).foregroundStyle(.white)
+                    Button(summary + "  ›") { before = true }.font(.caption).foregroundStyle(sun)
                 }
-                ProgressView(value:Double(2-missing),total:2).tint(.cyan)
-            }.padding(16).modifier(DarkMetal(radius:22,lit:false))
-            Button(summary + "  ›") { before = true }.foregroundStyle(sun).frame(minHeight:44)
-            ZStack {
-                Ellipse().stroke(.cyan.opacity(0.7)).frame(height:84)
-                HStack(spacing:0) {
-                    shortcut("Phụ đề TV","tv",.tv)
-                    Button { before = true } label: {
-                        Image("PocketPad").resizable().scaledToFit().frame(maxWidth:156).shadow(color:.cyan.opacity(0.5),radius:16)
-                    }.accessibilityLabel("Bắt đầu dịch")
-                    shortcut("Dịch video","play.rectangle.fill",.video)
-                }
+                Spacer()
+                Button("Sửa tên") { draft = nickname; rename = true }.font(.subheadline).foregroundStyle(mutedText).frame(minHeight: 40)
             }
-            Button("Bắt đầu dịch") { before = true }.font(.largeTitle.bold()).foregroundStyle(.white)
-            Text("Dịch và thuyết minh tiếng Việt").foregroundStyle(.cyan)
-        }.padding(.vertical,10)
-        .alert("Tên người chơi",isPresented:$rename) {
-            TextField("Tên của bạn",text:$draft)
-            Button("Lưu") { nickname = String(draft.trimmingCharacters(in:.whitespacesAndNewlines).prefix(26)) }
-            Button("Hủy",role:.cancel) {}
+            ProgressView(value: Double(2 - missing), total: 2).tint(sun)
+            Button { before = true } label: {
+                Text("Bắt đầu dịch").font(.headline).foregroundStyle(ink)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(goldSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            HStack(spacing: 10) {
+                shortcut("Phụ đề TV", "tv", .tv)
+                shortcut("Dịch video", "play.rectangle.fill", .video)
+            }
         }
-        .sheet(isPresented:$before,onDismiss:{
+        .padding(16)
+        .modifier(DarkMetal(radius: 16, lit: false))
+        .padding(.vertical, 4)
+        .alert("Tên người chơi", isPresented: $rename) {
+            TextField("Tên của bạn", text: $draft)
+            Button("Lưu") { nickname = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(26)) }
+            Button("Hủy", role: .cancel) {}
+        }
+        .sheet(isPresented: $before, onDismiss: {
             if openConnection { openConnection = false; showConnect = true }
             else { sheet = nextPage; nextPage = nil }
         }) { checklist }
@@ -129,36 +121,36 @@ struct Home: View {
             before = false
         } label: {
             HStack {
-                VStack(alignment:.leading,spacing:5) {
-                    Text(title).font(.subheadline).foregroundStyle(.cyan)
-                    Text(value).font(.headline).foregroundStyle(.white)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(title).font(.caption).foregroundStyle(mutedText)
+                    Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
                 Spacer()
-                Text(action).font(.subheadline.bold()).foregroundStyle(.black).padding(.horizontal,15)
-                    .frame(minHeight:44).background(goldSurface,in:Capsule())
-            }.padding(14).modifier(DarkMetal(radius:18,lit:false))
+                Text(action).font(.subheadline.weight(.semibold)).foregroundStyle(ink).padding(.horizontal,14)
+                    .frame(minHeight:36).background(goldSurface,in:RoundedRectangle(cornerRadius:10,style:.continuous))
+            }.padding(14).modifier(DarkMetal(radius:14,lit:false))
         }.buttonStyle(.plain)
     }
     private var checklist: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:14) {
+            VStack(alignment:.leading,spacing:12) {
                 HStack {
-                    Text("Trước khi chơi").font(.largeTitle.bold())
+                    Text("Trước khi chơi").font(.title2.weight(.semibold))
                     Spacer()
-                    Button { before = false } label: { Image(systemName:"xmark.circle.fill").font(.largeTitle) }
+                    Button { before = false } label: { Image(systemName:"xmark").font(.subheadline.weight(.semibold)).foregroundStyle(mutedText).frame(width:36,height:36).modifier(DarkMetal(radius:10,lit:false)) }
                         .accessibilityLabel("Đóng")
                 }
-                Text(summary).foregroundStyle(sun)
+                Text(summary).font(.subheadline).foregroundStyle(sun)
                 checkRow("Máy chơi game",addresses.isEmpty ? "Chưa ghép nối" : "Đã ghép \(addresses.count) máy","Ghép nối",nil)
                 checkRow("Game",game == "default" ? "Chưa chọn game" : GameProfiles.title(game),"Chọn",.catalog)
                 checkRow("Cách dịch",method,"Sửa",.translation)
                 checkRow("Phụ đề trên TV",tv.approved ? "Đã ghép TV" : "TV tùy chọn","Nối",.tv)
                 Button { openConnection = true; before = false } label: {
-                    Text("Vẫn vào chơi").font(.headline).foregroundStyle(.black).frame(maxWidth:.infinity,minHeight:56)
-                        .background(goldSurface,in:Capsule())
-                }
+                    Text("Vẫn vào chơi").font(.headline).foregroundStyle(ink).frame(maxWidth:.infinity,minHeight:48)
+                        .background(goldSurface,in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                }.padding(.top, 4)
             }.padding(20)
-        }.background(Color(red:0.03,green:0.11,blue:0.22)).presentationDetents([.fraction(0.77),.large])
+        }.background(obsidian).presentationDetents([.fraction(0.74),.large])
             .presentationDragIndicator(.visible)
     }
 
@@ -198,44 +190,44 @@ struct Home: View {
     private func roundAction(_ symbol: String, _ label: String, _ page: DashboardPage) -> some View {
         Button { sheet = page } label: {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(goldSurface)
-                .frame(width: 44, height: 44)
-                .modifier(DarkMetal(radius: 22, lit: false))
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(sun)
+                .frame(width: 40, height: 40)
+                .modifier(DarkMetal(radius: 12, lit: false))
         }.accessibilityLabel(label)
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 9) {
+        HStack(alignment: .center, spacing: 12) {
             Image("HGHMark").resizable().scaledToFill()
-                .frame(width: 50, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(sun.opacity(0.7)))
-                .shadow(color: sun.opacity(0.28), radius: 9)
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(sun.opacity(0.38), lineWidth: 0.8))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("HGH Translator")
-                    .font(.system(size: 24, weight: .heavy, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.66)
-                Text("Tiếng Việt trong từng màn chơi").font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Text("Tiếng Việt trong từng màn chơi").font(.caption).foregroundStyle(mutedText)
+                    .lineLimit(1).minimumScaleFactor(0.75)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 6) {
+            Spacer(minLength: 4)
+            HStack(spacing: 8) {
                 roundAction("questionmark", "Hướng dẫn", .guide)
-                roundAction("gearshape.fill", "Cài đặt", .settings)
-            }.padding(.top, 52)
-        }.padding(.top, 7)
+                roundAction("gearshape", "Cài đặt", .settings)
+            }
+        }.padding(.top, 8).padding(.bottom, 4)
     }
 
     private func mode(_ reading: Bool, _ label: String, _ icon: String) -> some View {
         let chosen = narrate == reading
         return Button { narrate = reading } label: {
             Label(label, systemImage: icon)
-                .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                .foregroundStyle(chosen ? Color.black : Color.white.opacity(0.76))
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background { if chosen { Capsule().fill(goldSurface) } }
+                .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(chosen ? ink : mutedText)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background { if chosen { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(goldSurface) } }
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(chosen ? [.isSelected] : [])
@@ -243,63 +235,62 @@ struct Home: View {
 
     private var console: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 mode(false, "Dịch", "character.book.closed")
                 mode(true, "Thuyết minh", "waveform")
             }
-            .padding(4).background(.black.opacity(0.55), in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.13)))
+            .padding(3).background(Color(red: 0.05, green: 0.05, blue: 0.067), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(.white.opacity(0.09), lineWidth: 0.8))
             Button { sheet = .scan } label: {
-                HStack(spacing: 13) {
-                    Image(systemName: "gamecontroller.fill").font(.system(size: 36))
-                        .foregroundStyle(goldSurface).shadow(color: sun.opacity(0.3), radius: 8)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model).font(.headline.bold())
-                        Text(connection).font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Image(systemName: "gamecontroller").font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(sun).frame(width: 36, height: 36)
+                        .background(sun.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Text(connection).font(.caption).foregroundStyle(mutedText)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer()
-                    Image(systemName: "wifi").foregroundStyle(sun)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }.padding(.horizontal, 5)
+                    Image(systemName: "wifi").font(.subheadline).foregroundStyle(sun)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
+                }.padding(.horizontal, 4)
             }.accessibilityLabel("Tìm PlayStation")
             Button { showConnect = true } label: {
-                HStack(spacing: 9) {
+                HStack(spacing: 8) {
                     Image(systemName: paired ? "play.fill" : "link")
                     Text(paired ? "Chơi trên \(model)" : "Ghép và chơi PS4 / PS5")
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.right")
-                }.font(.headline).lineLimit(1).minimumScaleFactor(0.78)
-                    .foregroundStyle(.black).padding(.horizontal, 18)
-                    .frame(maxWidth: .infinity, minHeight: 49)
-                    .background(goldSurface, in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.4)))
-                    .shadow(color: .orange.opacity(0.30), radius: 11, y: 2)
+                    Image(systemName: "arrow.right").font(.subheadline.weight(.semibold))
+                }.font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.78)
+                    .foregroundStyle(ink).padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(goldSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }.accessibilityLabel("Ghép và chơi PS4 / PS5")
             Button { showXbox = true } label: {
                 HStack {
                     Image(systemName: "xbox.logo").foregroundStyle(sun)
-                    Text("Xbox One / Series X|S").font(.subheadline.bold())
+                    Text("Xbox One / Series X|S").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }.padding(.horizontal, 7).frame(minHeight: 34)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
+                }.padding(.horizontal, 8).frame(minHeight: 38)
             }.accessibilityLabel("Xbox One / Series X|S")
-        }.padding(14).modifier(DarkMetal(radius: 26, lit: true))
+        }.padding(14).modifier(DarkMetal(radius: 16, lit: true))
     }
 
     private func strip(_ title: String, _ subtitle: String, _ symbol: String, _ page: DashboardPage) -> some View {
         Button { sheet = page } label: {
-            HStack(spacing: 13) {
-                Image(systemName: symbol).font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(goldSurface).frame(width: 36)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.72))
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(sun).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text(subtitle).font(.caption).foregroundStyle(mutedText)
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-            }.padding(.horizontal, 14).padding(.vertical, 11)
-                .modifier(DarkMetal(radius: 20, lit: false))
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
+            }.padding(.horizontal, 14).padding(.vertical, 12)
+                .modifier(DarkMetal(radius: 14, lit: false))
         }.accessibilityLabel(title)
     }
 
@@ -307,14 +298,14 @@ struct Home: View {
         Button { sheet = page } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).foregroundStyle(goldSurface)
+                    Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(sun)
                     Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }.frame(height: 25).padding(.bottom, 3)
-                Text(title).font(.headline).minimumScaleFactor(0.78)
-                Text(detail).font(.subheadline).foregroundStyle(sun)
-            }.lineLimit(1).padding(13).frame(maxWidth:.infinity, alignment:.leading)
-                .modifier(DarkMetal(radius: 20, lit: false))
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
+                }.frame(height: 22).padding(.bottom, 6)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).minimumScaleFactor(0.78)
+                Text(detail).font(.caption).foregroundStyle(mutedText)
+            }.lineLimit(1).padding(14).frame(maxWidth:.infinity, alignment:.leading)
+                .modifier(DarkMetal(radius: 14, lit: false))
         }.accessibilityLabel(title).accessibilityValue(detail)
     }
 
@@ -337,36 +328,37 @@ struct Home: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 11) {
+            VStack(spacing: 10) {
                 header
                 hero
                 console
                 strip("Phụ đề trên TV", "Samsung · LG · Android TV · Trình duyệt", "tv", .tv)
                 strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
-                HStack(spacing: 11) {
+                HStack(spacing: 10) {
                     tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
                     tile("Giọng đọc", String(format: "%.1f×", speed), "waveform", .voice)
                 }
-                HStack(spacing: 11) {
-                    tile("Kho game", GameProfiles.title(game), "folder.fill", .catalog)
-                    tile("Phụ đề", "Kiểu hiển thị", "captions.bubble.fill", .captions)
+                HStack(spacing: 10) {
+                    tile("Kho game", GameProfiles.title(game), "folder", .catalog)
+                    tile("Phụ đề", "Kiểu hiển thị", "captions.bubble", .captions)
                 }
                 strip("Nhận diện/OCR", "Tốc độ và cách đọc văn bản", "viewfinder", .recognition)
                 strip("Dịch phụ đề từ ảnh hoặc văn bản", "Mở thư viện ảnh hoặc nhập câu", "text.viewfinder", .still)
                 strip("Hồ sơ game", "Quản lý tùy chọn theo trò chơi", "person.crop.rectangle", .profiles)
-            }.padding(.horizontal, 15).padding(.bottom, 86)
-                .frame(maxWidth: 590).frame(maxWidth: .infinity)
+            }.padding(.horizontal, 16).padding(.bottom, 56)
+                .frame(maxWidth: 560).frame(maxWidth: .infinity)
                 .buttonStyle(DashboardButton())
         }
         .background {
             GeometryReader { geo in
-                Image("HGHBackdrop").resizable()
-                    .frame(width:geo.size.width,height:geo.size.height)
-                    .overlay(LinearGradient(colors:[Color.blue.opacity(0.23), .black.opacity(0.7), .blue.opacity(0.15)],
-                                            startPoint:.top,endPoint:.bottom))
+                Image("HGHBackdrop").resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .opacity(0.55)
+                    .overlay(LinearGradient(colors: [obsidian.opacity(0.85), obsidian.opacity(0.72), obsidian.opacity(0.95)],
+                                            startPoint: .top, endPoint: .bottom))
             }.ignoresSafeArea(edges: .bottom)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(obsidian.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .sheet(item: $sheet) { route in page(route).tint(sun) }
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }

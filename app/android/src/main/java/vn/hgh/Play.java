@@ -219,13 +219,13 @@ public class Play extends Activity {
     private void styleOption(Button b,boolean primary){
         float density=getResources().getDisplayMetrics().density;
         android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
-        shape.setCornerRadius(24*density);
-        shape.setColor(primary?0xffffcb65:0xff12365d);
-        shape.setStroke(Math.round(density),primary?0xffffe8a4:0xff2876ae);
+        shape.setCornerRadius(12*density);
+        shape.setColor(primary?0xffd9b675:0xff141419);
+        shape.setStroke(Math.max(1,Math.round(density*.75f)),primary?0x66f5e2ba:0x26ffffff);
         b.setBackground(shape);
-        b.setTextColor(primary?0xff10213c:0xffffffff);
-        b.setMinHeight(Math.round(50*density));
-        b.setPadding(Math.round(12*density),8,Math.round(12*density),8);
+        b.setTextColor(primary?0xff16120b:0xfff4f2ed);
+        b.setMinHeight(Math.round(48*density));
+        b.setPadding(Math.round(14*density),8,Math.round(14*density),8);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=Math.round(10*density);b.setLayoutParams(params);
     }
@@ -246,20 +246,20 @@ public class Play extends Activity {
     }
     private void wizard(int step){
         wizardPage=step;fields.removeAllViews();form.scrollTo(0,0);
-        root.setBackgroundColor(0xff081d39);
+        root.setBackgroundColor(0xff09090c);
         int pad=Math.round(20*getResources().getDisplayMetrics().density);
         fields.setPadding(pad,pad,pad,pad);
         option(step==1?"‹  Kết nối":"‹  Quay lại",()->{
             if(!pairButton.isEnabled())return;
             if(step==1)finish();else {pin.setText("");wizard(step-1);}
         });
-        guide("① Tìm máy    ② Mã nick    ③ Mã trên máy",15,0xff8eeaff);
-        guide("Bước "+step+" · "+new String[]{"","Tìm máy chơi game","Tài khoản PSN","Mã trên máy"}[step],23,0xffffffff);
+        guide("① Tìm máy    ② Mã nick    ③ Mã trên máy",13,0xffd9b675);
+        guide("Bước "+step+" · "+new String[]{"","Tìm máy chơi game","Tài khoản PSN","Mã trên máy"}[step],20,0xfff4f2ed);
         status.setText("");
         if(step==1){
-            guide("Bật Remote Play. Để điện thoại và PlayStation cùng mạng Wi-Fi.",16,0xffd2eaff);
+            guide("Bật Remote Play. Để điện thoại và PlayStation cùng mạng Wi-Fi.",14,0xff9b9a9f);
             option(looking?"Đang tìm máy…":"Tìm máy",this::findMachines).setEnabled(!looking);
-            guide("Loại máy",15,0xffffd579);fields.addView(model);
+            guide("Loại máy",13,0xffd9b675);fields.addView(model);
             for(String line:found.split("\n")){
                 String ip=line.split(" ")[0];
                 if(android.util.Patterns.IP_ADDRESS.matcher(ip).matches())
@@ -404,10 +404,10 @@ public class Play extends Activity {
     private int px(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private android.graphics.drawable.GradientDrawable blue(){
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xf2103054);bg.setCornerRadius(px(22));bg.setStroke(px(1),0xff2875a5);return bg;
+        bg.setColor(0xf2141419);bg.setCornerRadius(px(14));bg.setStroke(Math.max(1,px(1)/2),0x26ffffff);return bg;
     }
     private TextView tool(String title,View.OnClickListener click){
-        TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setText(title);v.setTextColor(0xffffde87);
+        TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setText(title);v.setTextColor(0xffd9b675);
         v.setTextSize(14);v.setMinHeight(px(48));v.setPadding(px(2),px(5),px(2),px(5));
         v.setOnClickListener(click);return v;
     }
@@ -510,7 +510,7 @@ public class Play extends Activity {
     private void translationUI(GamePicker picker){
         currentPicker=picker;
         portrait.setChecked(true);
-        form.setVisibility(View.GONE);root.setBackgroundColor(0xff05162e);
+        form.setVisibility(View.GONE);root.setBackgroundColor(0xff09090c);
         translationBar=new LinearLayout(this);translationBar.setOrientation(LinearLayout.VERTICAL);
         root.addView(translationBar);
         LinearLayout top=new LinearLayout(this);top.setBackground(blue());top.setGravity(Gravity.CENTER_VERTICAL);
@@ -531,13 +531,16 @@ public class Play extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(connectionCard);
         FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);box.setMargins(px(22),0,px(22),0);
         middle.addView(scroll,box);
-        ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.pocket);
-        connectionCard.addView(icon,px(90),px(90));
+        ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.hghmark);
+        android.graphics.drawable.GradientDrawable iconBg=new android.graphics.drawable.GradientDrawable();
+        iconBg.setCornerRadius(px(14));iconBg.setColor(0xff000000);iconBg.setStroke(Math.max(1,px(1)/2),0x59d9b675);
+        icon.setBackground(iconBg);icon.setClipToOutline(true);
+        connectionCard.addView(icon,px(64),px(64));
         connecting=new ProgressBar(this);connectionCard.addView(connecting,px(36),px(36));
         fields.removeView(status);status.setGravity(Gravity.CENTER);connectionCard.addView(status,-1,-2);
         TextView retry=tool("Thử lại",v->{if(!playing&&start.isEnabled())start.performClick();});
         connectionCard.addView(retry,-1,-2);
-        TextView hint=new TextView(this);hint.setTextColor(0xffbadfff);
+        TextView hint=new TextView(this);hint.setTextColor(0xff9b9a9f);
         hint.setText("Kiểm tra máy đã bật Remote Play, cùng mạng Wi-Fi và đúng địa chỉ IP.");
         connectionCard.addView(hint);
         connectionCard.addView(tool("Đổi máy hoặc ghép nối",v->{
@@ -674,6 +677,7 @@ public class Play extends Activity {
         if(padVisibility==View.VISIBLE)target.controls.setVisibility(View.INVISIBLE);
         target.toolbar.setVisibility(View.INVISIBLE);
         TextView caption=target.videoArea.findViewWithTag("captions");
+        if(caption==null)return;
         int oldVisibility=caption.getVisibility();
         caption.setVisibility(View.INVISIBLE);
         editor=new RoiEditor(this,session.region(),target.video,null,selection->{
