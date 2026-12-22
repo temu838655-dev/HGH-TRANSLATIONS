@@ -32,6 +32,15 @@ Mở **Kho game**, chọn **PS4** hoặc **PS5** rồi tìm tựa game. Có 3.61
 
 Chọn **Dịch máy** với ML Kit trên Android hoặc Apple Translation từ iOS 18. Tải ngôn ngữ cần dùng trước khi chơi. **Thuyết minh** đọc chữ tiếng Việt. Dịch video trên web đọc phụ đề tiếng Anh HTML5 đang bật, có thể không đọc được nội dung nhúng từ nguồn khác hoặc chữ gắn cứng vào hình.
 
+## OpenAI trong phiên PlayStation
+
+1. Mở **Cách dịch → OpenAI · PlayStation**. Thêm khóa API OpenAI của bạn vào đúng mục OpenAI. Khóa Gemini và OpenAI được lưu riêng.
+2. Bấm **Kiểm tra khóa và chọn model OpenAI**. Danh sách lấy từ API Models theo quyền của khóa. Chọn model văn bản hỗ trợ Responses API. Danh sách không xác nhận khả năng dịch hoặc hạn mức.
+3. Bắt đầu phiên thật. Chữ OCR, tên game, hướng dẫn phong cách và số câu trước đã chọn được gửi tới OpenAI. Có thể phát sinh phí. HGH đặt `store: false` cho Responses API. Chính sách lưu giữ dữ liệu của nhà cung cấp vẫn áp dụng.
+4. Nếu lỗi, ứng dụng có thể thử khóa khác của cùng nhà cung cấp hoặc dịch trên máy. HGH không tự chuyển hội thoại giữa OpenAI và Google. Để tắt gửi chữ, chọn **Dịch máy** trước khi vào phiên.
+
+Phạm vi OpenAI hiện là dịch trực tiếp PlayStation. Xbox, web, ảnh và chức năng tra nhân vật có thiết lập riêng. Chưa xác nhận API thực tế bằng tài khoản trả phí.
+
 ## Dịch trực tiếp với khóa Gemini cá nhân
 
 Khi nâng cấp, hãy chọn model một lần trong **Cách dịch**. HGH lấy danh sách từ Google qua khóa của bạn. Danh sách chỉ gồm các model Gemini có khai báo `generateContent` ở trang đầu tiên (tối đa 100 mục). Khả năng dịch văn bản và hạn mức cần kiểm tra bằng một lần dịch thật.

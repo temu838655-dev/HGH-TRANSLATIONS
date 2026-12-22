@@ -244,7 +244,7 @@ struct Home: View {
                 strip("Phụ đề trên TV", "Samsung · LG · Android TV · Trình duyệt", "tv", .tv)
                 strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
                 HStack(spacing: 11) {
-                    tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
+                    tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
                     tile("Giọng đọc", String(format: "%.1f×", speed), "waveform", .voice)
                 }
                 HStack(spacing: 11) {

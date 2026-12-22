@@ -28,6 +28,8 @@ import Translation
     @Published var pending = ""
     let sendAudio = false
     @Published var sendText = false
+    @Published var useOpenAI = false
+    @Published var openAIKey = false
     @Published var bilingual = false
     @Published var game = "default" {
         didSet {
@@ -182,7 +184,7 @@ import Translation
         previous = line
         pending = ""
         if hold == 0 { text = "" }
-        if sendText && personalKey {
+        if sendText && (useOpenAI ? openAIKey : personalKey) {
             if source == "vi" { publish(line) } else { direct(line) }
         }
         else { translateLocally(line) }
@@ -192,19 +194,20 @@ import Translation
         seq += 1
         let id = seq
         let tag = epoch
+        let openAI = useOpenAI
         request = Task {
             guard id == seq, tag == epoch, !Task.isCancelled else { return }
             defer { if tag == epoch && id == seq { request = nil } }
             do {
                 let history = Array(recent.suffix(contextSize))
-                let model = UserDefaults.standard.string(forKey:"hgh.geminiModel") ?? ""
-                let key = [game,source,model,DialogueStyle.instruction(game),line] + history
+                let model = UserDefaults.standard.string(forKey:openAI ? "hgh.openAIModel" : "hgh.geminiModel") ?? ""
+                let key = [openAI ? "openai" : "gemini",game,source,model,DialogueStyle.instruction(game),line] + history
                 let answer: String
                 if let stored = answers[key] {
                     answer = stored
                 } else {
                     try await Task.sleep(nanoseconds: 90_000_000)
-                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history)
+                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI)
                     guard id == seq, tag == epoch, !Task.isCancelled else { return }
                     if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
                     answers[key] = answer

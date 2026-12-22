@@ -2,18 +2,19 @@ import SwiftUI
 import Security
 
 enum PersonalGemini {
-    private static var query: [String: Any] {
+    private static func keyQuery(openAI:Bool) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "vn.hgh.translation",
-         kSecAttrAccount as String: "gemini.personal"]
+         kSecAttrAccount as String: openAI ? "openai.personal" : "gemini.personal"]
     }
     private static let lock = NSLock()
 
     // Re-read the current list inside each transaction. A late 429 must not
     // reinsert a key the user just removed or overwrite another key's delay.
-    private static func withKeys<T>(_ action:(inout GeminiRotation) throws -> T) throws -> T {
+    private static func withKeys<T>(openAI:Bool = false, _ action:(inout GeminiRotation) throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
+        let query = keyQuery(openAI:openAI)
         var search = query
         search[kSecReturnData as String] = true
         var item: CFTypeRef?
@@ -46,9 +47,9 @@ enum PersonalGemini {
     }
 
     static var configured: Bool { (try? withKeys { !$0.entries.isEmpty }) ?? false }
-    static func labels() throws -> [GeminiRotation.Label] { try withKeys { $0.labels() } }
-    static func save(_ value:String) throws { try withKeys { try $0.add(value) } }
-    static func remove(_ id:UUID) throws { try withKeys { $0.remove(id) } }
+    static func labels(openAI:Bool) throws -> [GeminiRotation.Label] { try withKeys(openAI:openAI) { $0.labels() } }
+    static func save(_ value:String,openAI:Bool) throws { try withKeys(openAI:openAI) { try $0.add(value) } }
+    static func remove(_ id:UUID,openAI:Bool) throws { try withKeys(openAI:openAI) { $0.remove(id) } }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -57,7 +58,57 @@ enum PersonalGemini {
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
-    static func translate(_ text: String, source: String, game: String, recent: [String] = []) async throws -> String {
+    static var openAIConfigured: Bool { (try? withKeys(openAI:true) { !$0.entries.isEmpty }) ?? false }
+
+    private static func openAIRequest(_ body: [String:Any]?) async throws -> [String:Any] {
+        let deadline = ProcessInfo.processInfo.systemUptime + (body == nil ? 10 : 6)
+        var ids = try withKeys(openAI:true) { $0.ids }
+        let endpoint = body == nil ? "models" : "responses"
+        while !ids.isEmpty {
+            try Task.checkCancellation()
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else { throw URLError(.timedOut) }
+            guard let key = try withKeys(openAI:true, { $0.choose(in:ids) }) else { break }
+            ids.remove(key.id)
+            var request = URLRequest(url:URL(string:"https://api.openai.com/v1/"+endpoint)!,timeoutInterval:remaining)
+            request.setValue("Bearer "+key.secret,forHTTPHeaderField:"Authorization")
+            if let body {
+                request.httpMethod = "POST"
+                request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+                request.httpBody = try JSONSerialization.data(withJSONObject:body)
+            }
+            let (data,response) = try await session.data(for:request)
+            try Task.checkCancellation()
+            guard data.count <= 1048576, let http = response as? HTTPURLResponse else {
+                throw URLError(.badServerResponse)
+            }
+            if http.statusCode == 200 {
+                guard let result = try JSONSerialization.jsonObject(with:data) as? [String:Any] else {
+                    throw URLError(.cannotParseResponse)
+                }
+                return result
+            }
+            let retry = try withKeys(openAI:true) {
+                $0.failed(key.id,status:http.statusCode,retryAfter:http.value(forHTTPHeaderField:"Retry-After"),body:data)
+            }
+            if !retry { throw URLError(.badServerResponse) }
+        }
+        throw GeminiRotation.Failure.unavailable
+    }
+
+    private static func allowedID(_ value:String) -> Bool {
+        value.range(of:"^[a-zA-Z0-9._:-]{1,256}$",options:.regularExpression) != nil
+    }
+
+    private static func openAITranslation(_ prompt:String, content:String) async throws -> String {
+        guard let model = UserDefaults.standard.string(forKey:"hgh.openAIModel"), allowedID(model)
+        else { throw GeminiRotation.Failure.unavailable }
+        let reply = try await openAIRequest(["model":model,"store":false,"instructions":prompt,
+                                             "input":content,"max_output_tokens":2048])
+        return try OpenAIResponse.translation(reply)
+    }
+
+    static func translate(_ text: String, source: String, game: String, recent: [String] = [], openAI:Bool = false) async throws -> String {
         guard !text.isEmpty, text.count <= 4096 else { throw URLError(.badURL) }
         let prompt = """
         Dịch duy nhất câu trong trường text sang tiếng Việt phù hợp bối cảnh game và cách xưng hô ở các câu trước.
@@ -69,6 +120,7 @@ enum PersonalGemini {
         let input: [String:Any] = ["text":text, "source":source, "game":GameProfiles.title(game),
                                    "style":GameProfiles.style(game), "previous":recent]
         let content = String(decoding: try JSONSerialization.data(withJSONObject:input), as: UTF8.self)
+        if openAI { return try await openAITranslation(prompt,content:content) }
         let config: [String:Any] = ["maxOutputTokens":2048]
         let body: [String:Any] = [
             "systemInstruction":["parts":[["text":prompt]]],
@@ -106,7 +158,13 @@ enum PersonalGemini {
         }.prefix(12))
     }
 
-    static func models() async throws -> [String] {
+    static func models(openAI:Bool) async throws -> [String] {
+        if openAI {
+            let reply = try await openAIRequest(nil)
+            guard let rows = reply["data"] as? [[String:Any]] else { throw URLError(.cannotParseResponse) }
+            let names = rows.compactMap { $0["id"] as? String }.filter { allowedID($0) }
+            return Array(Set(names)).sorted()
+        }
         let ids = try withKeys { $0.ids }
         guard let key = try withKeys({ $0.choose(in:ids) }) else { throw GeminiRotation.Failure.unavailable }
         var request = URLRequest(url:URL(string:"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!,timeoutInterval:8)
@@ -175,7 +233,14 @@ enum PersonalGemini {
 
 struct PersonalGeminiSettings: View {
     @Binding var configured: Bool
-    @AppStorage("hgh.geminiModel") private var model = ""
+    let openAI: Bool
+    @AppStorage private var model: String
+    private var provider:String { openAI ? "OpenAI" : "Gemini" }
+    init(configured:Binding<Bool>,openAI:Bool = false) {
+        self.openAI = openAI
+        _configured = configured
+        _model = AppStorage(wrappedValue:"",openAI ? "hgh.openAIModel" : "hgh.geminiModel")
+    }
     @State private var models = [String]()
     @State private var checking = false
     @State private var draft = ""
@@ -184,7 +249,7 @@ struct PersonalGeminiSettings: View {
 
     private func refresh() {
         do {
-            keys = try PersonalGemini.labels()
+            keys = try PersonalGemini.labels(openAI:openAI)
             configured = !keys.isEmpty
         } catch {
             status = "Không đọc được Keychain. Hãy mở khóa thiết bị rồi thử lại."
@@ -193,9 +258,9 @@ struct PersonalGeminiSettings: View {
 
     private func addKey() {
         do {
-            try PersonalGemini.save(draft)
+            try PersonalGemini.save(draft,openAI:openAI)
             draft = ""
-            status = "Đã thêm khóa. Gemini sẽ kiểm tra khi sử dụng."
+            status = "Đã lưu khóa. Hãy kiểm tra và chọn model."
             refresh()
         } catch GeminiRotation.Failure.duplicate {
             status = "Khóa này đã có trong danh sách."
@@ -224,7 +289,7 @@ struct PersonalGeminiSettings: View {
             Spacer()
             Button(role:.destructive) {
                 do {
-                    try PersonalGemini.remove(key.id)
+                    try PersonalGemini.remove(key.id,openAI:openAI)
                     status = "Đã xóa khóa khỏi thiết bị."
                     refresh()
                 } catch { status = "Không xóa được khóa." }
@@ -234,26 +299,26 @@ struct PersonalGeminiSettings: View {
     }
 
     var body: some View {
-        Section("Khóa API Gemini cá nhân") {
+        Section("Khóa API "+provider+" cá nhân") {
             if keys.isEmpty {
                 Text("Chưa lưu khóa. Bạn vẫn có thể dùng dịch máy.")
             }
             ForEach(keys) { item in row(item) }
             if !keys.isEmpty {
                 Text(model.isEmpty ? "Chọn model trước khi dịch" : "Model · " + model)
-                Button(checking ? "Đang kiểm tra…" : "Kiểm tra khóa và chọn model Gemini") {
+                Button(checking ? "Đang kiểm tra…" : "Kiểm tra khóa và chọn model "+provider) {
                     checking = true
                     models = []
                     Task {
                         defer { checking = false }
                         do {
-                            models = try await PersonalGemini.models()
-                            status = models.isEmpty ? "Không có model hỗ trợ generateContent" : ""
+                            models = try await PersonalGemini.models(openAI:openAI)
+                            status = models.isEmpty ? "Không có model phù hợp" : ""
                         } catch { status = "Không lấy được model. Kiểm tra mạng, khóa và hạn mức." }
                     }
                 }.disabled(checking)
                 if !models.isEmpty {
-                    Picker("Model từ Google",selection:$model) {
+                    Picker("Model · "+provider,selection:$model) {
                         if !models.contains(model) { Text("Chọn model").tag(model) }
                         ForEach(models,id:\.self) { name in Text(name).tag(name) }
                     }
@@ -262,12 +327,13 @@ struct PersonalGeminiSettings: View {
             if keys.count < GeminiRotation.limit {
                 SecureField(keys.isEmpty ? "Nhập khóa API" : "Nhập khóa dự phòng", text:$draft)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
-                    .accessibilityIdentifier("geminiKey")
+                    .accessibilityIdentifier(openAI ? "openAIKey" : "geminiKey")
                 Button(keys.isEmpty ? "Lưu khóa" : "Thêm khóa", action:addKey).disabled(draft.isEmpty)
             }
             if !status.isEmpty { Text(status).font(.footnote) }
-            Text("Chỉ thêm khóa bạn có quyền dùng. Khi Google báo hết hạn mức, ứng dụng tạm dừng khóa đó và thử khóa tiếp theo. Các khóa cùng dự án có thể dùng chung hạn mức.").font(.footnote).foregroundStyle(.secondary)
-            Text("Khóa lưu trong Keychain. Gemini nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
+            Text("Chỉ thêm khóa bạn có quyền dùng. Khi nhà cung cấp báo hết hạn mức, ứng dụng tạm dừng khóa đó và thử khóa tiếp theo. Các khóa cùng dự án có thể dùng chung hạn mức.").font(.footnote).foregroundStyle(.secondary)
+            if openAI { Text("Chọn model tạo văn bản hỗ trợ Responses API. Danh sách có thể gồm model không dùng được để dịch.").font(.footnote) }
+            Text("Khóa lưu trong Keychain. "+provider+" nhận văn bản, tên game và ngữ cảnh trực tiếp từ ứng dụng. Có thể phát sinh phí.").font(.footnote).foregroundStyle(.secondary)
         }.task {
             refresh()
             while !Task.isCancelled {

@@ -34,7 +34,15 @@ private struct Monitor: UIViewRepresentable {
 
 @MainActor final class PSPlayer: NSObject, ObservableObject {
     let surface = HGHPlayback(frame: .zero)
-    let live = Live()
+    let live: Live = {
+        let instance = Live()
+        instance.useOpenAI = UserDefaults.standard.string(forKey:"hgh.engine") == "openai"
+        if instance.useOpenAI {
+            instance.sendText = true
+            instance.openAIKey = PersonalGemini.openAIConfigured
+        }
+        return instance
+    }()
     @Published var message = "Bật Remote Play và chọn Liên kết thiết bị trên console."
     @Published var active = false
     @Published var busy = false
@@ -115,11 +123,13 @@ private struct Monitor: UIViewRepresentable {
                 }
             }
         } else {
-            if live.sendText && !["vi","off"].contains(live.source) && UserDefaults.standard.string(forKey:"hgh.geminiModel") == nil {
-                message = "Kiểm tra khóa và chọn model Gemini trước khi dịch."; return
-            }
-            if live.sendText && !live.personalKey && !["vi","off"].contains(live.source) {
-                message = "Nhập khóa Gemini trong Cách dịch hoặc chọn Dịch máy."; return
+            if live.sendText && !["vi","off"].contains(live.source) {
+                let modelKey = live.useOpenAI ? "hgh.openAIModel" : "hgh.geminiModel"
+                let hasKey = live.useOpenAI ? live.openAIKey : live.personalKey
+                if !hasKey || UserDefaults.standard.string(forKey:modelKey)?.isEmpty != false {
+                    message = "Kiểm tra khóa và chọn model " + (live.useOpenAI ? "OpenAI" : "Gemini")
+                    return
+                }
             }
             guard let data = Vault.read(name), data.count == 32 else { message = "Hãy ghép máy trước"; return }
             let hosts = [ip] + routes.filter { !$0.isEmpty }
@@ -427,11 +437,23 @@ private struct LiveSettings: View {
             Text("Tùy chỉnh").tag(5)
         }
         Toggle("Song ngữ", isOn: $live.bilingual)
-        Picker("Bộ dịch",selection:$live.sendText) {
-            Text("Dịch máy").tag(false)
-            Text("Gemini trực tiếp").tag(true)
+        Picker("Bộ dịch",selection:Binding<String>(
+            get:{ live.sendText ? (live.useOpenAI ? "openai" : "gemini") : "local" },
+            set:{ value in
+                live.useOpenAI = value == "openai"
+                live.sendText = value != "local"
+            })) {
+            Text("Dịch máy").tag("local")
+            Text("Gemini trực tiếp").tag("gemini")
+            Text("OpenAI trực tiếp").tag("openai")
         }
-        if live.sendText { PersonalGeminiSettings(configured:$live.personalKey) }
+        if live.sendText {
+            if live.useOpenAI {
+                PersonalGeminiSettings(configured:$live.openAIKey,openAI:true)
+            } else {
+                PersonalGeminiSettings(configured:$live.personalKey)
+            }
+        }
         NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")
         TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()

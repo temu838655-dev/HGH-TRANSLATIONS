@@ -151,7 +151,7 @@ enum SettingsPage: String, CaseIterable {
     private var hub: some View {
         Group {
             Section {
-                row(.translation,"character.book.closed",engine == "gemini" ? "Gemini" : "Dịch máy")
+                row(.translation,"character.book.closed",engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy")
                 row(.voice,"waveform",String(format:"%.1f×",speed))
                 row(.captions,"captions.bubble")
                 row(.profiles,"gamecontroller",GameProfiles.title(game))
@@ -177,11 +177,14 @@ enum SettingsPage: String, CaseIterable {
                 Picker("Bộ dịch",selection:$engine) {
                     Label("Dịch máy",systemImage:"iphone").tag("local")
                     Label("Google Gemini",systemImage:"sparkles").tag("gemini")
+                    Label("OpenAI · PlayStation",systemImage:"character.bubble").tag("openai")
                 }.pickerStyle(.inline).labelsHidden()
-                Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Gemini sử dụng lời thoại và hồ sơ của game đang chọn. Có thể phát sinh phí dịch vụ.").font(.footnote).foregroundStyle(.secondary)
-                if engine == "gemini" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...10) }
+                Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. OpenAI áp dụng cho PlayStation. Có thể phát sinh phí dịch vụ.").font(.footnote).foregroundStyle(.secondary)
+                if engine != "local" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...10) }
             }
-            if engine == "gemini" {
+            if engine == "openai" {
+                PersonalGeminiSettings(configured:$live.openAIKey,openAI:true)
+            } else if engine == "gemini" {
                 PersonalGeminiSettings(configured:$live.personalKey)
             }
             row(.profiles,"gamecontroller",GameProfiles.title(game))

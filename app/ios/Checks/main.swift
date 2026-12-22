@@ -56,3 +56,22 @@ keys.remove(ids[1])
 keys.remove(ids[0])
 precondition(choose(ready.addingTimeInterval(310)) == nil)
 print("Gemini rotation, migration, provider errors, cooldowns and removal passed")
+
+var openAIKeys = GeminiRotation()
+try openAIKeys.add("unit_test_credential_a")
+try openAIKeys.add("unit_test_credential_b")
+let firstID = openAIKeys.entries[0].id
+let invalidKey = response(#"{"error":{"code":"invalid_api_key"}}"#)
+precondition(!openAIKeys.failed(firstID,status:500,retryAfter:nil,body:invalidKey,now:now))
+precondition(openAIKeys.failed(firstID,status:401,retryAfter:nil,body:invalidKey,now:now))
+let candidates = openAIKeys.ids
+let nextID = openAIKeys.choose(in:candidates,now:now)?.id
+precondition(nextID == openAIKeys.entries[1].id)
+let content = [["type":"output_text","text":"Đợi đã!"]]
+let message: [String:Any] = ["type":"message","role":"assistant","content":content]
+let complete = try OpenAIResponse.translation(["status":"completed","output":[message]])
+precondition(complete == "Đợi đã!")
+precondition((try? OpenAIResponse.translation(["status":"incomplete","output":[message]])) == nil)
+let refusal: [String:Any] = ["type":"message","role":"assistant","content":[["type":"refusal"]]]
+precondition((try? OpenAIResponse.translation(["status":"completed","output":[refusal]])) == nil)
+print("OpenAI key isolation, rotation and response parsing passed")
