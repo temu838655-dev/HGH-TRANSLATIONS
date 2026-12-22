@@ -37,7 +37,17 @@ final class WebVoice {
         quiet=listener;
         tts=new TextToSpeech(this.context,status->ui.post(()->{
             if(closed)return;
-            ready=status==TextToSpeech.SUCCESS&&tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+            if(status==TextToSpeech.SUCCESS){
+                tts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+                ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+                if(!ready){
+                    java.util.ArrayList<android.speech.tts.Voice> voices=CharacterSpeech.installed(tts);
+                    if(!voices.isEmpty()){tts.setVoice(voices.get(0));ready=true;}
+                }
+            }
             if(!ready){
                 if(ViNeu.url(this.context).isEmpty())
                     quiet.failed("Máy chưa có giọng đọc tiếng Việt. Cài giọng vi-VN hoặc đặt VieNeu trong Cài đặt.");
@@ -100,6 +110,10 @@ final class WebVoice {
         if(ticket!=utterance||closed)return;
         try{
             player=new MediaPlayer();
+            player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
             player.setDataSource(Spoken.source(wav));
             player.setOnPreparedListener(p->{
                 if(ticket!=utterance||p!=player)return;

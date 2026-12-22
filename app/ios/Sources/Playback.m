@@ -40,7 +40,7 @@
         buffer.floatChannelData[0][i]=src[i*2]/32768.f;
         buffer.floatChannelData[1][i]=src[i*2+1]/32768.f;
     }
-    _node.volume=self.duck ? 0.5f : 1.0f;
+    _node.volume=self.duck ? 0.2f : 1.0f;
     _pending++;
     __weak HGHPlayback *weakSelf=self;
     [_node scheduleBuffer:buffer completionHandler:^{

@@ -104,7 +104,7 @@ import Translation
         let narrate = d.bool(forKey:"hgh.narrate")
         sendText = d.string(forKey:"hgh.engine") == "gemini"
         source = narrate ? "vi" : "en"
-        speak = narrate || d.bool(forKey:"hgh.speak")
+        speak = narrate || (d.object(forKey:"hgh.speak") as? Bool ?? true)
         selected = speak ? min(names.count - 1, max(0, d.integer(forKey:"hgh.voice"))) : 0
         speed = d.object(forKey:"hgh.speed") as? Double ?? 1
         bilingual = d.bool(forKey:"hgh.bilingual")
@@ -129,7 +129,8 @@ import Translation
         var rate = speed
         if accelerate && (queued || voice.isSpeaking || remote?.isPlaying == true) { rate *= 1.2 }
         if emotion && line.hasSuffix("!") { rate *= 1.1 }
-        return Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
+        let raw = Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
+        return max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, raw))
     }
     private func readVietnamese(_ line:String) {
         let interrupt = UserDefaults.standard.object(forKey:"hgh.interruptSpeech") as? Bool ?? true

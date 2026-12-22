@@ -61,7 +61,17 @@ public class Subtitles extends Activity {
         output=new TextView(this);output.setTextSize(22);output.setTextIsSelectable(true);panel.addView(output);
         rate=new SeekBar(this);rate.setMax(100);rate.setProgress(50);panel.addView(rate);
         voice=new TextToSpeech(this,k->runOnUiThread(()->{
-            if(k==0 && voice!=null)ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+            if(k==0 && voice!=null){
+                voice.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build());
+                ready=voice.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+                if(!ready){
+                    java.util.ArrayList<android.speech.tts.Voice> voices=CharacterSpeech.installed(voice);
+                    if(!voices.isEmpty()){voice.setVoice(voices.get(0));ready=true;}
+                }
+            }
         }));
         button("Đọc bản dịch",()->{
             if(!ready){notice.setText("Cần cài giọng tiếng Việt");return;}

@@ -31,10 +31,15 @@ final class CharacterSpeech {
         return SettingsPanel.VOICES[index].split(" · ")[1];
     }
     static ArrayList<Voice> installed(TextToSpeech tts){
-        ArrayList<Voice> voices=new ArrayList<>();
+        ArrayList<Voice> offline=new ArrayList<>(),online=new ArrayList<>();
         Set<Voice> all=tts.getVoices();
-        if(all!=null)for(Voice v:all)
-            if(!v.isNetworkConnectionRequired()&&"vi".equals(v.getLocale().getLanguage()))voices.add(v);
+        if(all!=null)for(Voice v:all){
+            if("vi".equals(v.getLocale().getLanguage())){
+                if(v.isNetworkConnectionRequired())online.add(v);
+                else offline.add(v);
+            }
+        }
+        ArrayList<Voice> voices=offline.isEmpty()?online:offline;
         voices.sort(Comparator.comparing(Voice::getName));
         return voices;
     }
@@ -43,7 +48,7 @@ final class CharacterSpeech {
         if(!selected.isEmpty())for(Voice voice:installed(tts))
             if(voice.getName().equals(selected)){tts.setVoice(voice);break;}
     }
-    static float level(Context owner){return SettingsPanel.prefs(owner).getInt("voiceVolume",100)/100f;}
+    static float level(Context owner){return Math.max(0f,Math.min(1f,SettingsPanel.prefs(owner).getInt("voiceVolume",100)/100f));}
     static android.os.Bundle params(Context owner){
         android.os.Bundle params=new android.os.Bundle();
         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,level(owner));return params;
@@ -76,7 +81,8 @@ final class CharacterSpeech {
         int index=0;
         for(int i=1;i<SettingsPanel.VOICES.length;i++)
             if(SettingsPanel.VOICES[i].endsWith(" · "+selected))index=i;
-        tts.setLanguage(Locale.forLanguageTag("vi-VN"));
+        Voice current=tts.getVoice();
+        if(current==null||!"vi".equals(current.getLocale().getLanguage()))tts.setLanguage(Locale.forLanguageTag("vi-VN"));
         if(index==0)chooseLocal(owner,tts);
         if(index>0){
             ArrayList<Voice> voices=installed(tts);

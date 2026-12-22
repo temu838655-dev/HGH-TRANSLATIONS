@@ -32,11 +32,53 @@ final class LiveText implements Runnable {
         setVisible(true);
     }
     private int interval,holdMillis;
-    private boolean voiceEnabled;
+    private boolean voiceEnabled,warnedNoVoice;
     String detected(){return previous.isEmpty()?"Chưa nhận diện được chữ":previous;}
     void setVoice(boolean enabled){
         voiceEnabled=enabled;
-        if(!enabled){waiting.clear();stopSpeech();}
+        if(enabled){
+            if(cloud==null||cloud.destination.equals("Tiếng Việt"))ensureTts();
+        }else{waiting.clear();stopSpeech();}
+    }
+    private void ensureTts(){
+        if(closed||tts!=null)return;
+        tts=new TextToSpeech(activity,result->ui.post(()->{
+            if(closed)return;
+            if(result!=TextToSpeech.SUCCESS){
+                ready=false;
+                warnNoVoice();
+                return;
+            }
+            tts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+            ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
+            if(!ready){
+                java.util.ArrayList<Voice> voices=CharacterSpeech.installed(tts);
+                if(!voices.isEmpty()){
+                    tts.setVoice(voices.get(0));
+                    ready=true;
+                }else warnNoVoice();
+            }
+            tts.setSpeechRate(activity.voiceSpeed());
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+                public void onStart(String id){ui.post(()->{
+                    if(!closed&&id.equals("live-"+utterance))activity.duck=true;
+                });}
+                public void onDone(String id){ui.post(()->{
+                    if(id.equals("live-"+utterance))finished(utterance);
+                });}
+                public void onError(String id){onDone(id);}
+                public void onStop(String id,boolean interrupted){onDone(id);}
+            });
+        }));
+    }
+    private void warnNoVoice(){
+        if(warnedNoVoice||!voiceEnabled||!ViNeu.url(activity).isEmpty())return;
+        warnedNoVoice=true;
+        if(!activity.isFinishing()&&!activity.isDestroyed())
+            Toast.makeText(activity,"Máy chưa có giọng đọc tiếng Việt. Cài gói vi-VN trong Cài đặt TTS hoặc bật ViNeu.",Toast.LENGTH_LONG).show();
     }
     private void position(){
         int pos=SettingsPanel.prefs(activity).getInt("captionPosition",2);
@@ -78,7 +120,7 @@ final class LiveText implements Runnable {
     private void stopSpeech(){
         speaking=false;utterance++;
         if(player!=null){player.release();player=null;}
-        if(ready)tts.stop();
+        if(ready&&tts!=null)tts.stop();
         activity.duck=false;
     }
     private final java.util.ArrayDeque<String[]> waiting=new java.util.ArrayDeque<>();
@@ -92,7 +134,7 @@ final class LiveText implements Runnable {
         }
     }
     private void readAloud(String text,String original){
-        if(tts==null||!voiceEnabled)return;
+        if(!voiceEnabled||(cloud!=null&&!cloud.destination.equals("Tiếng Việt")))return;
         if(speaking&&!SettingsPanel.prefs(activity).getBoolean("interruptSpeech",true)){
             while(waiting.size()>=2)waiting.removeFirst();
             waiting.addLast(new String[]{text,original});
@@ -102,14 +144,15 @@ final class LiveText implements Runnable {
         playLine(text,original,speaking);
     }
     private void systemLine(String text,String original){
+        ensureTts();
         int ticket=utterance;
-        if(!ready||CharacterSpeech.speak(activity,tts,text,original,"live-"+ticket)<0)finished(ticket);
+        if(!ready||tts==null||CharacterSpeech.speak(activity,tts,text,original,"live-"+ticket)<0)finished(ticket);
     }
     private void playLine(String text,String original,boolean busy){
         float speed=activity.voiceSpeed();
         if(busy&&SettingsPanel.prefs(activity).getBoolean("accelerate",false))speed=Math.min(2f,speed*1.2f);
         final float rate=speed;
-        if(ready)tts.setSpeechRate(rate);
+        if(ready&&tts!=null)tts.setSpeechRate(rate);
         stopSpeech();speaking=true;
         int ticket=utterance;
         int index=activity.speaker.getSelectedItemPosition();
@@ -137,6 +180,10 @@ final class LiveText implements Runnable {
                     if(ticket!=utterance||closed)return;
                     try{
                         player=new android.media.MediaPlayer();
+                        player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build());
                         player.setDataSource(Spoken.source(wav));
                         player.setOnPreparedListener(p->{
                             if(ticket!=utterance||p!=player)return;
@@ -183,21 +230,7 @@ final class LiveText implements Runnable {
             String[] area=settings.getString("liveRegion","").split(",");
             if(area.length==4)setRegion(new RectF(Float.parseFloat(area[0]),Float.parseFloat(area[1]),Float.parseFloat(area[2]),Float.parseFloat(area[3])));
         }
-        if((speak||owner.getIntent().getBooleanExtra("translate",false))&&(cloud==null||cloud.destination.equals("Tiếng Việt")))tts=new TextToSpeech(owner,result->ui.post(()->{
-            if(closed||result!=0)return;
-            ready=tts.setLanguage(Locale.forLanguageTag("vi-VN"))>=0;
-            tts.setSpeechRate(owner.voiceSpeed());
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-                public void onStart(String id){ui.post(()->{
-                    if(!closed&&id.equals("live-"+utterance))activity.duck=true;
-                });}
-                public void onDone(String id){ui.post(()->{
-                    if(id.equals("live-"+utterance))finished(utterance);
-                });}
-                public void onError(String id){onDone(id);}
-                public void onStop(String id,boolean interrupted){onDone(id);}
-            });
-        }));
+        if((speak||owner.getIntent().getBooleanExtra("translate",false))&&(cloud==null||cloud.destination.equals("Tiếng Việt")))ensureTts();
         if(language==5){translator=null;next();}
         else{
             String lang=new String[]{"","en","ja","zh","ko"}[language];

@@ -178,7 +178,7 @@ public class Play extends Activity {
         speed=pick(rates);
         android.content.SharedPreferences options=SettingsPanel.prefs(this);
         boolean narration=options.getBoolean("narration",false);
-        boolean readVoice=narration||options.getBoolean("voice",false);
+        boolean readVoice=narration||options.getBoolean("voice",true);
         game.setText(options.getString("game","default"));
         language.setSelection(narration?5:1);
         provider.setSelection(options.getBoolean("openAI",false)?2:options.getBoolean("gemini",false)?1:0);
@@ -751,7 +751,7 @@ public class Play extends Activity {
             long last=0,frame=System.nanoTime();int slot=-1;float volume=-1;
             while(ticket==generation.get()){
                 long now=System.nanoTime();
-                float desired=gameMuted?0f:duck?.5f:1f;
+                float desired=gameMuted?0f:duck?.2f:1f;
                 if(volume!=desired){volume=desired;track.setVolume(volume);}
                 if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
                 if(ptr!=0 && now-last>=8000000){

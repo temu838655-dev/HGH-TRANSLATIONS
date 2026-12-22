@@ -362,7 +362,7 @@ final class SettingsPanel {
     }
     private void voice(){
         card("GIỌNG ĐỌC");
-        toggle("Đọc phụ đề","voice",false);
+        toggle("Đọc phụ đề","voice",true);
         int selected=p.getInt("speaker",0);
         RadioGroup modes=new RadioGroup(owner);modes.setOrientation(LinearLayout.HORIZONTAL);
         for(String title:new String[]{"Giọng cơ bản","Giọng AI"}){
