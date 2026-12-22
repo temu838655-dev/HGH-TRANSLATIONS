@@ -7,6 +7,8 @@ final class Spoken {
     private final Play owner;
     private final String game,style;
     private String pending;
+    private final java.util.ArrayList<String> recent=new java.util.ArrayList<>();
+    private final int contextSize;
     private LiveText target;
     private boolean sending,closed;
     int seq;
@@ -14,6 +16,7 @@ final class Spoken {
     Spoken(Play owner,String game){
         this.owner=owner;
         this.game=game;
+        contextSize=Math.max(0,Math.min(10,SettingsPanel.prefs(owner).getInt("context",4)));
         style=SettingsPanel.prefs(owner).getString("style."+game,"natural");
     }
     void submit(String line,LiveText output){
@@ -28,16 +31,21 @@ final class Spoken {
         int current=seq;
         pending=null;
         sending=true;
+        java.util.List<String> history=new java.util.ArrayList<>(recent);
         new Thread(()->{
             String result;
-            try{result=Gemini.translate(owner.getApplicationContext(),line,game,style);}
+            try{result=Gemini.translate(owner.getApplicationContext(),line,game,style,history);}
             catch(Exception e){result=null;}
             String text=result;
             owner.runOnUiThread(()->{
                 sending=false;
                 if(closed)return;
                 if(current==seq){
-                    if(text!=null)target.display(text);
+                    if(text!=null){
+                        recent.add(text.substring(0,text.offsetByCodePoints(0,Math.min(200,text.codePointCount(0,text.length())))));
+                        if(recent.size()>contextSize)recent.remove(0);
+                        target.display(text);
+                    }
                     else target.local(line,current);
                 }
                 startPending();

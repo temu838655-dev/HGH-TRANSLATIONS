@@ -67,7 +67,7 @@ enum SettingsPage: String, CaseIterable {
     @StateObject private var live = Live()
     @AppStorage("hgh.narrate") private var narrate = false
     @AppStorage("hgh.engine") private var engine = "local"
-    @AppStorage("hgh.context") private var context = 2
+    @AppStorage("hgh.context") private var context = 4
     @AppStorage("hgh.bilingual") private var bilingual = false
     @AppStorage("hgh.hold") private var hold = 3.0
     @AppStorage("hgh.size") private var scale = 1.0
@@ -177,7 +177,7 @@ enum SettingsPage: String, CaseIterable {
                     Label("Google Gemini",systemImage:"sparkles").tag("gemini")
                 }.pickerStyle(.inline).labelsHidden()
                 Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Gemini sử dụng lời thoại và hồ sơ của game đang chọn. Có thể phát sinh phí dịch vụ.").font(.footnote).foregroundStyle(.secondary)
-                if engine == "gemini" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...6) }
+                if engine == "gemini" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...10) }
             }
             if engine == "gemini" {
                 PersonalGeminiSettings(configured:$live.personalKey)
@@ -198,7 +198,7 @@ enum SettingsPage: String, CaseIterable {
                     Text("Kỹ").tag(false)
                     Text("Nhanh").tag(true)
                 }
-                Stepper("Quét \(scan) lần mỗi giây",value:$scan,in:1...6)
+                Stepper("Quét \(scan) lần mỗi giây",value:$scan,in:1...5)
                 Text("Tần suất thấp giúp tiết kiệm pin. Tăng tần suất khi phụ đề biến mất quá nhanh.").font(.footnote).foregroundStyle(.secondary)
             }
         }

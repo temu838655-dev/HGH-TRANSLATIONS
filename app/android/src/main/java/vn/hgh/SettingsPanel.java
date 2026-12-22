@@ -139,6 +139,7 @@ final class SettingsPanel {
         group.addView(bar);
     }
     private void engine(){
+        slider("Câu dịch trước gửi kèm Gemini khi chơi","context",0,10,4," câu");
         card("BỘ DỊCH");
         RadioGroup options=new RadioGroup(owner);
         for(String name:new String[]{"Dịch máy","Google Gemini"}){
@@ -226,7 +227,7 @@ final class SettingsPanel {
         example.setTag("captionPreview");
         example.setText("Này, đợi đã!\nCùng mở cánh cửa này nhé.");
         group.addView(example,new LinearLayout.LayoutParams(-1,-2));
-        slider("Cỡ chữ","size",70,160,100,"%");
+        slider("Cỡ chữ","size",50,200,100,"%");
         help("Màu chữ");
         choose(CaptionView.NAMES,CaptionView.index(p,"captionColor",0),n->p.edit().putInt("captionColor",n).apply());
         help("Màu viền chữ");
@@ -234,7 +235,7 @@ final class SettingsPanel {
         slider("Độ dày viền","captionStroke",0,4,1," dp");
         help("Chọn 0 để tắt viền. Thay đổi áp dụng ngay cho phụ đề trong game, video web và lớp dịch nổi.");
         card("NHẬN DIỆN CHỮ");
-        slider("Số lần quét mỗi giây","frequency",1,6,3,"");
+        slider("Số lần quét mỗi giây","frequency",1,5,3,"");
         help("Giảm tần suất khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
     }
     private void voice(){

@@ -39,7 +39,7 @@ import Translation
     private var emotion = false
     private var accelerate = false
     private var lastShown = 0.0
-    private var contextSize = 2
+    private var contextSize = 4
     init() {
         let d = UserDefaults.standard
         if let data = d.data(forKey:"hgh.scanArea"), let area = try? JSONDecoder().decode(CGRect.self,from:data),
@@ -57,11 +57,11 @@ import Translation
         bilingual = d.bool(forKey:"hgh.bilingual")
         fontScale = d.object(forKey:"hgh.size") as? Double ?? 1
         fast = d.bool(forKey:"hgh.fast")
-        interval = 1.0/Double(max(1,d.object(forKey:"hgh.scan") as? Int ?? 3))
+        interval = 1.0/Double(max(1,min(5,d.object(forKey:"hgh.scan") as? Int ?? 3)))
         emotion = d.bool(forKey:"hgh.emotion")
         accelerate = d.bool(forKey:"hgh.accelerate")
         hold = d.object(forKey:"hgh.hold") as? Double ?? 3
-        contextSize = max(0,min(6,d.object(forKey:"hgh.context") as? Int ?? 2))
+        contextSize = max(0,min(10,d.object(forKey:"hgh.context") as? Int ?? 4))
     }
     func resetScan() {
         seq += 1
@@ -152,7 +152,10 @@ import Translation
             }
         }
     }
-    func update(_ line: String) {
+    func update(_ raw: String) {
+        let line = raw.components(separatedBy:.newlines).map { row in
+            row.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
+        }.filter { !$0.isEmpty }.joined(separator:"\n")
         if line.isEmpty {
             empty += 1
             if empty >= 2 && CACurrentMediaTime() - lastShown >= hold {
@@ -186,7 +189,7 @@ import Translation
                                                                 recent: Array(recent.suffix(contextSize)))
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }
                 recent.append(String(answer.prefix(200)))
-                recent = Array(recent.suffix(6))
+                recent = Array(recent.suffix(10))
                 publish(answer)
             } catch {
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }

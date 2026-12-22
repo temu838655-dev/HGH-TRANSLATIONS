@@ -32,7 +32,7 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
         return COLORS[index(prefs,key,fallback)];
     }
     private void applyStyle(){
-        setTextSize(17*Math.max(70,Math.min(160,prefs.getInt("size",100)))/100f);
+        setTextSize(17*Math.max(50,Math.min(200,prefs.getInt("size",100)))/100f);
         setTextColor(COLORS[index(prefs,"captionColor",0)]);
         edge=COLORS[index(prefs,"captionEdge",1)];
         float density=getResources().getDisplayMetrics().density;

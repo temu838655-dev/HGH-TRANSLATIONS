@@ -109,7 +109,7 @@ final class LiveText implements Runnable {
     LiveText(Play owner,SurfaceView surface,FrameLayout screen,int language,boolean speak,int band){
         this.band=band;
         android.content.SharedPreferences settings=SettingsPanel.prefs(owner);
-        interval=1000/Math.max(1,settings.getInt("frequency",3));
+        interval=1000/Math.max(1,Math.min(5,settings.getInt("frequency",3)));
         holdMillis=settings.getBoolean("hold",true)?settings.getInt("seconds",4)*1000:0;
         activity=owner;view=surface;
         cloud=owner.spoken;
@@ -178,7 +178,7 @@ final class LiveText implements Runnable {
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 if(snapshot!=revision){next();return;}
-                String line=task.isSuccessful()?task.getResult().getText().trim():"";
+                String line=task.isSuccessful()?task.getResult().getText().trim().replaceAll("[ \\t]+"," "):"";
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     signature=0;
