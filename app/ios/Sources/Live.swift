@@ -29,10 +29,19 @@ import Translation
     let sendAudio = false
     @Published var sendText = false
     @Published var bilingual = false
-    @Published var game = "default"
+    @Published var game = "default" {
+        didSet {
+            if oldValue != game {
+                resetScan()
+                recent.removeAll(); answers.removeAll(); order.removeAll()
+            }
+        }
+    }
     @Published var personalKey = PersonalGemini.configured
     @Published var fontScale = 1.0
     private var recent: [String] = []
+    private var answers = [[String]:String]()
+    private var order = [[String]]()
     private var fast = false
     private var interval = 1.0/3.0
     private var hold = 3.0
@@ -64,6 +73,7 @@ import Translation
         contextSize = max(0,min(10,d.object(forKey:"hgh.context") as? Int ?? 4))
     }
     func resetScan() {
+        if !text.isEmpty { TvSender.shared.send("") }
         seq += 1
         request?.cancel(); request = nil
         voiceTask?.cancel(); remote?.stop(); voice.stopSpeaking(at:.immediate)
@@ -183,14 +193,26 @@ import Translation
         let id = seq
         let tag = epoch
         request = Task {
+            guard id == seq, tag == epoch, !Task.isCancelled else { return }
             defer { if tag == epoch && id == seq { request = nil } }
             do {
-                try await Task.sleep(nanoseconds: 90_000_000)
-                let answer = try await PersonalGemini.translate(line, source: source, game: game,
-                                                                recent: Array(recent.suffix(contextSize)))
+                let history = Array(recent.suffix(contextSize))
+                let model = UserDefaults.standard.string(forKey:"hgh.geminiModel") ?? ""
+                let key = [game,source,model,DialogueStyle.instruction(game),line] + history
+                let answer: String
+                if let stored = answers[key] {
+                    answer = stored
+                } else {
+                    try await Task.sleep(nanoseconds: 90_000_000)
+                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history)
+                    guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                    if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
+                    answers[key] = answer
+                    order.append(key)
+                }
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }
                 recent.append(String(answer.prefix(200)))
-                recent = Array(recent.suffix(10))
+                recent = Array(recent.suffix(contextSize))
                 publish(answer)
             } catch {
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }
@@ -217,6 +239,7 @@ import Translation
         if !text.isEmpty { TvSender.shared.send("") }
         request?.cancel(); request = nil; remote?.stop(); remote = nil
         recent.removeAll()
+        answers.removeAll(); order.removeAll()
         voiceTask?.cancel(); voiceTask = nil
         empty = 0
         epoch = UUID()

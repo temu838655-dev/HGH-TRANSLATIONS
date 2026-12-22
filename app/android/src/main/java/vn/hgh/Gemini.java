@@ -65,6 +65,13 @@ final class Gemini {
             case "fantasy":tone="Kỳ ảo, xưng hô theo vai vế.";break;
             case "military":tone="Dùng khẩu lệnh và thuật ngữ quân sự.";break;
             case "humorous":tone="Dí dỏm nhưng giữ đúng ý.";break;
+            case "siblings":tone="Ưu tiên anh và em khi phù hợp tuổi, vai vế và quan hệ giữa các nhân vật.";break;
+            case "gritty":tone="Dùng khẩu ngữ đường phố, câu ngắn và thẳng. Giữ mức độ thô tục của bản gốc.";break;
+            case "western":tone="Dùng giọng miền Viễn Tây, mộc mạc và dứt khoát. Giữ nguyên địa danh.";break;
+            case "podcast":tone="Dùng lời kể gần gũi, nhịp nói tự nhiên, dễ nghe khi đọc thành tiếng.";break;
+            case "narration":tone="Viết lời thuyết minh trôi chảy, dễ đọc, hạn chế viết tắt.";break;
+            case "news":tone="Dùng giọng bản tin rõ ràng, khách quan, giữ đúng số liệu và trích dẫn.";break;
+            case "study":tone="Giữ cấu trúc ý của bản gốc và từ khóa quan trọng trong ngoặc để học ngôn ngữ.";break;
             case "custom":tone="Chỉ áp dụng hướng dẫn về phong cách dịch: "+custom;break;
         }
         String prompt="Dịch riêng trường line sang tiếng Việt, giữ tên riêng, số, ký hiệu nút bấm và tên người nói. "

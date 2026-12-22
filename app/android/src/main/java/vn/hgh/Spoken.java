@@ -8,6 +8,8 @@ final class Spoken {
     private final String game,style;
     private String pending;
     private final java.util.ArrayList<String> recent=new java.util.ArrayList<>();
+    // One Spoken instance per game session. Store successful translations only.
+    private final android.util.LruCache<java.util.List<String>,String> cache=new android.util.LruCache<>(64);
     private final int contextSize;
     private LiveText target;
     private boolean sending,closed;
@@ -32,6 +34,16 @@ final class Spoken {
         pending=null;
         sending=true;
         java.util.List<String> history=new java.util.ArrayList<>(recent);
+        android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
+        java.util.List<String> key=new java.util.ArrayList<>(history);
+        key.add(game);key.add(style);key.add(prefs.getString("prompt."+game,""));
+        key.add(prefs.getString("geminiModel",""));key.add(line);
+        String cached=cache.get(key);
+        if(cached!=null){
+            sending=false;
+            display(cached);
+            return;
+        }
         new Thread(()->{
             String result;
             try{result=Gemini.translate(owner.getApplicationContext(),line,game,style,history);}
@@ -42,9 +54,8 @@ final class Spoken {
                 if(closed)return;
                 if(current==seq){
                     if(text!=null){
-                        recent.add(text.substring(0,text.offsetByCodePoints(0,Math.min(200,text.codePointCount(0,text.length())))));
-                        if(recent.size()>contextSize)recent.remove(0);
-                        target.display(text);
+                        cache.put(key,text);
+                        display(text);
                     }
                     else target.local(line,current);
                 }
@@ -52,7 +63,15 @@ final class Spoken {
             });
         }).start();
     }
-    void close(){closed=true;pending=null;target=null;}
+    private void display(String text){
+        if(contextSize>0){
+            int count=Math.min(200,text.codePointCount(0,text.length()));
+            recent.add(text.substring(0,text.offsetByCodePoints(0,count)));
+            if(recent.size()>contextSize)recent.remove(0);
+        }
+        target.display(text);
+    }
+    void close(){cache.evictAll();recent.clear();closed=true;pending=null;target=null;}
     static MediaDataSource source(byte[] data){
             return new MediaDataSource(){
                 public long getSize(){return data.length;}

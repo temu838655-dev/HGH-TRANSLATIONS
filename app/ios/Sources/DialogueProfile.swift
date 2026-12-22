@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 
 enum DialogueStyle: String, CaseIterable {
-    case natural, literal, concise, cinematic, casual, formal, fantasy, military, humorous, custom
+    case natural, literal, concise, cinematic, casual, formal, fantasy, military, humorous, siblings, gritty, western, podcast, narration, news, study, custom
 
     var label: String {
         switch self {
@@ -15,6 +15,13 @@ enum DialogueStyle: String, CaseIterable {
         case .fantasy: return "Kỳ ảo"
         case .military: return "Quân sự"
         case .humorous: return "Hài hước"
+        case .siblings: return "Anh–em"
+        case .gritty: return "Bụi bặm"
+        case .western: return "Cao bồi"
+        case .podcast: return "Podcast"
+        case .narration: return "Thuyết minh"
+        case .news: return "Tin tức"
+        case .study: return "Học tập"
         case .custom: return "Tùy chỉnh"
         }
     }
@@ -30,6 +37,13 @@ enum DialogueStyle: String, CaseIterable {
         case .fantasy: return "Dùng lối kể sử thi và từ Hán Việt vừa phải cho phép thuật, tước vị và truyền thuyết."
         case .military: return "Dùng khẩu lệnh dứt khoát, giữ nguyên mật danh, tọa độ và cấp bậc."
         case .humorous: return "Giữ lối chơi chữ và giọng trêu đùa của bản gốc. Tôn trọng cảnh nghiêm túc."
+        case .siblings: return "Ưu tiên anh và em khi phù hợp tuổi, vai vế và quan hệ giữa các nhân vật."
+        case .gritty: return "Dùng khẩu ngữ đường phố, câu ngắn và thẳng. Giữ mức độ thô tục của bản gốc."
+        case .western: return "Dùng giọng miền Viễn Tây, mộc mạc và dứt khoát. Giữ nguyên địa danh."
+        case .podcast: return "Dùng lời kể gần gũi, nhịp nói tự nhiên, dễ nghe khi đọc thành tiếng."
+        case .narration: return "Viết lời thuyết minh trôi chảy, dễ đọc, hạn chế viết tắt."
+        case .news: return "Dùng giọng bản tin rõ ràng, khách quan, giữ đúng số liệu và trích dẫn."
+        case .study: return "Giữ cấu trúc ý của bản gốc và từ khóa quan trọng trong ngoặc để học ngôn ngữ."
         case .custom: return "Mô tả cách xưng hô, giọng văn hoặc thuật ngữ riêng cho trò chơi."
         }
     }

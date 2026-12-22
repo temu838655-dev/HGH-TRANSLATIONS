@@ -38,6 +38,7 @@ final class LiveText implements Runnable {
         stopSpeech();custom=null;band=value;signature=0;previous="";misses=0;revision++;
         overlay.setMaxLines(value<0?10:4);
         overlay.setText("");
+        TvSender.clearCaption();
         if(cloud!=null)cloud.submit(null,this);
     }
     private final Play activity;

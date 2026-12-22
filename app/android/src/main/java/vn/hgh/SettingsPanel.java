@@ -20,7 +20,7 @@ final class SettingsPanel {
     static final float[] PITCH={1f,.90f,1.08f,.96f,1.15f,.84f,1.03f,
         .93f,.88f,.86f,1.10f,1.06f,.91f,1.12f,.95f,1.14f,.98f,1.05f,
         .89f,1.09f,.92f,1.07f,1.13f,.87f};
-    private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","humorous","custom"};
+    private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","siblings","gritty","western","podcast","narration","news","study","humorous","custom"};
     private static final int GOLD=0xffffd48c, INK=0xff131316, WHITE=0xfff8f6f2;
     private final Activity owner;
     private final Dialog sheet;
@@ -344,7 +344,7 @@ final class SettingsPanel {
         String id=p.getString("game","default");
         card("HỒ SƠ ĐANG DÙNG");
         group.addView(label(p.getString("gameTitle","Mặc định"),18,WHITE));help(id);
-        Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
+        Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Anh–em","Bụi bặm","Cao bồi","Podcast","Thuyết minh","Tin tức","Học tập","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
         EditText prompt=new EditText(owner);
         prompt.setHint("Ví dụ: Dùng ta và ngươi, giữ nguyên tên kỹ năng.");
         prompt.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(1000)});
