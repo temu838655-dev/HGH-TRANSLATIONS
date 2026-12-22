@@ -59,7 +59,7 @@ public class CaptionStyleTest {
     }
     @Test public void tvRequiresApprovalAndExpiresCaptions()throws Exception{
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-        TvSender.Session session=new TvSender.Session(SettingsPanel.prefs(context));
+        TvSender.Session session=new TvSender.Session(line->TvSender.payload(SettingsPanel.prefs(context),line));
         JSONObject pair=new JSONObject(session.route("POST","/tv/pair",10));
         String code=pair.getString("code"),token=pair.getString("session");
         String poll="/tv/caption?session="+token;

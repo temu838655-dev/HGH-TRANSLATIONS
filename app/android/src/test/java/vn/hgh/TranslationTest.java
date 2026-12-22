@@ -10,7 +10,7 @@ public class TranslationTest {
         assertFalse(GeminiKeys.failure(500,null,data,1000) instanceof GeminiKeys.Refusal);
     }
     @Test public void pairingRejectsWrongCodeAndExpiresOnBoundary()throws Exception{
-        TvSender.Session session=new TvSender.Session(null);
+        TvSender.Session session=new TvSender.Session(line->new JSONObject().put("text",line));
         JSONObject pair=new JSONObject(session.route("POST","/tv/pair",10));
         String code=pair.getString("code");
         String poll="/tv/caption?session="+pair.getString("session");
@@ -20,6 +20,26 @@ public class TranslationTest {
         assertNull(session.route("GET","/tv/caption?session=bad",13));
         session.approve(code,180010);
         assertNull(session.route("GET",poll,180011));
+    }
+    @Test public void receiptRequiresAnOfferedSequenceAndALiveSession()throws Exception{
+        TvSender.Session session=new TvSender.Session(line->new JSONObject().put("text",line));
+        JSONObject pair=new JSONObject(session.route("POST","/tv/pair",0));
+        assertTrue(pair.getBoolean("ackSupported"));
+        String poll="/tv/caption?session="+pair.getString("session");
+        session.approve(pair.getString("code"),10);
+        session.publish("Một",20);
+        assertNull(session.route("GET",poll+"&ack=1&ack=1",25));
+        assertEquals("Một",new JSONObject(session.route("GET",poll+"&ack=1",30)).getString("text"));
+        assertTrue(session.delivery().contains("Đang chờ"));
+        session.route("GET",poll+"&ack=1",40);
+        assertTrue(session.delivery().contains("đã xác nhận"));
+        session.publish("Hai",50);
+        assertEquals(2,new JSONObject(session.route("GET",poll+"&ack=1",60)).getInt("seq"));
+        assertTrue(session.delivery().contains("Đang chờ"));
+        session.route("GET",poll+"&ack=2",70);
+        assertTrue(session.delivery().contains("đã xác nhận"));
+        assertNull(session.route("GET",poll,15070));
+        assertNotNull(session.route("POST","/tv/pair",15071));
     }
     @Test public void modelListRequiresGenerationAndSafeResourceNames()throws Exception{
         org.json.JSONArray models=new org.json.JSONArray();

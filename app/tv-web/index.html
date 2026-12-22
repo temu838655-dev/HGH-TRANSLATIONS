@@ -125,6 +125,7 @@ button{background:#ffca73;color:#091426;font-weight:bold}
   function request(state,action){
     var endpoint=state.url+'/tv/'+action;
     if(state.key)endpoint+='?session='+encodeURIComponent(state.key);
+    if(action==='caption'&&state.ackSupported&&typeof state.seq==='number')endpoint+='&ack='+state.seq;
     var opts={redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'};
     if(action!=='caption'){
       opts.method='POST';opts.headers={'Content-Type':'text/plain'};opts.body='{}';
@@ -148,6 +149,7 @@ button{background:#ffca73;color:#091426;font-weight:bold}
       if(!state.key){
         if(!/^[0-9]{8}$/.test(data.code)||typeof data.session!=='string'||!data.session)throw Error();
         state.key=data.session;
+        state.ackSupported=data.ackSupported===true;
         el('code').textContent=data.code;
         el('msg').textContent='Xác nhận mã trùng khớp trên điện thoại.';
       }else if(data.ready===true){
@@ -156,8 +158,8 @@ button{background:#ffca73;color:#091426;font-weight:bold}
           tip('Đã ghép · Nhấn OK để ngắt kết nối');
           if(state.source)video(state,state.source);
         }
-        if(typeof data.seq!=='number'||!isFinite(data.seq)||typeof data.text!=='string')throw Error();
-        if(state.seq!==data.seq){state.seq=data.seq;draw(data);}
+        if(typeof data.seq!=='number'||!isFinite(data.seq)||data.seq<0||Math.floor(data.seq)!==data.seq||data.seq>9007199254740991||typeof data.text!=='string')throw Error();
+        if(state.seq===undefined||data.seq>state.seq){draw(data);state.seq=data.seq;}
       }else if(ready || data.ready!==false)throw Error();
       state.poll=setTimeout(function(){update(state);},350);
     }).catch(failed);

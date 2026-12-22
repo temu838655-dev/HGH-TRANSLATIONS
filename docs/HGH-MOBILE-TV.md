@@ -19,7 +19,7 @@ Phương án khi không ghép được hình HDMI và chữ là dùng màn hình
 - Xbox dùng danh sách máy của tài khoản sau khi đăng nhập và đồng ý, hoặc trang Xbox chính thức. Bản APK dựng khi không có Client ID cần ID ứng dụng được Microsoft cho phép nếu muốn dùng xHome. Không có dò LAN Xbox độc lập.
 - Dò TV trên Android dùng SSDP MediaRenderer. Đầu phát có thể không phải TV. Kết quả không chứng minh máy đã cài HGH. TV chủ động mở địa chỉ điện thoại. iOS chưa có dò SSDP.
 - Chỉ bật HTTP trên Wi-Fi riêng đáng tin cậy. Người quan sát mạng có thể thấy phụ đề và thông tin phiên. Đối chiếu tám chữ số khi ghép. Mã chờ hết hạn sau ba phút. Dừng chia sẻ khi xong. Chưa có TLS, QR hay ghép lại qua phiên mới.
-- Không coi việc gửi câu thử thành công là xác nhận TV đã hiển thị. Cần nhìn thấy câu trên đầu nhận. Chưa có phản hồi xác nhận hiển thị từ TV.
+- Đầu nhận web và Android TV mới gửi lại số thứ tự sau khi xử lý câu. Điện thoại chỉ xác nhận số đã gửi cho phiên đó. Vẫn cần kiểm tra hình và chữ trên màn hình thật. Hết 15 giây không có truy vấn hợp lệ, điện thoại đóng phiên và yêu cầu ghép lại. Đầu nhận cũ không gửi xác nhận vẫn có thể đọc phụ đề.
 
 ## Kiểm tra trên thiết bị trước khi phát hành
 

@@ -34,7 +34,8 @@ final class TvSender {
 
     private TvSender(Context app,LinkAddress address)throws IOException{
         this.address=address;
-        session=new Session(SettingsPanel.prefs(app));
+        SharedPreferences prefs=SettingsPanel.prefs(app);
+        session=new Session(line->payload(prefs,line));
         try(InputStream in=app.getAssets().open("tv-pair.html")){
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             byte[] bytes=new byte[8192];
@@ -106,10 +107,11 @@ final class TvSender {
                         tv.session.expire(SystemClock.elapsedRealtime());
                         paired=tv.session.approved;
                         shown=paired?null:tv.session.code;
+                        if(paired)message+=tv.session.delivery();
+                        else if(tv.session.timedOut)message+="TV không phản hồi. Hãy ghép lại trên TV.";
+                        else if(shown!=null)message+="Mã trên TV phải là "+shown+". Chỉ xác nhận nếu hai mã giống nhau.";
+                        else message+="Đang chờ yêu cầu từ TV…";
                     }
-                    if(paired)message+="Đã kết nối TV. Hãy thử một câu phụ đề.";
-                    else if(shown!=null)message+="Mã trên TV phải là "+shown+". Chỉ xác nhận nếu hai mã giống nhau.";
-                    else message+="Đang chờ yêu cầu từ TV…";
                 }
                 if(!status.getText().toString().equals(message))status.setText(message);
                 start.setVisibility(tv==null&&!starting?View.VISIBLE:View.GONE);
@@ -285,21 +287,32 @@ final class TvSender {
     }
 
     static final class Session {
-        private final SharedPreferences prefs;
+        interface Encoder { JSONObject encode(String text)throws Exception; }
+        private final Encoder encoder;
         private String code,token,text="";
-        private long issued,updated,seq;
+        private long issued,updated,seq,lastPoll,offered=-1,acknowledged=-1;
+        private boolean timedOut;
+        synchronized String delivery(){
+            if(!approved)return "";
+            if(seq==0)return "Đã ghép. Hãy gửi một câu thử.";
+            if(acknowledged==seq)return "Đầu nhận đã xác nhận phụ đề số "+seq+".";
+            if(!text.isEmpty())return "Đang chờ đầu nhận xác nhận phụ đề số "+seq+"…";
+            return acknowledged>=0?"Đầu nhận đã xác nhận phụ đề số "+acknowledged+".":"Đầu nhận chưa xác nhận phụ đề.";
+        }
         private boolean approved;
-        Session(SharedPreferences prefs){this.prefs=prefs;}
-        synchronized void clear(){code=token=null;approved=false;text="";seq=0;}
+        Session(Encoder encoder){this.encoder=encoder;}
+        synchronized void clear(){code=token=null;approved=false;text="";seq=0;offered=acknowledged=-1;timedOut=false;}
         synchronized void expire(long now){
+            if(approved&&now-lastPoll>=15000){clear();timedOut=true;}
             if(token!=null&&!approved&&now-issued>=180000)clear();
             if(!text.isEmpty()&&now-updated>=6000){text="";seq++;}
         }
         synchronized void approve(String shown,long now){
             expire(now);
-            if(code!=null&&code.equals(shown)){approved=true;code=null;}
+            if(code!=null&&code.equals(shown)){approved=true;lastPoll=now;code=null;}
         }
         synchronized void publish(String line,long now){
+            expire(now);
             if(!approved)return;
             text=line;updated=now;seq++;
         }
@@ -311,13 +324,24 @@ final class TvSender {
                 random.nextBytes(bytes);
                 token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
                 code=String.format(Locale.ROOT,"%08d",random.nextInt(100000000));
-                issued=now;
-                return new JSONObject().put("code",code).put("session",token).toString();
+                issued=now;timedOut=false;
+                return new JSONObject().put("code",code).put("session",token).put("ackSupported",true).toString();
             }
             if(token==null)return null;
-            if(method.equals("GET")&&path.equals("/tv/caption?session="+token)){
+            String poll="/tv/caption?session="+token;
+            if(method.equals("GET")&&(path.equals(poll)||path.startsWith(poll+"&ack="))){
+                long ack=-1;
+                if(!path.equals(poll)){
+                    String raw=path.substring(poll.length()+5);
+                    if(!raw.matches("[0-9]{1,18}"))return null;
+                    ack=Long.parseLong(raw);
+                }
                 if(!approved)return new JSONObject().put("ready",false).toString();
-                return payload(prefs,text).put("ready",true).put("seq",seq).toString();
+                lastPoll=now;
+                if(ack>0&&ack==offered)acknowledged=ack;
+                String reply=encoder.encode(text).put("ready",true).put("seq",seq).toString();
+                offered=text.isEmpty()?-1:seq;
+                return reply;
             }
             if(method.equals("POST")&&path.equals("/tv/disconnect?session="+token)){
                 clear();return "{}";

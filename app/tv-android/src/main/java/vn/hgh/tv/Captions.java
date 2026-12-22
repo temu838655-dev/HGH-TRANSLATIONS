@@ -20,6 +20,7 @@ public class Captions extends Service {
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
     private String base, session;
     private Long lastSeq;
+    private boolean ackSupported;
     private Call active;
     private final Runnable poll = () -> request("caption",session);
     private WindowManager manager;
@@ -57,6 +58,8 @@ public class Captions extends Service {
     private void request(String path, String key) {
         HttpUrl.Builder url = HttpUrl.get(base+"tv/"+path).newBuilder();
         if (key!=null) url.addQueryParameter("session",key);
+        if (path.equals("caption") && ackSupported && lastSeq!=null)
+            url.addQueryParameter("ack",Long.toString(lastSeq));
         Request.Builder builder = new Request.Builder().url(url.build()).header("Cache-Control","no-store");
         if (!path.equals("caption")) builder.post(RequestBody.create(MediaType.get("text/plain"),"{}"));
         Call call = client.newCall(builder.build());
@@ -88,6 +91,7 @@ public class Captions extends Service {
                 String code=data.getString("code");
                 if (!code.matches("[0-9]{8}") || token.isEmpty()) throw new IllegalArgumentException();
                 session=token;
+                ackSupported=data.optBoolean("ackSupported",false);
                 status = "Xác nhận mã trùng khớp trên điện thoại\n" + code;
             } else if (!ready && data.getBoolean("ready")) {
                 manager = getSystemService(WindowManager.class);
@@ -133,6 +137,7 @@ public class Captions extends Service {
         if (session!=null) request("disconnect",session);
         session=null;
         lastSeq=null;
+        ackSupported=false;
         if (active != null) { active.cancel(); active = null; }
         ui.removeCallbacks(clear);
         if (overlay != null) {

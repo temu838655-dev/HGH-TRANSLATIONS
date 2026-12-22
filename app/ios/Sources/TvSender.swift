@@ -19,6 +19,9 @@ import Darwin
     private var ticket = ""
     private var expires = 0.0
     private var seq = 0
+    private var lastPoll = 0.0
+    private var offered: Int?
+    private var acknowledged: Int?
     private var latest = ""
     private var visibleUntil = 0.0
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -124,10 +127,19 @@ import Darwin
         visibleUntil = 0
         expires = 0
         seq = 0
+        offered = nil; acknowledged = nil
         status = message
     }
 
     private func expirePending() {
+        if approved && now - lastPoll >= 15 {
+            disconnect("TV không phản hồi. Hãy ghép lại trên TV.")
+            return
+        }
+        if approved && !latest.isEmpty && now >= visibleUntil {
+            if acknowledged != seq { status = "Chưa có xác nhận cho phụ đề số \(seq)." }
+            latest = ""; seq += 1
+        }
         if !pending.isEmpty && now >= expires {
             disconnect("Mã đã hết hạn. Hãy yêu cầu mã mới trên TV.")
         }
@@ -138,14 +150,18 @@ import Darwin
         guard !pending.isEmpty, code == pending else { return }
         pending = ""
         approved = true
+        lastPoll = now
         status = "Đã ghép TV. Có thể đóng bảng này và bắt đầu chơi."
     }
 
     func send(_ line:String) {
+        expirePending()
         guard approved else { return }
         latest = String(line.prefix(4096))
         seq += 1
         visibleUntil = now + 6
+        if !latest.isEmpty { status = "Đang chờ đầu nhận xác nhận phụ đề số \(seq)…" }
+        else if acknowledged != seq-1 { status = "Đã ghép TV." }
     }
 
     private static func style() -> [String:Any] {
@@ -231,17 +247,29 @@ import Darwin
             pending = String(format:"%08d",Int.random(in:0...99999999))
             expires = now + 180
             status = "Kiểm tra đủ 8 chữ số trên TV trước khi xác nhận."
-            json(id,["code":pending,"session":ticket])
+            json(id,["code":pending,"session":ticket,"ackSupported":true])
             return
         }
-        guard !ticket.isEmpty, let query = url.queryItems, query.count == 1,
+        guard !ticket.isEmpty, let query = url.queryItems, (1...2).contains(query.count),
               query[0].name == "session", query[0].value == ticket else { reply(id,403); return }
-        if method == "POST" && url.path == "/tv/disconnect" {
+        if method == "POST" && url.path == "/tv/disconnect" && query.count == 1 {
             disconnect()
             json(id,["ok":true])
         } else if method == "GET" && url.path == "/tv/caption" {
+            var receipt: Int?
+            if query.count == 2 {
+                guard query[1].name == "ack", let raw = query[1].value,
+                      (1...18).contains(raw.count), raw.utf8.allSatisfy({ (48...57).contains($0) }),
+                      let number = Int(raw) else { reply(id,403); return }
+                receipt = number
+            }
             guard approved else { json(id,["ready":false]); return }
-            if !latest.isEmpty && now >= visibleUntil { latest = ""; seq += 1 }
+            lastPoll = now
+            if let n = receipt, n == offered, n != acknowledged {
+                acknowledged = n
+                if n == seq || latest.isEmpty { status = "Đầu nhận đã xác nhận phụ đề số \(n)." }
+            }
+            offered = latest.isEmpty ? nil : seq
             json(id,["ready":true,"seq":seq,"text":latest,"style":Self.style()])
         } else { reply(id,404) }
     }
