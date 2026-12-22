@@ -25,10 +25,10 @@ public final class ConnectDashboard extends Activity {
  }
  private TextView text(String s,int size,int color,boolean bold){
   TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);
-  if(bold)v.setTypeface(null,1);return v;
+  if(bold)v.setTypeface(null,Typeface.BOLD);return v;
  }
- private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(1);return v;}
- private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setOrientation(0);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
+ private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+ private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.HORIZONTAL);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
  private void add(LinearLayout parent,View v,int top){
   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);parent.addView(v,p);
  }

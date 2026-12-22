@@ -143,7 +143,7 @@ final class XboxLogin {
         if(!ks.containsAlias(ALIAS)&&mode==Cipher.ENCRYPT_MODE){
             KeyGenerator generator=KeyGenerator.getInstance("AES","AndroidKeyStore");
             generator.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
             generator.generateKey();
         }
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");

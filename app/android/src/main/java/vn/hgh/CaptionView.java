@@ -10,6 +10,8 @@ import android.view.Gravity;
 import android.widget.TextView;
 
 /** Same caption rendering for the preview, video surface, WebView and floating overlay. */
+// Floating captions also run in a service with a platform theme and no AppCompat activity.
+@android.annotation.SuppressLint("AppCompatCustomView")
 final class CaptionView extends TextView implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String[] NAMES={"Trắng","Đen","Vàng","Cam","Xanh ngọc","Xanh da trời","Hồng","Tím"};
     private static final int[] COLORS={0xffffffff,0xff000000,0xffffe04a,0xffff9948,0xff74ffcb,0xff80d4ff,0xffff9ece,0xffccaaff};

@@ -121,7 +121,7 @@ public class Play extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root=new FrameLayout(this);root.setBackgroundColor(0xff141416);safeArea(root);setContentView(root);
-        form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(64,60,64,80);fields.setOrientation(1);form.addView(fields);
+        form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(64,60,64,80);fields.setOrientation(LinearLayout.VERTICAL);form.addView(fields);
         status=new TextView(this);status.setTextSize(18);status.setTextColor(0xffffd48c);fields.addView(status);
         status.setText("Remote Play   /   Bật Remote Play trên console, chọn Liên kết thiết bị.");
         host=field("IPv4 của PlayStation");host.setText(getIntent().getStringExtra("host"));
@@ -211,7 +211,7 @@ public class Play extends Activity {
         if(!store.containsAlias("hgh.ps")){
             KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");
             g.init(new KeyGenParameterSpec.Builder("hgh.ps",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());g.generateKey();
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());g.generateKey();
         }
         java.security.Key key=store.getKey("hgh.ps",null);
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
