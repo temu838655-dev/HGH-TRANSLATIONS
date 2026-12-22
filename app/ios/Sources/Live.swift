@@ -278,7 +278,7 @@ import Translation
             defer { if tag == epoch && id == seq { request = nil } }
             do {
                 let history = Array(recent.suffix(contextSize))
-                let model = UserDefaults.standard.string(forKey:openAI ? "hgh.openAIModel" : "hgh.geminiModel") ?? ""
+                let model = PersonalGemini.selectedModel(openAI:openAI)
                 let key = [openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
                 let answer: String
                 if let stored = answers[key] {

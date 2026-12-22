@@ -351,8 +351,8 @@ public class Play extends Activity {
         if(!pairing&&provider.getSelectedItemPosition()!=0&&language.getSelectedItemPosition()!=5){
             boolean openAI=provider.getSelectedItemPosition()==2;
             GeminiKeys keys=openAI?GeminiKeys.openAI(this):GeminiKeys.get(this);
-            if(!keys.has()||SettingsPanel.prefs(this).getString(openAI?"openAIModel":"geminiModel","").isEmpty()){
-                status.setText("Mở Cách dịch để thêm khóa và chọn model "+(openAI?"OpenAI":"Gemini")+" hoặc chọn dịch trên máy.");
+            if(!keys.has()){
+                status.setText("Mở Cách dịch để thêm khóa "+(openAI?"OpenAI":"Gemini")+" hoặc chọn dịch trên máy.");
                 return;
             }
         }

@@ -34,12 +34,27 @@ struct GeminiRotation: Codable, Equatable {
     }
 
     mutating func add(_ value:String) throws {
-        var secret = value.trimmingCharacters(in:.whitespacesAndNewlines)
-        secret = secret.replacingOccurrences(of:"^(?:API\\s*key|Gemini\\s*API\\s*key|Khóa\\s*API)\\s*[:=]\\s*",with:"",options:.regularExpression.union(.caseInsensitive)).trimmingCharacters(in:.whitespacesAndNewlines)
-        if secret.count >= 2 && ((secret.first == "\"" && secret.last == "\"") || (secret.first == "\'" && secret.last == "\'")) {
-            secret = String(secret.dropFirst().dropLast()).trimmingCharacters(in:.whitespacesAndNewlines)
+        var secret = value.unicodeScalars.filter {
+            $0.properties.generalCategory != .format && $0 != "\u{00A0}" && $0 != "\u{FEFF}"
+        }.map(String.init).joined().trimmingCharacters(in:.whitespacesAndNewlines)
+        func stripQuotes(_ text:String) -> String {
+            var s = text
+            while s.count >= 2, let a = s.first, let b = s.last,
+                  (a == "\"" && b == "\"") || (a == "'" && b == "'") || (a == "`" && b == "`")
+                    || (a == "\u{201C}" && b == "\u{201D}") || (a == "\u{2018}" && b == "\u{2019}") {
+                s = String(s.dropFirst().dropLast()).trimmingCharacters(in:.whitespacesAndNewlines)
+            }
+            return s
         }
-        guard (16...256).contains(secret.utf8.count),
+        secret = stripQuotes(secret)
+        secret = secret.replacingOccurrences(
+            of:"^(?:bearer\\s+|(?:gemini|openai)?[\\s_]*(?:api[\\s_]*key|khóa[\\s_]*api)\\s*[:=]\\s*)",
+            with:"",
+            options:[.regularExpression, .caseInsensitive]
+        ).trimmingCharacters(in:.whitespacesAndNewlines)
+        secret = stripQuotes(secret)
+        guard (16...512).contains(secret.utf8.count),
+              !secret.contains("://"),
               secret.utf8.allSatisfy({ (33...126).contains($0) }) else { throw Failure.invalid }
         guard !entries.contains(where:{ $0.secret == secret }) else { throw Failure.duplicate }
         guard entries.count < Self.limit else { throw Failure.full }

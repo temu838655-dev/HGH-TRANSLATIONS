@@ -100,9 +100,18 @@ enum PersonalGemini {
         value.range(of:"^[a-zA-Z0-9._:-]{1,256}$",options:.regularExpression) != nil
     }
 
+    static let defaultGeminiModel = "gemini-3.5-flash-lite"
+    static let defaultOpenAIModel = "gpt-5-mini"
+
+    static func selectedModel(openAI:Bool) -> String {
+        let key = openAI ? "hgh.openAIModel" : "hgh.geminiModel"
+        let raw = (UserDefaults.standard.string(forKey:key) ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+        return raw.isEmpty ? (openAI ? defaultOpenAIModel : defaultGeminiModel) : raw
+    }
+
     private static func openAITranslation(_ prompt:String, content:String) async throws -> String {
-        guard let model = UserDefaults.standard.string(forKey:"hgh.openAIModel"), allowedID(model)
-        else { throw GeminiRotation.Failure.unavailable }
+        let model = selectedModel(openAI:true)
+        guard allowedID(model) else { throw GeminiRotation.Failure.unavailable }
         let reply = try await openAIRequest(["model":model,"store":false,"instructions":prompt,
                                              "input":content,"max_output_tokens":2048])
         return try OpenAIResponse.translation(reply)
@@ -187,7 +196,8 @@ enum PersonalGemini {
     }
 
     private static func generate(_ body:[String:Any], timeout:TimeInterval) async throws -> String {
-        guard let model = UserDefaults.standard.string(forKey:"hgh.geminiModel"), valid(model),
+        let model = selectedModel(openAI:false)
+        guard valid(model),
               let endpoint = URL(string:"https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else {
             throw GeminiRotation.Failure.unavailable
         }
@@ -239,7 +249,8 @@ struct PersonalGeminiSettings: View {
     init(configured:Binding<Bool>,openAI:Bool = false) {
         self.openAI = openAI
         _configured = configured
-        _model = AppStorage(wrappedValue:"",openAI ? "hgh.openAIModel" : "hgh.geminiModel")
+        _model = AppStorage(wrappedValue:openAI ? PersonalGemini.defaultOpenAIModel : PersonalGemini.defaultGeminiModel,
+                            openAI ? "hgh.openAIModel" : "hgh.geminiModel")
     }
     @State private var models = [String]()
     @State private var checking = false
@@ -260,12 +271,12 @@ struct PersonalGeminiSettings: View {
         do {
             try PersonalGemini.save(draft,openAI:openAI)
             draft = ""
-            status = "Đã lưu khóa. Hãy kiểm tra và chọn model."
+            status = "Đã lưu khóa. Mặc định dùng model \(PersonalGemini.selectedModel(openAI:openAI))."
             refresh()
         } catch GeminiRotation.Failure.duplicate {
             status = "Khóa này đã có trong danh sách."
         } catch GeminiRotation.Failure.invalid {
-            status = "Khóa không đúng định dạng. Hãy kiểm tra lại."
+            status = "Khóa API cần 16–512 ký tự ASCII không chứa khoảng trắng hoặc URL."
         } catch GeminiRotation.Failure.full {
             status = "Đã đủ \(GeminiRotation.limit) khóa."
         } catch { status = "Không lưu được khóa vào Keychain." }
@@ -305,7 +316,7 @@ struct PersonalGeminiSettings: View {
             }
             ForEach(keys) { item in row(item) }
             if !keys.isEmpty {
-                Text(model.isEmpty ? "Chọn model trước khi dịch" : "Model · " + model)
+                Text("Model · " + PersonalGemini.selectedModel(openAI:openAI))
                 Button(checking ? "Đang kiểm tra…" : "Kiểm tra khóa và chọn model "+provider) {
                     checking = true
                     models = []

@@ -46,7 +46,7 @@ final class Spoken {
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         java.util.List<String> key=new java.util.ArrayList<>(history);
         key.add(game);key.add(style);key.add(prefs.getString("prompt."+game,""));
-        key.add(prefs.getString(openAI?"openAIModel":"geminiModel",""));key.add(line);
+        key.add(openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
         String cached=cache.get(key);
         if(cached!=null){
             sending=false;

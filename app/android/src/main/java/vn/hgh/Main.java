@@ -239,8 +239,7 @@ public class Main extends Activity {
         boolean ai=prefs.getBoolean("openAI",false);
         if(!ai&&!prefs.getBoolean("gemini",false))return "Dịch trên máy";
         boolean key=(ai?GeminiKeys.openAI(this):GeminiKeys.get(this)).has();
-        return (ai?"OpenAI":"Gemini")+(!key?" · Chưa có khóa":
-            prefs.getString(ai?"openAIModel":"geminiModel","").isEmpty()?" · Chưa chọn model":" · Có khóa");
+        return (ai?"OpenAI":"Gemini")+(!key?" · Chưa có khóa":" · "+(ai?OpenAI.selectedModel(this):Gemini.selectedModel(this)));
     }
     private void before(){
         android.app.Dialog sheet=new android.app.Dialog(this);

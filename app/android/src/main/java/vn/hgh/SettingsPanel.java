@@ -204,17 +204,14 @@ final class SettingsPanel {
         apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         group.addView(apiKey);
         action("Thêm khóa "+provider,()->{
-            String key=apiKey.getText().toString().trim();
-            // Google AI Studio keys can be pasted with surrounding quotes or an API-key label.
-            key=key.replaceFirst("(?i)^(?:API\\s*key|Gemini\\s*API\\s*key|Khóa\\s*API)\\s*[:=]\\s*", "").trim();
-            if(key.length()>=2 && ((key.startsWith("\"")&&key.endsWith("\"")) || (key.startsWith("\'")&&key.endsWith("\'"))))
-                key=key.substring(1,key.length()-1).trim();
-            if(!key.matches("[A-Za-z0-9_-]{16,256}")){apiKey.setError("Chỉ nhập giá trị API key, không nhập đường dẫn hoặc tên khóa");return;}
+            String key=GeminiKeys.normalize(apiKey.getText().toString());
+            if(!GeminiKeys.validFormat(key)){apiKey.setError("Khóa API cần 16–512 ký tự ASCII không chứa khoảng trắng hoặc URL");return;}
             final String savedKey=key;
             apiKey.getText().clear();
             updateKeys(keys,status,rows,()->keys.add(savedKey)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
         });
-        TextView model=label("Model · "+p.getString(modelKey,"Chưa chọn"),16,WHITE);
+        String currentModel=openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner);
+        TextView model=label("Model · "+currentModel,16,WHITE);
         group.addView(model);
         Button list=new Button(owner);
         list.setAllCaps(false);

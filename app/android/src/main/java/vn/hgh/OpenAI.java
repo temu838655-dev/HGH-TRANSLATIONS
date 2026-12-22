@@ -78,10 +78,15 @@ final class OpenAI {
         if(value.isEmpty()||value.length()>4096)throw new IOException();
         return value;
     }
+    static final String DEFAULT_MODEL="gpt-5-mini";
+    static String selectedModel(Context context){
+        String model=SettingsPanel.prefs(context).getString("openAIModel","").trim();
+        return model.isEmpty()?DEFAULT_MODEL:model;
+    }
     static String translate(Context context,String line,String game,String style,List<String> history,String destination)throws Exception{
         SharedPreferences p=SettingsPanel.prefs(context);
         JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),history,destination);
-        JSONObject body=payload(p.getString("openAIModel",""),prompt);
+        JSONObject body=payload(selectedModel(context),prompt);
         return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8))));
     }
 }

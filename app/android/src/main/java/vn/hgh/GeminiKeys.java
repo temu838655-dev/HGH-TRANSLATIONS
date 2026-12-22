@@ -63,8 +63,28 @@ final class GeminiKeys {
         byte[] encrypted=Base64.decode(prefs.getString(id+"encrypted",""),Base64.NO_WRAP);
         return new String(aes.doFinal(encrypted),StandardCharsets.UTF_8);
     }
+    static String normalize(String raw){
+        if(raw==null)return "";
+        String key=raw.replaceAll("[\\p{Cf}\\u00A0\\uFEFF]","").trim();
+        key=stripQuotes(key);
+        key=key.replaceFirst("(?i)^(?:bearer\\s+|(?:gemini|openai)?[\\s_]*(?:api[\\s_]*key|khóa[\\s_]*api)\\s*[:=]\\s*)","").trim();
+        return stripQuotes(key);
+    }
+    private static String stripQuotes(String value){
+        while(value.length()>=2){
+            char a=value.charAt(0),b=value.charAt(value.length()-1);
+            if((a=='"'&&b=='"')||(a=='\''&&b=='\'')||(a=='`'&&b=='`')||(a=='\u201C'&&b=='\u201D')||(a=='\u2018'&&b=='\u2019'))
+                value=value.substring(1,value.length()-1).trim();
+            else break;
+        }
+        return value;
+    }
+    static boolean validFormat(String key){
+        return key!=null&&!key.contains("://")&&key.matches("[!-~]{16,512}");
+    }
     synchronized boolean add(String value)throws Exception{
-        if(!value.matches("[A-Za-z0-9_-]{16,256}"))throw new IllegalArgumentException();
+        value=normalize(value);
+        if(!validFormat(value))throw new IllegalArgumentException();
         List<String> ids=ids();
         for(String id:ids)if(read(id).equals(value))return false;
         if(ids.size()>=MAX)throw new IllegalStateException();

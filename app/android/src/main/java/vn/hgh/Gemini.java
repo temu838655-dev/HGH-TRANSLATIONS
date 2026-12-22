@@ -125,8 +125,13 @@ final class Gemini {
         }
         return names;
     }
+    static final String DEFAULT_MODEL="gemini-3.5-flash-lite";
+    static String selectedModel(Context context){
+        String model=SettingsPanel.prefs(context).getString("geminiModel","").trim();
+        return model.isEmpty()?DEFAULT_MODEL:model;
+    }
     private static String generate(Context context,byte[] data,int readTimeout)throws Exception{
-        String model=SettingsPanel.prefs(context).getString("geminiModel","");
+        String model=selectedModel(context);
         if(!model.matches("gemini-[a-zA-Z0-9._-]+"))throw new IOException("Chọn model Gemini trong Cách dịch");
         long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+2000L;
         return GeminiKeys.get(context).execute(credential->{
