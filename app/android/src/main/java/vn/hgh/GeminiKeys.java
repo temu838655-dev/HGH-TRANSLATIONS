@@ -234,6 +234,71 @@ final class GeminiKeys {
         }
         ed.apply();
     }
+    synchronized void markHealthy(String id){
+        prefs.edit().remove("globalUntil").remove(id+"until").apply();
+    }
+    String diagnoseAll(boolean openAI){
+        List<String> order;
+        synchronized(this){order=ids();}
+        if(order.isEmpty())return "Chưa lưu khóa "+ (openAI?"OpenAI":"Gemini") +" nào. Hãy dán khóa rồi bấm Thêm khóa.";
+        StringBuilder out=new StringBuilder();
+        String url=openAI
+            ?"https://api.openai.com/v1/models"
+            :"https://generativelanguage.googleapis.com/v1beta/models?pageSize=5";
+        for(int idx=0;idx<order.size();idx++){
+            String id=order.get(idx);
+            String secret;
+            try{
+                synchronized(this){secret=read(id);}
+            }catch(Exception e){
+                if(out.length()>0)out.append('\n');
+                out.append("Khóa ").append(idx+1).append(": ✕ Không giải mã được từ Keystore.");
+                continue;
+            }
+            String mask="••••"+secret.substring(Math.max(0,secret.length()-4));
+            if(out.length()>0)out.append('\n');
+            long start=android.os.SystemClock.elapsedRealtime();
+            javax.net.ssl.HttpsURLConnection conn=null;
+            try{
+                conn=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url).openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setUseCaches(false);
+                conn.setConnectTimeout(4500);
+                conn.setReadTimeout(7000);
+                if(openAI)conn.setRequestProperty("Authorization","Bearer "+secret);
+                else conn.setRequestProperty("x-goog-api-key",secret);
+                int code=conn.getResponseCode();
+                long ms=android.os.SystemClock.elapsedRealtime()-start;
+                if(code==200){
+                    markHealthy(id);
+                    out.append("Khóa ").append(idx+1).append(" (").append(mask).append("): ✓ Hoạt động tốt · ").append(ms).append(" ms");
+                }else{
+                    String reason="";
+                    try(java.io.InputStream in=conn.getErrorStream()){
+                        if(in!=null){
+                            JSONObject err=Gemini.body(in,16384).optJSONObject("error");
+                            if(err!=null)reason=err.optString("message","").replaceAll("\\s+"," ").trim();
+                        }
+                    }catch(Exception ignored){}
+                    if(reason.length()>90)reason=reason.substring(0,90)+"…";
+                    String label;
+                    if(code==401)label="✕ Sai khóa / hết hạn / bị thu hồi (HTTP 401)";
+                    else if(code==403)label="⚠ Bị chặn quyền / chưa bật thanh toán (HTTP 403)";
+                    else if(code==429)label="⚠ Hết hạn mức / quá giới hạn (HTTP 429)";
+                    else if(code==400)label="✕ Yêu cầu hoặc khóa không hợp lệ (HTTP 400)";
+                    else if(code==404)label="✕ Không tìm thấy endpoint/model (HTTP 404)";
+                    else label="✕ Lỗi HTTP "+code;
+                    out.append("Khóa ").append(idx+1).append(" (").append(mask).append("): ").append(label);
+                    if(!reason.isEmpty())out.append("\n   → ").append(reason);
+                }
+            }catch(Exception e){
+                out.append("Khóa ").append(idx+1).append(" (").append(mask).append("): ✕ ").append(shortError(e));
+            }finally{
+                if(conn!=null)conn.disconnect();
+            }
+        }
+        return out.toString();
+    }
     private synchronized String unavailableReason(){
         List<String> order=ids();
         if(order.isEmpty())return "chưa lưu khóa API";

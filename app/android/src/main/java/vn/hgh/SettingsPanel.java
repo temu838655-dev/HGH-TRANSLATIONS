@@ -210,6 +210,36 @@ final class SettingsPanel {
             apiKey.getText().clear();
             updateKeys(keys,status,rows,()->keys.add(savedKey)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
         });
+        TextView checkReport=label("",13,WHITE);
+        checkReport.setPadding(dp(12),dp(10),dp(12),dp(10));
+        checkReport.setVisibility(View.GONE);
+        android.graphics.drawable.GradientDrawable reportBg=new android.graphics.drawable.GradientDrawable();
+        reportBg.setColor(0xff1d212e);
+        reportBg.setCornerRadius(dp(12));
+        reportBg.setStroke(dp(1),0x55d9b675);
+        checkReport.setBackground(reportBg);
+        Button checkKey=new Button(owner);
+        checkKey.setAllCaps(false);
+        checkKey.setText("Kiểm tra khóa "+provider+" (còn dùng được không?)");
+        group.addView(checkKey);
+        group.addView(checkReport);
+        checkKey.setOnClickListener(v->{
+            checkKey.setEnabled(false);
+            checkReport.setVisibility(View.VISIBLE);
+            checkReport.setTextColor(GOLD);
+            checkReport.setText("Đang kiểm tra kết nối "+provider+"…");
+            new Thread(()->{
+                String report=keys.diagnoseAll(openAI);
+                boolean allOk=report.contains("✓")&&!report.contains("✕")&&!report.contains("⚠");
+                owner.runOnUiThread(()->{
+                    if(owner.isFinishing()||owner.isDestroyed()||!sheet.isShowing())return;
+                    checkKey.setEnabled(true);
+                    checkReport.setTextColor(allOk?0xff5ee6a0:0xffffa39e);
+                    checkReport.setText(report);
+                    updateKeys(keys,status,rows,null);
+                });
+            },provider+" key-check").start();
+        });
         String currentModel=openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner);
         TextView model=label("Model · "+currentModel,16,WHITE);
         group.addView(model);

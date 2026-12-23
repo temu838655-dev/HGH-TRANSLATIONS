@@ -287,6 +287,59 @@ enum PersonalGemini {
         }
         throw URLError(.badServerResponse)
     }
+    static func diagnoseAll(openAI:Bool) async -> [String] {
+        let provider = openAI ? "OpenAI" : "Gemini"
+        guard let snapshot = try? withKeys(openAI:openAI, { $0.entries }) else {
+            return ["Không đọc được Keychain. Hãy mở khóa thiết bị rồi thử lại."]
+        }
+        guard !snapshot.isEmpty else {
+            return ["Chưa lưu khóa \(provider) nào. Hãy nhập khóa rồi bấm Lưu khóa."]
+        }
+        let urlString = openAI
+            ? "https://api.openai.com/v1/models"
+            : "https://generativelanguage.googleapis.com/v1beta/models?pageSize=5"
+        guard let url = URL(string:urlString) else { return ["URL kiểm tra không hợp lệ."] }
+        var lines = [String]()
+        for (idx, item) in snapshot.enumerated() {
+            let mask = "••••\(item.secret.suffix(4))"
+            var request = URLRequest(url:url, timeoutInterval:8)
+            if openAI {
+                request.setValue("Bearer "+item.secret, forHTTPHeaderField:"Authorization")
+            } else {
+                request.setValue(item.secret, forHTTPHeaderField:"x-goog-api-key")
+            }
+            let started = ProcessInfo.processInfo.systemUptime
+            do {
+                let (data, response) = try await session.data(for:request)
+                let ms = Int(((ProcessInfo.processInfo.systemUptime - started) * 1000).rounded())
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 200 {
+                    _ = try? withKeys(openAI:openAI) { $0.markHealthy(item.id) }
+                    lines.append("Khóa \(idx+1) (\(mask)): ✓ Hoạt động tốt · \(ms) ms")
+                } else {
+                    let obj = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any]
+                    let err = obj?["error"] as? [String:Any]
+                    let rawMsg = (err?["message"] as? String ?? "")
+                        .replacingOccurrences(of:"\n", with:" ")
+                        .trimmingCharacters(in:.whitespacesAndNewlines)
+                    let msg = rawMsg.count > 90 ? String(rawMsg.prefix(90)) + "…" : rawMsg
+                    let label: String
+                    switch code {
+                    case 401: label = "✕ Sai khóa / hết hạn / bị thu hồi (HTTP 401)"
+                    case 403: label = "⚠ Bị chặn quyền / chưa bật thanh toán (HTTP 403)"
+                    case 429: label = "⚠ Hết hạn mức / quá giới hạn (HTTP 429)"
+                    case 400: label = "✕ Yêu cầu hoặc khóa không hợp lệ (HTTP 400)"
+                    case 404: label = "✕ Không tìm thấy endpoint/model (HTTP 404)"
+                    default: label = "✕ Lỗi HTTP \(code)"
+                    }
+                    lines.append(msg.isEmpty ? "Khóa \(idx+1) (\(mask)): \(label)" : "Khóa \(idx+1) (\(mask)): \(label)\n   → \(msg)")
+                }
+            } catch {
+                lines.append("Khóa \(idx+1) (\(mask)): ✕ \(error.localizedDescription)")
+            }
+        }
+        return lines
+    }
 }
 
 struct PersonalGeminiSettings: View {
@@ -364,6 +417,16 @@ struct PersonalGeminiSettings: View {
             }
             ForEach(keys) { item in row(item) }
             if !keys.isEmpty {
+                Button(checking ? "Đang kiểm tra khóa…" : "Kiểm tra khóa \(provider) (còn dùng được không?)") {
+                    checking = true
+                    status = "Đang kiểm tra kết nối \(provider)…"
+                    Task {
+                        defer { checking = false }
+                        let report = await PersonalGemini.diagnoseAll(openAI:openAI)
+                        status = report.joined(separator:"\n")
+                        refresh()
+                    }
+                }.disabled(checking)
                 Text("Model · " + PersonalGemini.selectedModel(openAI:openAI))
                 Button(checking ? "Đang kiểm tra…" : "Kiểm tra khóa và chọn model "+provider) {
                     checking = true

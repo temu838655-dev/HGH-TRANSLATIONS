@@ -68,6 +68,14 @@ struct GeminiRotation: Codable, Equatable {
         if preferred == id { preferred = nil }
     }
 
+    mutating func markHealthy(_ id:UUID) {
+        serviceRetryAt = nil
+        if let idx = entries.firstIndex(where:{ $0.id == id }) {
+            entries[idx].revoked = false
+            entries[idx].retryAt = nil
+        }
+    }
+
     var ids: Set<UUID> { Set(entries.map(\.id)) }
 
     private func first(in permitted:Set<UUID>, now:Date) -> Entry? {
