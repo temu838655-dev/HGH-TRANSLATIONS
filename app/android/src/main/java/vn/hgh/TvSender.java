@@ -522,6 +522,14 @@ final class TvSender {
         Button approve=primaryBtn(owner,connectCard,"Mã trùng khớp · Kết nối");
         Button test=secondaryBtn(owner,connectCard,"Gửi phụ đề thử");
         Button stop=secondaryBtn(owner,connectCard,"Ngắt kết nối và dừng chia sẻ");
+        android.widget.Switch tvSpeakSwitch=new android.widget.Switch(owner);
+        tvSpeakSwitch.setText("Đọc thuyết minh trên loa TV");
+        tvSpeakSwitch.setTextColor(TV_TEXT);
+        tvSpeakSwitch.setTextSize(14);
+        tvSpeakSwitch.setMinHeight(px(owner,44));
+        tvSpeakSwitch.setChecked(prefs.getBoolean("tvSpeak",true));
+        tvSpeakSwitch.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("tvSpeak",on).apply());
+        connectCard.addView(tvSpeakSwitch);
 
         LinearLayout scanCard=new LinearLayout(owner);
         scanCard.setOrientation(LinearLayout.VERTICAL);
@@ -848,7 +856,9 @@ final class TvSender {
                 .put("size",Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100)))))
                 .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))&0xffffff))
                 .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvEdge",CaptionView.index(p,"captionEdge",1))&0xffffff))
-                .put("width",Math.max(0,Math.min(8,p.getInt("tvStroke",p.getInt("captionStroke",1)))));
+                .put("width",Math.max(0,Math.min(8,p.getInt("tvStroke",p.getInt("captionStroke",1)))))
+                .put("speak",p.getBoolean("tvSpeak",true))
+                .put("speed",Math.max(0.8,Math.min(2.0,p.getFloat("speed",1f))));
         if(text.codePointCount(0,text.length())>4096)text=text.substring(0,text.offsetByCodePoints(0,4096));
         return new JSONObject().put("text",text).put("style",style);
     }

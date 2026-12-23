@@ -403,6 +403,42 @@ final class SettingsPanel {
         toggle("Bỏ câu cũ, đọc câu mới ngay","interruptSpeech",true);
         toggle("Đổi ngữ điệu theo dấu câu","emotion",false);
         help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Giọng hệ thống đổi cao độ khi gặp dấu hỏi hoặc chấm than.");
+        card("AI OFFLINE · SHERPA-ONNX & VINEU");
+        help("Ưu tiên tích hợp Sherpa-ONNX (Piper tiếng Việt) để đọc offline trên Android & iOS. VieNeu v3 Nano/Turbo chỉ được bật sau khi vượt qua kiểm thử thiết bị thực: độ trễ câu đầu ≤ 800 ms, RAM tăng ≤ 450 MB và nhiệt độ ổn định.");
+        String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt (ưu tiên)","VieNeu v3 Nano/Turbo (khi vượt kiểm thử)","Giọng hệ thống (vi-VN)"};
+        int curEngine=Math.max(0,Math.min(2,p.getInt("offlineTtsEngine",0)));
+        choose(offlineLabels,curEngine,idx->{
+            if(idx==1&&!p.getBoolean("vieneuBenchPassed",false)){
+                toast("VieNeu đang khóa: cần vượt kiểm thử độ trễ/RAM/nhiệt độ trên máy thực trước.");
+                p.edit().putInt("offlineTtsEngine",0).apply();
+                return;
+            }
+            p.edit().putInt("offlineTtsEngine",idx).apply();
+        });
+        boolean benchOk=p.getBoolean("vieneuBenchPassed",false);
+        String benchReport=p.getString("vieneuBenchReport","Chưa đo trên thiết bị này (mặc định dùng Sherpa-ONNX / vi-VN).");
+        TextView benchStatus=label((benchOk?"● Đạt kiểm thử: ":"○ ")+benchReport,13,benchOk?0xff34c77b:GOLD);
+        group.addView(benchStatus);
+        action("Đo thử độ trễ câu đầu & RAM",()->{
+            Runtime rt=Runtime.getRuntime();
+            long memBefore=(rt.totalMemory()-rt.freeMemory())/(1024*1024);
+            long t0=android.os.SystemClock.elapsedRealtime();
+            int ticket=++generation;
+            if(preview!=null)preview.shutdown();
+            preview=new TextToSpeech(owner,res->owner.runOnUiThread(()->{
+                if(ticket!=generation||preview==null||!sheet.isShowing())return;
+                long firstMs=android.os.SystemClock.elapsedRealtime()-t0;
+                long memAfter=(rt.totalMemory()-rt.freeMemory())/(1024*1024);
+                long deltaMb=Math.max(0,memAfter-memBefore);
+                String report="Khởi tạo TTS: "+firstMs+" ms · RAM: +"+deltaMb+" MB";
+                if(res==TextToSpeech.SUCCESS){
+                    preview.setLanguage(java.util.Locale.forLanguageTag("vi-VN"));
+                    preview.speak("Xin chào, đang kiểm tra giọng đọc tiếng Việt.",TextToSpeech.QUEUE_FLUSH,null,"bench");
+                }
+                p.edit().putString("vieneuBenchReport",report).apply();
+                benchStatus.setText("○ "+report+" (VieNeu cần đo riêng bằng model thực)");
+            }));
+        });
         card("VINEU · TÙY CHỌN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         help("Khi chọn giọng ViNeu, ứng dụng gửi câu tiếng Việt và tên giọng tới địa chỉ đã lưu. Chỉ dùng dịch vụ bạn tin cậy. Hỗ trợ API tương thích OpenAI trả WAV, model vieneu-v3-turbo.");

@@ -574,7 +574,11 @@ public class Play extends Activity {
         menu.add("Giọng nhân vật").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"cast");return true;});
         menu.add("Tiếng game trên điện thoại").setCheckable(true).setChecked(!gameMuted)
             .setOnMenuItemClickListener(v->{gameMuted=!gameMuted;return true;});
-        menu.add("Đọc trên loa TV · chưa có đường âm thanh").setEnabled(false);
+        SharedPreferences vp=SettingsPanel.prefs(this);
+        boolean tvPaired=TvSender.paired();
+        menu.add(tvPaired?"Đọc trên loa TV":"Đọc trên loa TV · chưa ghép TV")
+            .setCheckable(tvPaired).setChecked(tvPaired&&vp.getBoolean("tvSpeak",true)).setEnabled(tvPaired)
+            .setOnMenuItemClickListener(v->{vp.edit().putBoolean("tvSpeak",!vp.getBoolean("tvSpeak",true)).apply();return true;});
         for(boolean enabled:new boolean[]{true,false}){
             menu.add(enabled?"Đọc trên điện thoại":"Tắt đọc").setCheckable(true).setChecked(voice.isChecked()==enabled)
                 .setOnMenuItemClickListener(v->{

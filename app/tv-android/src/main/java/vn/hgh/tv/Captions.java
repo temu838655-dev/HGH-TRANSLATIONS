@@ -26,9 +26,31 @@ public class Captions extends Service {
     private WindowManager manager;
     private Subtitle overlay;
     private boolean ready;
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
     private final Runnable clear = () -> { if (overlay != null) overlay.setVisibility(View.GONE); };
 
     @Override public IBinder onBind(Intent intent) { return null; }
+
+    private void ensureTts() {
+        if (tts != null) return;
+        tts = new android.speech.tts.TextToSpeech(this, code -> ui.post(() -> {
+            if (tts == null || code != android.speech.tts.TextToSpeech.SUCCESS) return;
+            tts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+            ttsReady = tts.setLanguage(java.util.Locale.forLanguageTag("vi-VN")) >= 0;
+        }));
+    }
+
+    private void speak(String text, JSONObject style) {
+        if (!ttsReady || tts == null || text == null || text.isEmpty()) return;
+        if (style != null && !style.optBoolean("speak", false)) return;
+        float speed = style == null ? 1f : (float) Math.max(0.8, Math.min(2.0, style.optDouble("speed", 1.0)));
+        tts.setSpeechRate(speed);
+        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "tv-" + System.nanoTime());
+    }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent == null || "stop".equals(intent.getAction())) {
@@ -54,6 +76,7 @@ public class Captions extends Service {
             fail("Địa chỉ kết nối không hợp lệ");
             return START_NOT_STICKY;
         }
+        ensureTts();
         status = "Đang kết nối…";
         request("pair",null);
         return START_NOT_STICKY;
@@ -131,7 +154,9 @@ public class Captions extends Service {
                         layout.y=position==1?0:getResources().getDisplayMetrics().heightPixels/12;
                         manager.updateViewLayout(overlay,layout);
                     }
-                    overlay.show(text.substring(0,Math.min(4096,text.length())),style);
+                    String clipped = text.substring(0,Math.min(4096,text.length()));
+                    overlay.show(clipped,style);
+                    speak(clipped,style);
                     ui.postDelayed(clear,8000);
                 }
             }
@@ -156,6 +181,7 @@ public class Captions extends Service {
         ackSupported=false;
         if (active != null) { active.cancel(); active = null; }
         ui.removeCallbacks(clear);
+        if (tts != null) tts.stop();
         if (overlay != null) {
             if (overlay.isAttachedToWindow()) manager.removeViewImmediate(overlay);
             overlay = null;
@@ -164,6 +190,11 @@ public class Captions extends Service {
 
     @Override public void onDestroy() {
         detach();
+        if (tts != null) {
+            tts.shutdown();
+            tts = null;
+            ttsReady = false;
+        }
         network.execute(() -> client.connectionPool().evictAll());
         network.shutdown();
         client.dispatcher().executorService().shutdown();
