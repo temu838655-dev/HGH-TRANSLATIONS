@@ -62,17 +62,17 @@ struct ConnectDashboard: View {
         return ZStack(alignment: .top) {
             shape.fill(LinearGradient(
                 colors: lit
-                    ? [Color(red: 0.14, green: 0.135, blue: 0.17).opacity(0.95), Color(red: 0.086, green: 0.086, blue: 0.114).opacity(0.94), Color(red: 0.055, green: 0.055, blue: 0.075).opacity(0.96)]
-                    : [Color(red: 0.115, green: 0.115, blue: 0.14).opacity(0.92), Color(red: 0.075, green: 0.075, blue: 0.098).opacity(0.91), Color(red: 0.051, green: 0.051, blue: 0.07).opacity(0.94)],
+                    ? [Color(red: 0.11, green: 0.11, blue: 0.145).opacity(0.88), Color(red: 0.072, green: 0.072, blue: 0.095).opacity(0.86), Color(red: 0.045, green: 0.045, blue: 0.065).opacity(0.90)]
+                    : [Color(red: 0.092, green: 0.092, blue: 0.122).opacity(0.85), Color(red: 0.062, green: 0.062, blue: 0.084).opacity(0.83), Color(red: 0.042, green: 0.042, blue: 0.060).opacity(0.88)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            shape.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.11 : 0.075), .clear], startPoint: .top, endPoint: .center))
+            shape.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.09 : 0.06), .clear], startPoint: .top, endPoint: .center))
         }
         .overlay(shape.strokeBorder(LinearGradient(
             colors: lit
-                ? [goldLight.opacity(0.45), Color.white.opacity(0.16), .clear, gold.opacity(0.24)]
-                : [Color.white.opacity(0.26), Color.white.opacity(0.08), .clear, gold.opacity(0.15)],
-            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-        .shadow(color: .black.opacity(lit ? 0.6 : 0.45), radius: lit ? 16 : 10, x: 0, y: lit ? 9 : 6)
+                ? [goldLight.opacity(0.38), Color.white.opacity(0.12), .clear, gold.opacity(0.24)]
+                : [goldLight.opacity(0.26), Color.white.opacity(0.08), .clear, gold.opacity(0.15)],
+            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9))
+        .shadow(color: .black.opacity(lit ? 0.55 : 0.40), radius: lit ? 16 : 9, x: 0, y: lit ? 8 : 5)
     }
     private enum Panel: String, Identifiable {
         case machines, phone, catalog, tv
@@ -400,11 +400,24 @@ struct ConnectDashboard: View {
 
     var body: some View {
         ZStack {
-            Image("HGHBackdrop").resizable().scaledToFill().opacity(0.5).ignoresSafeArea()
-            LinearGradient(colors: [obsidian.opacity(0.82), obsidian.opacity(0.68), obsidian.opacity(0.95)],
+            Image("HGHBackdrop").resizable().scaledToFill().opacity(0.88).ignoresSafeArea()
+            LinearGradient(colors: [obsidian.opacity(0.26), obsidian.opacity(0.46), obsidian.opacity(0.20)],
                            startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            RadialGradient(colors: [gold.opacity(0.24), gold.opacity(0.06), .clear],
-                           center: UnitPoint(x: 0.5, y: 0.14), startRadius: 10, endRadius: 320).ignoresSafeArea()
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                Canvas { ctx, size in
+                    for i in 0..<18 {
+                        let seed = Double(i) * 1.91
+                        let x = (sin(seed * 2.0 + t * 0.16) * 0.5 + 0.5) * size.width
+                        let rawY = (seed * 81.0 - t * (10.0 + Double(i % 4) * 4.0)).truncatingRemainder(dividingBy: Double(max(1, size.height)))
+                        let y = rawY < 0 ? rawY + Double(size.height) : rawY
+                        let r = 1.4 + Double(i % 3) * 0.95
+                        let a = 0.20 + 0.30 * (0.5 + 0.5 * sin(t * 1.3 + seed))
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                 with: .color(i % 2 == 0 ? goldLight.opacity(a) : gold.opacity(a * 0.7)))
+                    }
+                }
+            }.allowsHitTesting(false).ignoresSafeArea()
             ScrollView {
             VStack(spacing:0) {
                 HStack {
@@ -412,57 +425,78 @@ struct ConnectDashboard: View {
                         Image(systemName:"chevron.left").font(.headline)
                             .foregroundStyle(.white)
                             .frame(width:42,height:42)
-                            .background { glassSurface(12, lit: true) }
+                            .background { glassSurface(21, lit: true) }
                     }
                     Spacer()
-                    Text("Kết nối").font(.headline).foregroundStyle(.white)
+                    HStack(spacing:10) {
+                        Image("HGHMark").resizable().scaledToFill()
+                            .frame(width:32,height:32)
+                            .clipShape(RoundedRectangle(cornerRadius:16,style:.continuous))
+                            .overlay(RoundedRectangle(cornerRadius:16,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
+                        Text("Kết nối").font(.headline).foregroundStyle(.white)
+                    }
                     Spacer()
                     Color.clear.frame(width:42,height:42)
                 }.padding(.horizontal,16).padding(.top,8)
-                Spacer(minLength:20)
-                Image("HGHMark").resizable().scaledToFit()
-                    .frame(width:76,height:76)
-                    .clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
-                    .overlay(RoundedRectangle(cornerRadius:20,style:.continuous).strokeBorder(goldRim,lineWidth:1))
-                    .shadow(color:gold.opacity(0.32),radius:16,x:0,y:8)
                 HStack(spacing:3) {
                     Button { playStation = true; refresh(); scan() } label: {
-                        Text("PS4 / PS5").font(.subheadline.weight(.semibold)).foregroundStyle(playStation ? ink : Color.white.opacity(0.65))
-                            .frame(maxWidth:.infinity,minHeight:40)
+                        Text("PS4 / PS5").font(.subheadline.weight(.semibold)).foregroundStyle(playStation ? ink : Color.white.opacity(0.68))
+                            .frame(maxWidth:.infinity,minHeight:42)
                             .background {
                                 if playStation {
-                                    RoundedRectangle(cornerRadius:9,style:.continuous).fill(goldFill)
-                                        .overlay(RoundedRectangle(cornerRadius:9,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
+                                    RoundedRectangle(cornerRadius:18,style:.continuous).fill(goldFill)
+                                        .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
                                         .shadow(color:gold.opacity(0.28),radius:8,x:0,y:3)
                                 }
                             }
                     }
                     Button { playStation = false; refresh() } label: {
-                        Text("Xbox").font(.subheadline.weight(.semibold)).foregroundStyle(!playStation ? ink : Color.white.opacity(0.65))
-                            .frame(maxWidth:.infinity,minHeight:40)
+                        Text("Xbox").font(.subheadline.weight(.semibold)).foregroundStyle(!playStation ? ink : Color.white.opacity(0.68))
+                            .frame(maxWidth:.infinity,minHeight:42)
                             .background {
                                 if !playStation {
-                                    RoundedRectangle(cornerRadius:9,style:.continuous).fill(goldFill)
-                                        .overlay(RoundedRectangle(cornerRadius:9,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
+                                    RoundedRectangle(cornerRadius:18,style:.continuous).fill(goldFill)
+                                        .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
                                         .shadow(color:gold.opacity(0.28),radius:8,x:0,y:3)
                                 }
                             }
                     }
                 }
-                .padding(3)
-                .background(LinearGradient(colors:[Color(red:0.03,green:0.03,blue:0.045),Color(red:0.06,green:0.06,blue:0.085)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:12,style:.continuous))
-                .overlay(RoundedRectangle(cornerRadius:12,style:.continuous).strokeBorder(Color.white.opacity(0.1),lineWidth:0.8))
-                .frame(width:246).padding(.top,22)
+                .padding(4)
+                .background(LinearGradient(colors:[Color(red:0.03,green:0.03,blue:0.045),Color(red:0.06,green:0.06,blue:0.085)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:22,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(goldLight.opacity(0.16),lineWidth:0.8))
+                .padding(.horizontal,16).padding(.top,22)
                 if playStation {
-                    if scanBusy { ProgressView("Đang tìm PlayStation…").padding(.top,12) }
-                    else {
-                        Button("Dò lại trên Wi-Fi", action:scan).font(.subheadline.weight(.medium)).foregroundStyle(goldLight).padding(.top,12)
-                        if !scanMessage.isEmpty {
-                            Button(scanMessage) { panel = .machines }.font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.top,4)
-                        }
+                    Button(action:scan) {
+                        HStack(spacing:12) {
+                            if scanBusy {
+                                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                                    let t = context.date.timeIntervalSinceReferenceDate
+                                    ZStack {
+                                        ForEach(0..<2, id:\.self) { i in
+                                            let ph = (t * 0.85 + Double(i) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                                            Circle().stroke(gold.opacity(1.0 - ph), lineWidth: 1.8)
+                                                .frame(width: 30 * ph, height: 30 * ph)
+                                        }
+                                        Circle().fill(goldLight).frame(width: 7, height: 7)
+                                    }.frame(width: 34, height: 34)
+                                }
+                            } else {
+                                Image(systemName:"dot.radiowaves.left.and.right").font(.system(size:16,weight:.medium)).foregroundStyle(goldLight)
+                                    .frame(width:34,height:34)
+                                    .background(Color.white.opacity(0.06),in:Circle())
+                            }
+                            Text(scanBusy ? "Đang tìm PlayStation…" : "Dò lại trên Wi-Fi").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            Spacer()
+                            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(goldLight.opacity(0.75))
+                        }.padding(.horizontal,14).padding(.vertical,11)
+                            .background { glassSurface(22, lit: true) }
+                    }.buttonStyle(.plain).padding(.horizontal,16).padding(.top,16)
+                    if !scanBusy && !scanMessage.isEmpty {
+                        Button(scanMessage) { panel = .machines }.font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.top,6)
                     }
                 }
-                VStack(spacing:10) {
+                VStack(spacing:12) {
                     line(playStation ? "Ghép nối máy" : "Kết nối Xbox",
                          playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : (connectedRecord ? "Đã ghép · " : "Địa chỉ · ") + ip) : "Tìm máy qua tài khoản Microsoft",
                          "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
@@ -478,26 +512,26 @@ struct ConnectDashboard: View {
                             }.foregroundStyle(ink).frame(maxWidth:.infinity,minHeight:62)
                                 .background {
                                     ZStack(alignment:.top) {
-                                        RoundedRectangle(cornerRadius:14,style:.continuous).fill(goldFill)
-                                        RoundedRectangle(cornerRadius:14,style:.continuous).fill(LinearGradient(colors:[Color.white.opacity(0.28),.clear],startPoint:.top,endPoint:.center))
+                                        RoundedRectangle(cornerRadius:22,style:.continuous).fill(goldFill)
+                                        RoundedRectangle(cornerRadius:22,style:.continuous).fill(LinearGradient(colors:[Color.white.opacity(0.28),.clear],startPoint:.top,endPoint:.center))
                                     }
                                 }
-                                .overlay(RoundedRectangle(cornerRadius:14,style:.continuous).strokeBorder(goldRim,lineWidth:1))
+                                .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(goldRim,lineWidth:1))
                                 .shadow(color:gold.opacity(0.36),radius:14,x:0,y:7)
                         }
                         Button { panel = .tv } label: {
                             VStack(spacing:3) {
                                 Image(systemName:"tv").font(.title3)
                                 Text("Kết nối TV").font(.caption.weight(.semibold))
-                            }.foregroundStyle(goldLight).frame(width:94,height:62)
-                                .background { glassSurface(14, lit: true) }
+                            }.foregroundStyle(goldLight).frame(width:98,height:62)
+                                .background { glassSurface(22, lit: true) }
                         }
                     }
                     Button { if playStation { panel = .phone } else { xbox = true } } label: {
                         Label("Chơi trên điện thoại",systemImage:"gamecontroller")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            .frame(maxWidth:.infinity,minHeight:52)
-                            .background { glassSurface(14) }
+                            .frame(maxWidth:.infinity,minHeight:54)
+                            .background { glassSurface(22) }
                     }
                 }.padding(.horizontal,16).padding(.top,16).padding(.bottom,28)
             }

@@ -59,32 +59,32 @@ public class Main extends Activity {
         float r=dp(radius);
         int rim=Math.max(1,dp(1));
         GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                active?new int[]{0xb3fff6e0,0x55f0d394,0x338a662b,0x66ffe5b0}
-                        :lit?new int[]{0x77f6dfb1,0x28ffffff,0x10000000,0x44d9b675}
-                        :new int[]{0x44ffffff,0x18ffffff,0x08000000,0x2ed9b675});
+                active?new int[]{0x99fff6e0,0x44f0d394,0x288a662b,0x55ffe5b0}
+                        :lit?new int[]{0x55f6dfb1,0x1effffff,0x08000000,0x33d9b675}
+                        :new int[]{0x33f6dfb1,0x14ffffff,0x06000000,0x24d9b675});
         outer.setCornerRadius(r);
         GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
-                        :lit?new int[]{0xeb201f27,0xe614141a,0xeb0d0d12}
-                        :new int[]{0xe6191920,0xe2121218,0xe60c0c11});
+                        :lit?new int[]{0xe01c1c24,0xd8121218,0xe00b0b10}
+                        :new int[]{0xdc17171f,0xd4101016,0xdc0b0b10});
         body.setCornerRadius(Math.max(0,r-rim));
         GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                active?new int[]{0x44ffffff,0x10ffffff,0x00ffffff}
-                        :new int[]{0x18ffffff,0x04ffffff,0x00ffffff});
+                active?new int[]{0x48ffffff,0x10ffffff,0x00ffffff}
+                        :new int[]{0x14ffffff,0x03ffffff,0x00ffffff});
         sheen.setCornerRadius(Math.max(0,r-rim));
         LayerDrawable layered=new LayerDrawable(new Drawable[]{outer,body,sheen});
         layered.setLayerInset(1,rim,rim,rim,rim);
         layered.setLayerInset(2,rim,rim,rim,Math.max(rim,dp(radius/2)));
-        return new RippleDrawable(ColorStateList.valueOf(active?0x2816120b:0x24e5c88c),layered,null);
+        return new RippleDrawable(ColorStateList.valueOf(active?0x2816120b:0x22e5c88c),layered,null);
     }
     private Drawable recessed(int radius){
         float r=dp(radius);
         int rim=Math.max(1,dp(1));
         GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0x18000000,0x24ffffff,0x33d9b675});
+                new int[]{0x22f6dfb1,0x18ffffff,0x22d9b675});
         outer.setCornerRadius(r);
         GradientDrawable inner=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff08080b,0xff101016});
+                new int[]{0xc80a0a0f,0xc8121218});
         inner.setCornerRadius(Math.max(0,r-rim));
         LayerDrawable d=new LayerDrawable(new Drawable[]{outer,inner});
         d.setLayerInset(1,rim,rim,rim,rim);
@@ -214,25 +214,24 @@ public class Main extends Activity {
         gear.addView(new HomeGlyph(this,"settings",GOLD_LIGHT),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
         interact(gear,v->SettingsPanel.show(this,"settings"));add(header,gear,44,44,8,0);
 
-        hero(page);
-        add(page,sectionLabel("ĐIỀU KHIỂN CHÍNH"),-1,-2,0,18);
-        LinearLayout console=stack(true);console.setBackground(panel(false,true,20));
-        console.setPadding(dp(13),dp(13),dp(13),dp(13));
+        add(page,sectionLabel("ĐIỀU KHIỂN CHÍNH"),-1,-2,0,20);
+        LinearLayout console=stack(true);console.setBackground(panel(false,true,24));
+        console.setPadding(dp(14),dp(14),dp(14),dp(14));
         console.setClipChildren(false);console.setClipToPadding(false);
         elevate(console,10f,false);
         add(page,console,-1,-2,0,8);
         LinearLayout tabs=stack(false);
-        tabs.setBackground(recessed(12));tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
+        tabs.setBackground(recessed(18));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         translate=label("Dịch",14,TEXT,true);narrate=label("Thuyết minh",14,TEXT,true);
         translate.setGravity(Gravity.CENTER);narrate.setGravity(Gravity.CENTER);
-        add(tabs,translate,0,40,0,0);add(tabs,narrate,0,40,2,0);
+        add(tabs,translate,0,42,0,0);add(tabs,narrate,0,42,2,0);
         interact(translate,v->mode(false));interact(narrate,v->mode(true));
         add(console,tabs,-1,-2,0,0);
-        LinearLayout connection=stack(false);connection.setPadding(dp(4),dp(8),dp(2),dp(6));
+        LinearLayout connection=stack(false);connection.setPadding(dp(4),dp(10),dp(2),dp(6));
         current=label("",12,SUB,false);current.setMaxLines(2);
         add(connection,current,0,-2,0,0);
         LinearLayout scan=stack(false);
-        scan.setBackground(panel(false,false,10));scan.setPadding(dp(10),dp(0),dp(10),dp(0));
+        scan.setBackground(panel(false,false,16));scan.setPadding(dp(12),dp(0),dp(12),dp(0));
         add(scan,new HomeGlyph(this,"scan",GOLD_LIGHT),15,15,0,0);
         add(scan,label("Dò máy",12,GOLD_LIGHT,true),-2,-2,6,0);
         interact(scan,v->discoverDialog());
@@ -241,9 +240,9 @@ public class Main extends Activity {
         LinearLayout play=card("gamepad","Ghép và chơi PS4 / PS5",null,true,v->startActivity(new Intent(this,ConnectDashboard.class)));
         add(console,play,-1,-2,0,4);
         add(console,card("xbox","Xbox One / Series X|S",null,false,
-                v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,9);
+                v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,10);
 
-        add(page,sectionLabel("HIỂN THỊ & NỘI DUNG"),-1,-2,0,18);
+        add(page,sectionLabel("HIỂN THỊ & NỘI DUNG"),-1,-2,0,20);
         add(page,card("tv","Phụ đề trên TV","Google TV · LG webOS · Samsung Tizen",false,
                 v->SettingsPanel.show(this,"tv")),-1,-2,0,8);
         add(page,card("video","Dịch video trên web","YouTube hoặc trang khác: dịch phụ đề, thuyết minh, OCR",false,
@@ -361,15 +360,17 @@ public class Main extends Activity {
         if(w!=null)w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(560)),-2);
     }
     private void refresh(){
-        String name=prefs.getString("nickname","");
-        nickname.setText(name.isEmpty()?"Đặt tên của bạn":name);
+        if(nickname!=null){
+            String name=prefs.getString("nickname","");
+            nickname.setText(name.isEmpty()?"Đặt tên của bạn":name);
+        }
         int done=(machines()>0?1:0)+(selectedGame()?1:0);
-        setup.setProgress(done);
-        remaining.setText(done==2?"Xem thiết lập trước khi chơi  ›":"Còn "+(2-done)+" bước trước khi chơi  ›");
+        if(setup!=null)setup.setProgress(done);
+        if(remaining!=null)remaining.setText(done==2?"Xem thiết lập trước khi chơi  ›":"Còn "+(2-done)+" bước trước khi chơi  ›");
         boolean narration=prefs.getBoolean("narration",false);
         narrate.setSelected(narration);translate.setSelected(!narration);
-        narrate.setBackground(narration?panel(true,8):null);
-        translate.setBackground(narration?null:panel(true,8));
+        narrate.setBackground(narration?panel(true,14):null);
+        translate.setBackground(narration?null:panel(true,14));
         narrate.setTextColor(narration?INK:SUB);translate.setTextColor(narration?SUB:INK);
         int count=machines();
         current.setText(!host.isEmpty()?host:count==0?"Chưa ghép PlayStation":"Đã ghép "+count+" máy");

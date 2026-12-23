@@ -29,23 +29,23 @@ private struct DarkMetal: ViewModifier {
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fill = LinearGradient(
             colors: lit
-                ? [Color(red: 0.13, green: 0.125, blue: 0.16).opacity(0.92), Color(red: 0.082, green: 0.082, blue: 0.106).opacity(0.90), Color(red: 0.052, green: 0.052, blue: 0.072).opacity(0.93)]
-                : [Color(red: 0.105, green: 0.105, blue: 0.132).opacity(0.89), Color(red: 0.070, green: 0.070, blue: 0.094).opacity(0.88), Color(red: 0.048, green: 0.048, blue: 0.068).opacity(0.92)],
+                ? [Color(red: 0.11, green: 0.11, blue: 0.145).opacity(0.88), Color(red: 0.072, green: 0.072, blue: 0.095).opacity(0.86), Color(red: 0.045, green: 0.045, blue: 0.065).opacity(0.90)]
+                : [Color(red: 0.092, green: 0.092, blue: 0.122).opacity(0.85), Color(red: 0.062, green: 0.062, blue: 0.084).opacity(0.83), Color(red: 0.042, green: 0.042, blue: 0.060).opacity(0.88)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         let rim = LinearGradient(
             colors: lit
-                ? [sunLight.opacity(0.50), Color.white.opacity(0.18), Color.clear, sun.opacity(0.30)]
-                : [Color.white.opacity(0.28), Color.white.opacity(0.10), Color.clear, sun.opacity(0.18)],
+                ? [sunLight.opacity(0.38), Color.white.opacity(0.12), Color.clear, sun.opacity(0.24)]
+                : [sunLight.opacity(0.26), Color.white.opacity(0.08), Color.clear, sun.opacity(0.15)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         content
             .background {
                 ZStack(alignment: .top) {
                     outline.fill(fill)
-                    outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.11 : 0.075), .clear], startPoint: .top, endPoint: .center))
+                    outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.09 : 0.06), .clear], startPoint: .top, endPoint: .center))
                 }
             }
-            .overlay(outline.strokeBorder(rim, lineWidth: 1.0))
-            .shadow(color: .black.opacity(lit ? 0.62 : 0.45), radius: lit ? 18 : 10, x: 0, y: lit ? 10 : 6)
+            .overlay(outline.strokeBorder(rim, lineWidth: 0.9))
+            .shadow(color: .black.opacity(lit ? 0.55 : 0.40), radius: lit ? 16 : 9, x: 0, y: lit ? 8 : 5)
     }
 }
 
@@ -401,7 +401,6 @@ struct Home: View {
         ScrollView {
             VStack(spacing: 10) {
                 header
-                hero
                 sectionHeader("ĐIỀU KHIỂN CHÍNH")
                 console
                 sectionHeader("HIỂN THỊ & NỘI DUNG")
