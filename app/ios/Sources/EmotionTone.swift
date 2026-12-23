@@ -50,7 +50,7 @@ struct EmotionTone: Equatable {
     private static let sadKeywords = [
         "sad", "cry", "crying", "tears", "sorry", "apologize", "regret",
         "goodbye", "farewell", "alone", "lonely", "forgive me", "heartbroken", "miss you",
-        "buồn bã", "buồn quá", "khóc", "nước mắt", "xin lỗi", "rất tiếc", "đau lòng", "đau khổ", "chia tay", "mất rồi",
+        "buồn", "khóc", "nước mắt", "xin lỗi", "rất tiếc", "đau lòng", "đau khổ", "chia tay", "mất rồi",
         "tạm biệt", "cô đơn", "tha lỗi", "hy sinh", "không còn nữa", "nhớ em", "nhớ anh",
         "悲しい", "泣", "ごめん", "さよなら", "😢", "😭", "💔", "😔"
     ]

@@ -67,7 +67,7 @@ final class EmotionTone {
     private static final Pattern SAD_RE = Pattern.compile(
         "(\\bsad\\b|\\bcry\\b|\\bcrying\\b|\\btears\\b|\\bsorry\\b|\\bapologize\\b|\\bregret\\b|"
         + "\\bgoodbye\\b|\\bfarewell\\b|\\balone\\b|\\blonely\\b|\\bforgive me\\b|\\bheartbroken\\b|\\bmiss you\\b|"
-        + "buồn bã|buồn quá|khóc|nước mắt|xin lỗi|rất tiếc|đau lòng|đau khổ|chia tay|mất rồi|"
+        + "buồn|khóc|nước mắt|xin lỗi|rất tiếc|đau lòng|đau khổ|chia tay|mất rồi|"
         + "tạm biệt|cô đơn|tha lỗi|hy sinh|không còn nữa|nhớ em|nhớ anh|"
         + "悲しい|泣|ごめん|さよなら|😢|😭|💔|😔)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
