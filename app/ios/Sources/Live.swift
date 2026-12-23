@@ -59,7 +59,7 @@ import Translation
     let sendAudio = false
     @Published var sendText = false
     @Published var useOpenAI = false
-    @Published var openAIKey = false
+    @Published var openAIKey = PersonalGemini.openAIConfigured
     @Published var bilingual = false
     @Published var game = "default" {
         didSet {

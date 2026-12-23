@@ -16,15 +16,15 @@ import org.json.JSONObject;
 final class OpenAI {
     private static final String BASE="https://api.openai.com/v1/";
     private static String request(Context context,byte[] data)throws Exception{
-        long deadline=SystemClock.elapsedRealtime()+(data==null?10000:6000);
+        long deadline=SystemClock.elapsedRealtime()+(data==null?12000:15000);
         return GeminiKeys.openAI(context).execute(credential->{
             int left=(int)(deadline-SystemClock.elapsedRealtime());
-            if(left<300)throw new java.net.SocketTimeoutException();
+            if(left<500)throw new java.net.SocketTimeoutException();
             HttpsURLConnection conn=(HttpsURLConnection)new URL(BASE+(data==null?"models":"responses")).openConnection();
             try{
                 conn.setInstanceFollowRedirects(false);
                 conn.setUseCaches(false);
-                conn.setConnectTimeout(Math.min(2000,left));
+                conn.setConnectTimeout(Math.min(5000,left));
                 conn.setReadTimeout(left);
                 conn.setRequestProperty("Authorization","Bearer "+credential);
                 if(data!=null){
@@ -61,7 +61,8 @@ final class OpenAI {
             .put("input",input).put("max_output_tokens",2048);
     }
     static String result(JSONObject reply)throws Exception{
-        if(!"completed".equals(reply.optString("status")))throw new IOException();
+        String status=reply.optString("status","");
+        if(!status.isEmpty()&&!"completed".equals(status)&&!"incomplete".equals(status))throw new IOException();
         StringBuilder text=new StringBuilder();
         JSONArray output=reply.getJSONArray("output");
         for(int i=0;i<output.length();i++){
@@ -70,8 +71,8 @@ final class OpenAI {
             JSONArray parts=item.getJSONArray("content");
             for(int j=0;j<parts.length();j++){
                 JSONObject part=parts.getJSONObject(j);
-                if(!"output_text".equals(part.optString("type")))throw new IOException();
-                text.append(part.getString("text"));
+                if(!"output_text".equals(part.optString("type")))continue;
+                text.append(part.optString("text",""));
             }
         }
         String value=text.toString().trim();
@@ -79,14 +80,32 @@ final class OpenAI {
         return value;
     }
     static final String DEFAULT_MODEL="gpt-5-mini";
+    private static final String[] FALLBACK_MODELS={"gpt-5-mini","gpt-4.1-mini","gpt-4o-mini"};
     static String selectedModel(Context context){
         String model=SettingsPanel.prefs(context).getString("openAIModel","").trim();
         return model.isEmpty()?DEFAULT_MODEL:model;
     }
+    static boolean has(Context context){return GeminiKeys.openAI(context).has();}
     static String translate(Context context,String line,String game,String style,List<String> history,String destination)throws Exception{
         SharedPreferences p=SettingsPanel.prefs(context);
         JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),history,destination);
-        JSONObject body=payload(selectedModel(context),prompt);
-        return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8))));
+        String primary=selectedModel(context);
+        java.util.ArrayList<String> candidates=new java.util.ArrayList<>();
+        candidates.add(primary);
+        for(String fb:FALLBACK_MODELS)if(!candidates.contains(fb))candidates.add(fb);
+        Exception last=null;
+        for(String model:candidates){
+            try{
+                JSONObject body=payload(model,prompt);
+                return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8))));
+            }catch(GeminiKeys.Refusal refusal){
+                throw refusal;
+            }catch(IOException ex){
+                last=ex;
+                String msg=ex.getMessage()==null?"":ex.getMessage();
+                if(!msg.contains("HTTP 404")&&!msg.contains("HTTP 400"))throw ex;
+            }
+        }
+        throw last!=null?last:new IOException("OpenAI unavailable");
     }
 }

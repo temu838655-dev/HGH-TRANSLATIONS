@@ -2,7 +2,9 @@ import Foundation
 
 enum OpenAIResponse {
     static func translation(_ reply:[String:Any]) throws -> String {
-        guard reply["status"] as? String == "completed", let output = reply["output"] as? [[String:Any]]
+        let status = reply["status"] as? String ?? ""
+        guard (status.isEmpty || status == "completed" || status == "incomplete"),
+              let output = reply["output"] as? [[String:Any]]
         else { throw URLError(.cannotParseResponse) }
         var answer = ""
         for item in output {
@@ -10,7 +12,7 @@ enum OpenAIResponse {
                   let parts = item["content"] as? [[String:Any]] else { continue }
             for part in parts {
                 guard part["type"] as? String == "output_text", let text = part["text"] as? String
-                else { throw URLError(.cannotParseResponse) }
+                else { continue }
                 answer += text
             }
         }

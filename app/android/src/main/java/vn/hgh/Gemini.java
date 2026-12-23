@@ -82,13 +82,21 @@ final class Gemini {
         JSONObject data=new JSONObject().put("game",game).put("line",line);
         if(!recent.isEmpty())data.put("previous",new JSONArray(recent));
         return new JSONObject().put("systemInstruction",part(prompt)).put("contents",new JSONArray().put(part(data.toString())))
-                .put("generationConfig",new JSONObject().put("maxOutputTokens",1024));
+                .put("generationConfig",new JSONObject().put("maxOutputTokens",2048));
     }
     static String result(JSONObject response)throws Exception{
         JSONObject candidate=response.getJSONArray("candidates").getJSONObject(0);
-        if(!"STOP".equals(candidate.optString("finishReason")))throw new IOException();
-        String value=candidate.getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim();
-        if(value.isEmpty()||value.length()>4096)throw new IOException();
+        String reason=candidate.optString("finishReason","");
+        if(!reason.isEmpty()&&!"STOP".equals(reason)&&!"MAX_TOKENS".equals(reason))throw new IOException("Gemini finishReason="+reason);
+        JSONArray parts=candidate.getJSONObject("content").getJSONArray("parts");
+        String value="";
+        for(int i=parts.length()-1;i>=0;i--){
+            JSONObject item=parts.getJSONObject(i);
+            if(item.optBoolean("thought",false))continue;
+            String text=item.optString("text","").trim();
+            if(!text.isEmpty()){value=text;break;}
+        }
+        if(value.isEmpty()||value.length()>4096)throw new IOException("Gemini empty output");
         return value;
     }
     static String translate(Context context,String line,String game,String style)throws Exception{
@@ -100,7 +108,7 @@ final class Gemini {
     static String translate(Context context,String line,String game,String style,java.util.List<String> recent,String destination)throws Exception{
         String title=SettingsPanel.prefs(context).getString("title."+game,game);
         byte[] data=payload(line,title,style,SettingsPanel.prefs(context).getString("prompt."+game,""),recent,destination).toString().getBytes(StandardCharsets.UTF_8);
-        return generate(context,data,3500);
+        return generate(context,data,10000);
     }
     static JSONArray characters(Context context,String title,String platform)throws Exception{
         String prompt="Chỉ liệt kê tên nhân vật chính có lời thoại được xác nhận trong đúng trò chơi và phiên bản này. "
@@ -126,19 +134,35 @@ final class Gemini {
         return names;
     }
     static final String DEFAULT_MODEL="gemini-3.5-flash-lite";
+    private static final String[] FALLBACK_MODELS={"gemini-3.5-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash","gemini-2.0-flash"};
     static String selectedModel(Context context){
         String model=SettingsPanel.prefs(context).getString("geminiModel","").trim();
         return model.isEmpty()?DEFAULT_MODEL:model;
     }
     private static String generate(Context context,byte[] data,int readTimeout)throws Exception{
-        String model=selectedModel(context);
-        if(!model.matches("gemini-[a-zA-Z0-9._-]+"))throw new IOException("Chọn model Gemini trong Cách dịch");
-        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+2000L;
-        return GeminiKeys.get(context).execute(credential->{
-            int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
-            if(remaining<300)throw new java.net.SocketTimeoutException();
-            return send(model,data,credential,Math.min(2000,remaining),Math.min(readTimeout,remaining));
-        });
+        String primary=selectedModel(context);
+        if(!primary.matches("gemini-[a-zA-Z0-9._-]+"))throw new IOException("Chọn model Gemini trong Cách dịch");
+        java.util.ArrayList<String> candidates=new java.util.ArrayList<>();
+        candidates.add(primary);
+        for(String fb:FALLBACK_MODELS)if(!candidates.contains(fb))candidates.add(fb);
+        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+5000L;
+        Exception last=null;
+        for(String model:candidates){
+            try{
+                return GeminiKeys.get(context).execute(credential->{
+                    int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
+                    if(remaining<500)throw new java.net.SocketTimeoutException();
+                    return send(model,data,credential,Math.min(5000,remaining),Math.min(readTimeout,remaining));
+                });
+            }catch(GeminiKeys.Refusal refusal){
+                throw refusal;
+            }catch(IOException ex){
+                last=ex;
+                String msg=ex.getMessage()==null?"":ex.getMessage();
+                if(!msg.contains("HTTP 404")&&!msg.contains("HTTP 400"))throw ex;
+            }
+        }
+        throw last!=null?last:new IOException("Gemini unavailable");
     }
     private static String send(String model,byte[] data,String credential,int connectTimeout,int readTimeout)throws Exception{
         HttpsURLConnection conn=(HttpsURLConnection)new URL(API+"/"+model+":generateContent").openConnection();
@@ -152,11 +176,9 @@ final class Gemini {
             int code=conn.getResponseCode();
             if(code!=200){
                 JSONObject error=new JSONObject();
-                if(code==400||code==401||code==403||code==429){
-                    try(InputStream stream=conn.getErrorStream()){
-                        if(stream!=null)error=body(stream);
-                    }catch(Exception ignored){}
-                }
+                try(InputStream stream=conn.getErrorStream()){
+                    if(stream!=null)error=body(stream);
+                }catch(Exception ignored){}
                 throw GeminiKeys.failure(code,conn.getHeaderField("Retry-After"),error,System.currentTimeMillis());
             }
             try(InputStream input=conn.getInputStream()){

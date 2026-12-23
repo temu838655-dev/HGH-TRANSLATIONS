@@ -138,66 +138,86 @@ final class WebTranslate {
         local.close();
     }
 
+    private String translateAI(String line,String game,String style,boolean preferOpenAI,boolean hasGemini,boolean hasOpenAI){
+        if(preferOpenAI&&hasOpenAI){
+            try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
+            catch(Exception ignored){}
+            if(hasGemini){
+                try{return Gemini.translate(context,line,game,style);}
+                catch(Exception ignored){}
+            }
+            return null;
+        }
+        if(hasGemini){
+            try{return Gemini.translate(context,line,game,style);}
+            catch(Exception ignored){}
+        }
+        if(hasOpenAI){
+            try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
+            catch(Exception ignored){}
+        }
+        return null;
+    }
+
     private void next(){
         if(pending==null||closed)return;
         String line=pending;
         pending=null;
         busy=true;
         int id=generation;
+        SharedPreferences prefs=SettingsPanel.prefs(context);
         boolean hasGemini=Gemini.has(context);
-        if(ai||(hasGemini&&!modelReady)){
-            SharedPreferences prefs=SettingsPanel.prefs(context);
+        boolean hasOpenAI=OpenAI.has(context);
+        boolean hasAI=hasGemini||hasOpenAI;
+        boolean preferOpenAI=prefs.getBoolean("openAI",false);
+        String label=preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":"OpenAI";
+        if(ai||(hasAI&&!modelReady)){
             String game=prefs.getString("game","default");
             String style=prefs.getString("style."+game,"natural");
             worker.execute(()->{
-                String translated=null;
-                try{translated=Gemini.translate(context,line,game,style);}catch(Exception ignored){}
-                String result=translated;
-                ui.post(()->aiDone(id,line,result));
+                String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
+                ui.post(()->aiDone(id,line,translated,label));
             });
         }else{
             local.translate(line).addOnCompleteListener(task->{
                 if(task.isSuccessful()){
                     modelReady=true;
-                    finish(id,line,task.getResult(),false);
-                }else if(hasGemini){
-                    SharedPreferences prefs=SettingsPanel.prefs(context);
+                    finish(id,line,task.getResult(),false,label);
+                }else if(hasAI){
                     String game=prefs.getString("game","default");
                     String style=prefs.getString("style."+game,"natural");
                     worker.execute(()->{
-                        String translated=null;
-                        try{translated=Gemini.translate(context,line,game,style);}catch(Exception ignored){}
-                        String result=translated;
-                        ui.post(()->finish(id,line,result,false));
+                        String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
+                        ui.post(()->finish(id,line,translated,translated==null,label));
                     });
                 }else{
-                    finish(id,line,null,false);
+                    finish(id,line,null,false,label);
                 }
             });
         }
     }
 
-    private void aiDone(int id,String line,String result){
+    private void aiDone(int id,String line,String result,String label){
         if(closed)return;
-        if(result!=null){finish(id,line,result,false);return;}
+        if(result!=null){finish(id,line,result,false,label);return;}
         local.translate(line).addOnCompleteListener(task->{
             if(task.isSuccessful()){
                 modelReady=true;
-                finish(id,line,task.getResult(),true);
-            }else finish(id,line,null,true);
+                finish(id,line,task.getResult(),true,label);
+            }else finish(id,line,null,true,label);
         });
     }
 
-    private void finish(int id,String line,String result,boolean aiFailed){
+    private void finish(int id,String line,String result,boolean aiFailed,String label){
         busy=false;
         if(closed)return;
         if(id==generation){
             if(result!=null){
                 output.show(line,result,true);
-                if(aiFailed)output.status("Gemini không khả dụng, đang dùng dịch cơ bản.",true);
+                if(aiFailed)output.status(label+" tạm không khả dụng, đang dùng dịch cơ bản.",true);
             }else{
                 output.show(line,line,false);
-                output.status(aiFailed?"Gemini không khả dụng và chưa có gói dịch cơ bản.":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini để dịch tức thì)",false);
+                output.status(aiFailed?label+" không khả dụng và chưa có gói dịch cơ bản.":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini/OpenAI để dịch tức thì)",false);
             }
         }
         next();
