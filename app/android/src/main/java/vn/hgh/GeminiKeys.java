@@ -304,7 +304,7 @@ final class GeminiKeys {
         if(order.isEmpty())return "chưa lưu khóa API";
         long now=System.currentTimeMillis();
         long global=prefs.getLong("globalUntil",0);
-        if(global>now)return "đang chờ giới hạn 429 (còn "+((global-now+999)/1000)+"s)";
+        if(global>now)return "đang chờ 429 · còn "+((global-now+999)/1000)+"s";
         long soonest=Long.MAX_VALUE;
         boolean anyRevoked=false;
         for(String id:order){
@@ -312,7 +312,7 @@ final class GeminiKeys {
             if(u==Long.MAX_VALUE)anyRevoked=true;
             else if(u>now&&u<soonest)soonest=u;
         }
-        if(soonest<Long.MAX_VALUE)return "đang chờ giới hạn 429 (còn "+((soonest-now+999)/1000)+"s)";
+        if(soonest<Long.MAX_VALUE)return "đang chờ 429 · còn "+((soonest-now+999)/1000)+"s";
         if(anyRevoked)return "khóa không hợp lệ — xóa và thêm lại";
         return "tất cả khóa đang chờ hoặc chưa hợp lệ";
     }

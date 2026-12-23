@@ -98,15 +98,31 @@ final class WebTranslate {
         });
     }
 
-    /** Never blocks video/OCR startup: starts immediately and warms the offline model in the background. */
+    /** Never blocks video/OCR startup: starts immediately and warms the offline model in the background (even in AI mode, as 429 fallback). */
     void prepare(Runnable ready){
         ready.run();
-        if(ai)return;
         String targetCode="auto".equals(sourceLang)?activeModelLang:sourceLang;
         if(!modelReady){
-            output.status("Đang bắt đầu ngay · tải gói "+labelFor(targetCode)+" ở nền…",false);
+            if(!ai)output.status("Đang bắt đầu ngay · tải gói "+labelFor(targetCode)+" ở nền…",false);
             downloadInBackground(local,targetCode);
         }
+    }
+
+    private long lastAiSentAt;
+    private String lastAiLine="";
+    private final Runnable scheduled=this::next;
+
+    private static boolean nearDuplicate(String a,String b){
+        if(a==null||b==null||a.isEmpty()||b.isEmpty())return false;
+        String x=a.replaceAll("[\\s.,!?;:。，！？；：'\"“”()（）]+","");
+        String y=b.replaceAll("[\\s.,!?;:。，！？；：'\"“”()（）]+","");
+        if(x.equals(y))return true;
+        int max=Math.max(x.length(),y.length());
+        int min=Math.min(x.length(),y.length());
+        if(max==0||min*10<max*8)return false;
+        int same=0;
+        for(int i=0;i<min;i++)if(x.charAt(i)==y.charAt(i))same++;
+        return same*10>=max*8;
     }
 
     void submit(String line){
@@ -118,11 +134,22 @@ final class WebTranslate {
         generation++;
         last=line;
         pending=line;
-        next();
+        ui.removeCallbacks(scheduled);
+        // Instant 0ms return if already cached.
+        String hit=cache.get((ai?"ai:":"ml:")+activeModelLang+":"+line);
+        if(hit!=null){
+            pending=null;
+            output.show(line,hit,true);
+            return;
+        }
+        // Debounce rapid OCR flicker so we send one clean sentence instead of spamming API quota.
+        ui.postDelayed(scheduled,ai?300:0);
     }
 
     /** Sends the last line again, for the retry button. */
     void retry(){
+        lastAiSentAt=0;
+        lastAiLine="";
         if(last!=null)submit(last);
     }
 
@@ -131,12 +158,14 @@ final class WebTranslate {
         generation++;
         pending=null;
         last=null;
+        ui.removeCallbacks(scheduled);
     }
 
     void close(){
         closed=true;
         generation++;
         pending=null;
+        ui.removeCallbacks(scheduled);
         cache.evictAll();
         worker.shutdownNow();
         local.close();
@@ -167,9 +196,8 @@ final class WebTranslate {
     }
 
     private void next(){
-        if(pending==null||closed||active>=2)return;
+        if(pending==null||closed||active>=1)return;
         String line=pending;
-        pending=null;
         int id=generation;
         SharedPreferences prefs=SettingsPanel.prefs(context);
         boolean hasGemini=Gemini.has(context);
@@ -180,10 +208,31 @@ final class WebTranslate {
         String cacheKey=(ai||hasAI?"ai:":"ml:")+activeModelLang+":"+line;
         String hit=cache.get(cacheKey);
         if(hit!=null){
+            pending=null;
             output.show(line,hit,true);
             return;
         }
         if(ai||(hasAI&&!modelReady)){
+            if(nearDuplicate(line,lastAiLine)){
+                pending=null;
+                return;
+            }
+            long now=android.os.SystemClock.elapsedRealtime();
+            long wait=(lastAiSentAt+1200L)-now;
+            if(wait>0){
+                ui.removeCallbacks(scheduled);
+                ui.postDelayed(scheduled,wait);
+                // Show offline ML Kit translation immediately while waiting to avoid blank subtitle.
+                if(modelReady){
+                    local.translate(line).addOnCompleteListener(t->{
+                        if(!closed&&id==generation&&t.isSuccessful())output.show(line,t.getResult(),true);
+                    });
+                }
+                return;
+            }
+            pending=null;
+            lastAiSentAt=now;
+            lastAiLine=line;
             String game=prefs.getString("game","default");
             String style=prefs.getString("style."+game,"natural");
             active++;
@@ -192,10 +241,12 @@ final class WebTranslate {
                 ui.post(()->{
                     active=Math.max(0,active-1);
                     if(translated!=null)cache.put(cacheKey,translated);
+                    else lastAiLine="";
                     aiDone(id,line,translated,label);
                 });
             });
         }else{
+            pending=null;
             active++;
             local.translate(line).addOnCompleteListener(task->{
                 if(task.isSuccessful()){
@@ -240,13 +291,13 @@ final class WebTranslate {
             if(result!=null){
                 output.show(line,result,true);
                 if(aiFailed){
-                    String reason=lastError.isEmpty()?"":" ("+lastError+")";
+                    String reason=lastError.isEmpty()?"":" · "+lastError;
                     output.status(label+" lỗi"+reason+", đang dùng dịch cơ bản.",true);
                 }
             }else{
                 output.show(line,line,false);
-                String reason=lastError.isEmpty()?"":" ("+lastError+")";
-                output.status(aiFailed?label+" không khả dụng"+reason+" và chưa có gói cơ bản.":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini/OpenAI để dịch tức thì)",false);
+                String reason=lastError.isEmpty()?"":" · "+lastError;
+                output.status(aiFailed?label+" tạm nghỉ"+reason+" (đang tải gói "+labelFor(activeModelLang)+" dự phòng…)":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini/OpenAI để dịch tức thì)",false);
             }
         }
         next();
