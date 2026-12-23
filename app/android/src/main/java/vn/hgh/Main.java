@@ -177,7 +177,9 @@ public class Main extends Activity {
     }
     private void openPlay(boolean catalog){
         if(!catalog&&!host.isEmpty())prefs.edit().putString("connect.host",host).apply();
-        startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",catalog));
+        Intent intent=new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",catalog);
+        if(!catalog)intent.putExtra("pairWizard",true);
+        startActivity(intent);
     }
     private void mode(boolean narration){
         prefs.edit().putBoolean("narration",narration).apply();

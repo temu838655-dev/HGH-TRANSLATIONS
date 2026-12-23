@@ -57,14 +57,33 @@ public class Play extends Activity {
     volatile boolean playing;
     static final int[] keys={96,97,99,100,21,22,19,20,102,103,106,107,108,109,-1,KeyEvent.KEYCODE_BUTTON_MODE};
     EditText field(String hint){
-        EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);e.setSaveEnabled(false);fields.addView(e);return e;
+        float d=getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xff141419);bg.setCornerRadius(10*d);bg.setStroke(Math.max(1,Math.round(.75f*d)),0x26ffffff);
+        EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);e.setSaveEnabled(false);
+        e.setTextColor(0xfff4f2ed);e.setHintTextColor(0xff9b9a9f);e.setTextSize(14);
+        e.setBackground(bg);e.setPadding(Math.round(14*d),Math.round(12*d),Math.round(14*d),Math.round(12*d));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=Math.round(8*d);
+        fields.addView(e,lp);return e;
     }
     Spinner pick(String... names){
+        float d=getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xff141419);bg.setCornerRadius(10*d);bg.setStroke(Math.max(1,Math.round(.75f*d)),0x26ffffff);
         Spinner v=new Spinner(this);
-        v.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));fields.addView(v);return v;
+        v.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        v.setBackground(bg);v.setMinimumHeight(Math.round(46*d));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=Math.round(8*d);
+        fields.addView(v,lp);return v;
     }
     Button button(String label){
-        Button v=new Button(this);v.setText(label);v.setAllCaps(false);return v;
+        float d=getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xff1c1c23);bg.setCornerRadius(12*d);bg.setStroke(Math.max(1,Math.round(.75f*d)),0x26ffffff);
+        Button v=new Button(this);v.setText(label);v.setAllCaps(false);
+        v.setTextColor(0xfff4f2ed);v.setTextSize(14);v.setBackground(bg);v.setMinimumHeight(Math.round(46*d));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=Math.round(8*d);
+        v.setLayoutParams(lp);return v;
     }
     static void safeArea(View view){
         if(android.os.Build.VERSION.SDK_INT>=35){
@@ -121,15 +140,15 @@ public class Play extends Activity {
     protected void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        root=new FrameLayout(this);root.setBackgroundColor(0xff141416);safeArea(root);setContentView(root);
-        form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(64,60,64,80);fields.setOrientation(LinearLayout.VERTICAL);form.addView(fields);
-        status=new TextView(this);status.setTextSize(18);status.setTextColor(0xffffd48c);fields.addView(status);
-        status.setText("Remote Play   /   Bật Remote Play trên console, chọn Liên kết thiết bị.");
+        root=new FrameLayout(this);root.setBackgroundColor(0xff09090c);safeArea(root);setContentView(root);
+        form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(48,48,48,72);fields.setOrientation(LinearLayout.VERTICAL);form.addView(fields);
+        status=new TextView(this);status.setTextSize(16);status.setTextColor(0xffd9b675);fields.addView(status);
+        status.setText("Remote Play · Bật Remote Play trên console, chọn Liên kết thiết bị.");
         host=field("IPv4 của PlayStation");host.setText(getIntent().getStringExtra("host"));
         model=pick("PS5","PS4");
         account=field("PSN Account ID · Base64 8 byte");
         pin=field("Mã liên kết 8 số");pin.setInputType(18);
-        pairButton=button("Ghép và lưu trên máy");fields.addView(pairButton);
+        pairButton=button("Ghép và lưu trên máy");styleOption(pairButton,true);fields.addView(pairButton);
         pairButton.setOnClickListener(v->connect(true));
         Button wakeButton=button("Đánh thức qua LAN");fields.addView(wakeButton);
         wakeButton.setOnClickListener(v->{

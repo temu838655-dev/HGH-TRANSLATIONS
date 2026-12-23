@@ -108,6 +108,13 @@ public final class ConnectDashboard extends Activity {
   add(content,advanced,12);
   add(content,goldButton("Chơi",()->{
    if(activeDialog!=null)activeDialog.dismiss();
+   SharedPreferences ps=getSharedPreferences("ps",0);
+   boolean paired=!host.isEmpty()&&(ps.contains("PS4:"+host)||ps.contains("PS5:"+host));
+   if(!paired){
+    Toast.makeText(this,"Hãy ghép nối PlayStation trước khi chơi",Toast.LENGTH_SHORT).show();
+    showMachines();
+    return;
+   }
    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("connectDashboard",true).putExtra("autoStart",true));
   }),16);
   showDialog(content);
