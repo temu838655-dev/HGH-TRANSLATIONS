@@ -856,11 +856,16 @@ final class TvSender {
         }
     }
     static JSONObject payload(SharedPreferences p,String text)throws Exception{
+        int baseSize=Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100))));
+        int textLen=text==null?0:text.length();
+        int autoSize=textLen>190?Math.max(50,Math.round(baseSize*0.72f))
+                :textLen>110?Math.max(50,Math.round(baseSize*0.85f))
+                :baseSize;
         JSONObject style=new JSONObject()
                 .put("position",p.getInt("tvPosition",2))
                 .put("bold",p.getBoolean("tvBold",true))
                 .put("handwriting",p.getBoolean("tvHandwriting",false))
-                .put("size",Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100)))))
+                .put("size",autoSize)
                 .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))&0xffffff))
                 .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvEdge",CaptionView.index(p,"captionEdge",1))&0xffffff))
                 .put("width",Math.max(0,Math.min(8,p.getInt("tvStroke",p.getInt("captionStroke",1)))))

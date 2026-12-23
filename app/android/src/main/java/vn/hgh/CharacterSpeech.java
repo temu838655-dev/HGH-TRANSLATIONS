@@ -8,7 +8,7 @@ import java.util.regex.*;
 import org.json.JSONObject;
 
 final class CharacterSpeech {
-    private static final Pattern NAME=Pattern.compile("^\\s*([^:\\n：]{1,48}?)(?:[:：]|\\s+[-–—]\\s+)\\s*(.+)$",Pattern.DOTALL);
+    private static final Pattern NAME=Pattern.compile("^\\s*(?:[•·*\\-–—]+\\s*)?\\[?([^:\\n：\\]]{1,48}?)\\]?\\s*(?:[:：]|\\s+[-–—]\\s+)\\s*(.+)$",Pattern.DOTALL);
     static String speaker(String text){
         Matcher m=NAME.matcher(text);
         return m.matches()?m.group(1).trim():"";

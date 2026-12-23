@@ -177,7 +177,7 @@ public class Play extends Activity {
             if(!controls.portrait&&toolbar.getVisibility()==View.VISIBLE)
                 bubbleHandler.postDelayed(collapseTask,1000L);
         }
-        private void collapseToolbar(){
+        void collapseToolbar(){
             if(controls.portrait||bubbleCollapsed)return;
             bubbleCollapsed=true;
             toolbar.animate().cancel();
@@ -1225,6 +1225,7 @@ public class Play extends Activity {
     }
     public boolean dispatchKeyEvent(KeyEvent e){
         if(playing&&(e.isFromSource(InputDevice.SOURCE_GAMEPAD)||e.isFromSource(InputDevice.SOURCE_DPAD))){
+            if(screen!=null)screen.collapseToolbar();
             for(int i=0;i<keys.length;i++)if(e.getKeyCode()==keys[i]){
                 if(e.getAction()==0)buttons|=1<<i;else buttons&=~(1<<i);return true;
             }
@@ -1238,12 +1239,33 @@ public class Play extends Activity {
     }
     public boolean onGenericMotionEvent(MotionEvent e){
         if(!playing||!e.isFromSource(InputDevice.SOURCE_JOYSTICK))return super.onGenericMotionEvent(e);
+        if(screen!=null)screen.collapseToolbar();
         lx=axis(e,0);ly=axis(e,1);rx=axis(e,11);ry=axis(e,14);
         lt=(int)(255*Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),e.getAxisValue(MotionEvent.AXIS_BRAKE)));
         rt=(int)(255*Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS)));
         int x=axis(e,15),y=axis(e,16);hat=(x<0?16:x>0?32:0)|(y<0?64:y>0?128:0);return true;
     }
+    @Override protected void onUserLeaveHint(){
+        super.onUserLeaveHint();
+        if(playing&&hasPicture&&Build.VERSION.SDK_INT>=Build.VERSION_CODES.O){
+            try{
+                enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(new android.util.Rational(16,9)).build());
+            }catch(Exception ignored){}
+        }
+    }
+    @Override public void onPictureInPictureModeChanged(boolean inPip,android.content.res.Configuration newConfig){
+        super.onPictureInPictureModeChanged(inPip,newConfig);
+        if(screen!=null){
+            int vis=inPip?View.GONE:View.VISIBLE;
+            screen.controls.setVisibility(vis);
+            if(inPip){
+                screen.toolbar.setVisibility(View.GONE);
+                screen.bubble.setVisibility(View.GONE);
+            }
+        }
+    }
     public void onBackPressed(){if(blackout!=null)toggleBlackout();else if(translationBar!=null&&editor==null)finish();else if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
-    protected void onStop(){super.onStop();stopPlay();}
+    protected void onStop(){super.onStop();if(Build.VERSION.SDK_INT<Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
     protected void onDestroy(){SettingsPanel.prefs(this).unregisterOnSharedPreferenceChangeListener(livePreferences);generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }
