@@ -18,8 +18,9 @@ final class Spoken {
     private final int contextSize;
     final String destination;
     private LiveText target;
-    private final java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private final java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newSingleThreadExecutor();
     private int active;
+    private long nextAllowedAt;
     private boolean closed;
     int seq;
 
@@ -38,7 +39,7 @@ final class Spoken {
         startPending();
     }
     private void startPending(){
-        if(active>=2||closed||pending==null)return;
+        if(active>=1||closed||pending==null)return;
         String line=pending;
         final String game=this.game,style=this.style;
         int current=seq;
@@ -53,14 +54,25 @@ final class Spoken {
             display(cached);
             return;
         }
+        if(android.os.SystemClock.elapsedRealtime()<nextAllowedAt){
+            target.local(line,current);
+            return;
+        }
         active++;
+        nextAllowedAt=android.os.SystemClock.elapsedRealtime()+1800L;
         pool.execute(()->{
             String result;
+            boolean limited=false;
             try{result=openAI?OpenAI.translate(owner.getApplicationContext(),line,game,style,history,destination):Gemini.translate(owner.getApplicationContext(),line,game,style,history,destination);}
-            catch(Exception e){result=null;}
+            catch(Exception e){
+                result=null;
+                limited=GeminiKeys.shortError(e).contains("429");
+            }
             String text=result;
+            boolean wasLimited=limited;
             owner.runOnUiThread(()->{
                 active=Math.max(0,active-1);
+                if(wasLimited)nextAllowedAt=android.os.SystemClock.elapsedRealtime()+6000L;
                 if(closed)return;
                 if(current==seq){
                     if(text!=null){

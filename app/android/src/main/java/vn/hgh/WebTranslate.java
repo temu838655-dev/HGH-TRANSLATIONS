@@ -218,7 +218,7 @@ final class WebTranslate {
                 return;
             }
             long now=android.os.SystemClock.elapsedRealtime();
-            long wait=(lastAiSentAt+1200L)-now;
+            long wait=(lastAiSentAt+3200L)-now;
             if(wait>0){
                 ui.removeCallbacks(scheduled);
                 ui.postDelayed(scheduled,wait);
@@ -241,6 +241,7 @@ final class WebTranslate {
                 ui.post(()->{
                     active=Math.max(0,active-1);
                     if(translated!=null)cache.put(cacheKey,translated);
+                    else if(lastError.contains("429"))lastAiSentAt=android.os.SystemClock.elapsedRealtime()+4000L;
                     else lastAiLine="";
                     aiDone(id,line,translated,label);
                 });
