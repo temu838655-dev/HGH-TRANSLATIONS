@@ -691,9 +691,9 @@ public class Play extends Activity {
         if(live==null||screen==null||editor!=null)return;
         GameScreen target=screen;
         LiveText session=live;
+        float oldPadAlpha=target.controls.getAlpha();
         int padVisibility=target.controls.getVisibility();
-        target.controls.reset();
-        if(padVisibility==View.VISIBLE)target.controls.setVisibility(View.INVISIBLE);
+        if(padVisibility==View.VISIBLE)target.controls.setAlpha(Math.min(oldPadAlpha,0.55f));
         target.toolbar.setVisibility(View.INVISIBLE);
         TextView caption=target.videoArea.findViewWithTag("captions");
         if(caption==null)return;
@@ -703,6 +703,7 @@ public class Play extends Activity {
             if(translationBar!=null)translationBar.setVisibility(View.VISIBLE);
             target.removeView(editor);editor=null;
             target.toolbar.setVisibility(View.VISIBLE);
+            target.controls.setAlpha(oldPadAlpha);
             target.controls.setVisibility(padVisibility);
             caption.setVisibility(oldVisibility);
             if(selection!=null&&live==session)session.setRegion(selection);

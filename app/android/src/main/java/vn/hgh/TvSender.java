@@ -350,6 +350,44 @@ final class TvSender {
         pages[2].addView(scanCard,scLp);
         TvDiscovery.attach(owner,scanCard);
 
+        LinearLayout ocrCard=new LinearLayout(owner);
+        ocrCard.setOrientation(LinearLayout.VERTICAL);
+        ocrCard.setPadding(px(owner,14),px(owner,12),px(owner,14),px(owner,12));
+        ocrCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
+        LinearLayout.LayoutParams ocrLp=new LinearLayout.LayoutParams(-1,-2);ocrLp.topMargin=px(owner,10);
+        pages[2].addView(ocrCard,ocrLp);
+        TextView ocrTitle=new TextView(owner);
+        ocrTitle.setText("Vùng quét OCR cho phụ đề TV");ocrTitle.setTextColor(TV_GOLD);ocrTitle.setTextSize(14);
+        ocrTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        ocrCard.addView(ocrTitle);
+        TextView ocrNote=new TextView(owner);
+        ocrNote.setText("Chọn vùng chữ trên màn hình game sẽ quét và gửi lên TV. Khi đang chơi vẫn kéo chỉnh trực tiếp được.");
+        ocrNote.setTextColor(TV_SUB);ocrNote.setTextSize(12);ocrNote.setPadding(0,px(owner,4),0,px(owner,8));
+        ocrCard.addView(ocrNote);
+        String[] presetLabels={"Phụ đề dưới","Phụ đề giữa","Phụ đề trên","Dịch menu","Toàn màn hình"};
+        int[] presetBands={70,38,5,-2,-1};
+        Button presetBtn=secondaryBtn(owner,ocrCard,"");
+        Runnable refreshPreset=()->{
+            String saved=prefs.getString("liveRegion","");
+            String label="Tùy chỉnh";
+            if(saved.isEmpty())label="Phụ đề dưới";
+            else for(int i=0;i<presetBands.length;i++){
+                android.graphics.RectF r=RoiEditor.preset(presetBands[i]);
+                String key=r.left+","+r.top+","+r.right+","+r.bottom;
+                if(key.equals(saved)){label=presetLabels[i];break;}
+            }
+            presetBtn.setText("Vùng quét OCR: "+label+"  ▾");
+        };
+        refreshPreset.run();
+        presetBtn.setOnClickListener(v->new android.app.AlertDialog.Builder(owner)
+                .setTitle("Chọn vùng quét OCR cho TV")
+                .setItems(presetLabels,(d,i)->{
+                    android.graphics.RectF r=RoiEditor.preset(presetBands[i]);
+                    prefs.edit().putString("liveRegion",r.left+","+r.top+","+r.right+","+r.bottom).apply();
+                    refreshPreset.run();
+                }).show());
+        secondaryBtn(owner,ocrCard,"Cài đặt nhận diện / Tần suất quét OCR…").setOnClickListener(v->SettingsPanel.show(owner,"ocr"));
+
         TextView info=new TextView(owner);
         info.setText("Chỉ dùng Wi-Fi riêng đáng tin cậy. Phụ đề truyền qua HTTP nội bộ không mã hóa. Dừng chia sẻ sau khi chơi.");
         info.setTextColor(TV_SUB);info.setTextSize(12);info.setPadding(px(owner,4),px(owner,10),px(owner,4),0);

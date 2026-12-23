@@ -398,30 +398,27 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
 
     private void pickRegion(boolean thenStart){
         if(editor!=null||dead)return;
-        stop(false);
-        WebSource.snapshot(this,site,bitmap->{
-            if(dead||editor!=null)return;
-            RectF initial=region!=null?new RectF(region):new RectF(.08f,.2f,.92f,.32f);
-            editor=new RoiEditor(this,initial,null,bitmap,selection->{
-                if(editor!=null){
-                    stage.removeView(editor);
-                    editor=null;
-                }
-                if(dead)return;
-                if(selection!=null){
-                    region=selection;
-                    saveRegion();
-                    panel.status("Đã lưu vùng quét.",false);
-                }else if(region==null&&mode==WebPanel.OCR){
-                    mode=WebPanel.CAPTION;
-                    prefs.edit().putInt("web.mode",mode).apply();
-                    panel.setMode(mode);
-                    panel.status("Chưa chọn vùng quét nên đã về chế độ Phụ đề.",false);
-                }
-                if(thenStart&&mode==WebPanel.OCR&&region!=null)start();
-            });
-            stage.addView(editor,new FrameLayout.LayoutParams(-1,-1));
+        if(thenStart)stop(false);
+        RectF initial=region!=null?new RectF(region):new RectF(.08f,.68f,.92f,.90f);
+        editor=new RoiEditor(this,initial,site,null,selection->{
+            if(editor!=null){
+                stage.removeView(editor);
+                editor=null;
+            }
+            if(dead)return;
+            if(selection!=null){
+                region=selection;
+                saveRegion();
+                panel.status("Đã lưu vùng quét OCR.",false);
+            }else if(region==null&&mode==WebPanel.OCR){
+                mode=WebPanel.CAPTION;
+                prefs.edit().putInt("web.mode",mode).apply();
+                panel.setMode(mode);
+                panel.status("Chưa chọn vùng quét nên đã về chế độ Phụ đề.",false);
+            }
+            if(thenStart&&mode==WebPanel.OCR&&region!=null)start();
         });
+        stage.addView(editor,new FrameLayout.LayoutParams(-1,-1));
     }
 
     // ---- lifecycle ----

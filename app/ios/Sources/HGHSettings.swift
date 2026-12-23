@@ -439,6 +439,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     private var television: some View {
         Group {
             TVPairing()
+            row(.recognition,"viewfinder")
             row(.captions,"captions.bubble")
         }
     }
