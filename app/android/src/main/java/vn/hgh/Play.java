@@ -1247,7 +1247,7 @@ public class Play extends Activity {
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
-        if(playing&&hasPicture&&Build.VERSION.SDK_INT>=Build.VERSION_CODES.O){
+        if(playing&&hasPicture&&android.os.Build.VERSION.SDK_INT>=android.os.Build.VERSION_CODES.O){
             try{
                 enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
                     .setAspectRatio(new android.util.Rational(16,9)).build());
@@ -1266,6 +1266,6 @@ public class Play extends Activity {
         }
     }
     public void onBackPressed(){if(blackout!=null)toggleBlackout();else if(translationBar!=null&&editor==null)finish();else if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
-    protected void onStop(){super.onStop();if(Build.VERSION.SDK_INT<Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
+    protected void onStop(){super.onStop();if(android.os.Build.VERSION.SDK_INT<android.os.Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
     protected void onDestroy(){SettingsPanel.prefs(this).unregisterOnSharedPreferenceChangeListener(livePreferences);generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }
