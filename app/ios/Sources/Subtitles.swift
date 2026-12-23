@@ -109,19 +109,22 @@ struct Subtitles: View {
         let autoEmotion = UserDefaults.standard.object(forKey:"hgh.emotion") as? Bool ?? true
         let tone = autoEmotion ? EmotionTone.detect(words,original:source) : .neutral
         let effectiveRate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, Float(rate) * tone.rateMul))
+        let userVol = Float(UserDefaults.standard.object(forKey:"hgh.volume") as? Double ?? 1)
+        let targetGain = EmotionTone.clamp(userVol * tone.volumeMul, min:0, max:2)
         let audio = await DirectVoice.shared.render(words,index:selected,override:namedVoice,
                                                     speed:Double(effectiveRate) / Double(AVSpeechUtteranceDefaultSpeechRate),
-                                                    emotion:tone.code)
+                                                    emotion:tone.code,
+                                                    gain:Double(targetGain))
         guard !Task.isCancelled else { return }
         if let audio, audio.play() {
-            audio.volume = EmotionTone.clamp(tone.volumeMul, min:0, max:1)
+            audio.volume = EmotionTone.clamp(targetGain, min:0, max:1)
             player = audio
             return
         }
         guard let voice = profile.voice ?? AVSpeechSynthesisVoice(language:"vi-VN") else { message = "Thiếu giọng Việt"; return }
         let speech = AVSpeechUtterance(string:words)
         speech.pitchMultiplier = EmotionTone.clamp(Float(profile.pitch) * tone.pitchMul, min:0.65, max:1.65)
-        speech.volume = EmotionTone.clamp(tone.volumeMul, min:0, max:1)
+        speech.volume = EmotionTone.clamp(targetGain, min:0, max:1)
         speech.voice = voice
         speech.rate = effectiveRate
         speaker.speak(speech)

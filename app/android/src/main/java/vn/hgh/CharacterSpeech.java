@@ -48,13 +48,34 @@ final class CharacterSpeech {
         if(!selected.isEmpty())for(Voice voice:installed(tts))
             if(voice.getName().equals(selected)){tts.setVoice(voice);break;}
     }
-    static float level(Context owner){return Math.max(0f,Math.min(1f,SettingsPanel.prefs(owner).getInt("voiceVolume",100)/100f));}
+    private static final WeakHashMap<android.media.MediaPlayer,android.media.audiofx.LoudnessEnhancer> BOOSTERS=new WeakHashMap<>();
+    static float level(Context owner){return Math.max(0f,Math.min(2f,SettingsPanel.prefs(owner).getInt("voiceVolume",100)/100f));}
     static android.os.Bundle params(Context owner){
         android.os.Bundle params=new android.os.Bundle();
-        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,level(owner));return params;
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,level(owner)));return params;
     }
     static void volume(Context owner,android.media.MediaPlayer player){
-        float level=level(owner);player.setVolume(level,level);
+        volume(owner,player,1f);
+    }
+    static void volume(Context owner,android.media.MediaPlayer player,float mul){
+        float gain=Math.max(0f,Math.min(2f,level(owner)*mul));
+        float base=Math.min(1f,gain);
+        player.setVolume(base,base);
+        releaseVolume(player);
+        if(gain>1.01f){
+            try{
+                int mb=(int)Math.round(2000.0*Math.log10(gain));
+                android.media.audiofx.LoudnessEnhancer booster=new android.media.audiofx.LoudnessEnhancer(player.getAudioSessionId());
+                booster.setTargetGain(mb);
+                booster.setEnabled(true);
+                BOOSTERS.put(player,booster);
+            }catch(Exception ignored){}
+        }
+    }
+    static void releaseVolume(android.media.MediaPlayer player){
+        if(player==null)return;
+        android.media.audiofx.LoudnessEnhancer old=BOOSTERS.remove(player);
+        if(old!=null){try{old.release();}catch(Exception ignored){}}
     }
     static int speak(Context owner,TextToSpeech tts,String line,String source,String utterance){
         float baseRate=Math.max(.8f,Math.min(2f,SettingsPanel.prefs(owner).getFloat("speed",1f)));

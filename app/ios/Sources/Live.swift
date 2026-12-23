@@ -153,7 +153,8 @@ import Translation
             guard let self else { return }
             let audio = await DirectVoice.shared.render(speech,index:self.selected,override:overrideVoice,
                                                         speed:Double(rate/AVSpeechUtteranceDefaultSpeechRate),
-                                                        emotion:tone.code)
+                                                        emotion:tone.code,
+                                                        gain:Double(self.volume * tone.volumeMul))
             guard !Task.isCancelled else { return }
             audio?.volume = EmotionTone.clamp(self.volume * tone.volumeMul, min:0, max:1)
             if let audio, audio.play() { self.remote = audio }

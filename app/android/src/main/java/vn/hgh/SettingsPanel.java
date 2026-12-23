@@ -317,7 +317,7 @@ final class SettingsPanel {
     }
     private void captions(){
         card("HIỂN THỊ");
-        slider("Âm lượng giọng đọc","voiceVolume",0,100,100,"%");
+        slider("Âm lượng giọng đọc","voiceVolume",0,200,100,"%");
         help("Vị trí phụ đề trên điện thoại");
         choose(new String[]{"Trên","Giữa","Dưới"},p.getInt("captionPosition",2),n->p.edit().putInt("captionPosition",n).apply());
         toggle("Thời gian cố định","fixedCaption",false);
@@ -398,11 +398,11 @@ final class SettingsPanel {
         link("Giọng theo nhân vật","cast");
         card("NHỊP ĐỌC");
         slider("Tốc độ đọc","speed",8,20,10,"×");
-        slider("Âm lượng giọng đọc","voiceVolume",0,100,100,"%");
+        slider("Âm lượng giọng đọc","voiceVolume",0,200,100,"%");
         toggle("Tự đọc nhanh khi câu dồn lại","accelerate",false);
         toggle("Bỏ câu cũ, đọc câu mới ngay","interruptSpeech",true);
         toggle("Đọc theo cảm xúc nhân vật (tự nhận diện)","emotion",true);
-        help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Khi bật cảm xúc, ứng dụng tự nhận diện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn và đổi cao độ, tốc độ, âm lượng; nếu dùng VieNeu sẽ gửi thêm gợi ý cảm xúc.");
+        help("Âm lượng trên 100% sẽ khuếch đại tối đa +6 dB khi phát WAV/VieNeu. Khi bật cảm xúc, ứng dụng tự nhận diện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn và đổi cao độ, tốc độ, âm lượng.");
         card("BỘ MÁY GIỌNG ĐỌC ƯU TIÊN");
         String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt","VieNeu v3 Nano/Turbo","Giọng hệ thống (vi-VN)"};
         int curEngine=OfflineSpeech.selectedEngine(owner);

@@ -100,7 +100,7 @@ final class WebVoice {
                 byte[] wav=cached!=null?cached:ViNeu.render(context,phrase,voice,remoteRate,emotionCode);
                 if(ticket!=utterance)return;
                 if(cached==null)clips.put(key,wav);
-                ui.post(()->play(wav,ticket,fallback));
+                ui.post(()->play(wav,ticket,tone.volumeMul,fallback));
             }catch(Exception e){ui.post(fallback);}
         });
     }
@@ -110,7 +110,7 @@ final class WebVoice {
         CharacterSpeech.speak(context,tts,text,original,"web",rate());
     }
 
-    private void play(byte[] wav,int ticket,Runnable fallback){
+    private void play(byte[] wav,int ticket,float volumeMul,Runnable fallback){
         if(ticket!=utterance||closed)return;
         try{
             player=new MediaPlayer();
@@ -123,7 +123,7 @@ final class WebVoice {
                 if(ticket!=utterance||p!=player)return;
                 ui.removeCallbacks(fallback);
                 quiet.on(true);
-                try{CharacterSpeech.volume(context,p);p.start();}catch(IllegalStateException e){fallback.run();}
+                try{CharacterSpeech.volume(context,p,volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
             });
             player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
             player.setOnCompletionListener(p->{if(ticket==utterance)stop();});
@@ -132,7 +132,7 @@ final class WebVoice {
     }
 
     private void release(){
-        if(player!=null){player.release();player=null;}
+        if(player!=null){CharacterSpeech.releaseVolume(player);player.release();player=null;}
         if(waiting!=null){ui.removeCallbacks(waiting);waiting=null;}
     }
 

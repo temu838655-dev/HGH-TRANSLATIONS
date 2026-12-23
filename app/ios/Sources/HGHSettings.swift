@@ -230,7 +230,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         Group {
             Section {
                 Text("Âm lượng giọng đọc · \(Int((volume*100).rounded()))%")
-                Slider(value:$volume,in:0...1,step:0.05)
+                Slider(value:$volume,in:0...2,step:0.05)
                 Text("Vị trí phụ đề")
                 Picker("Vị trí",selection:$position) {
                     Text("Trên").tag(0)
@@ -484,12 +484,13 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 Text(String(format:"Tốc độ đọc · %.1f×",speed))
                 Slider(value:$speed,in:0.8...2,step:0.1)
                 Text("Âm lượng giọng đọc · \(Int((volume*100).rounded()))%")
-                Slider(value:$volume,in:0...1,step:0.05)
+                Slider(value:$volume,in:0...2,step:0.05)
                 Toggle("Tự đọc nhanh khi câu dồn lại",isOn:$accelerate)
                 Toggle("Bỏ câu cũ, đọc câu mới ngay",isOn:$interruptSpeech)
                 if !interruptSpeech { Text("Đọc hết câu hiện tại, giữ tối đa hai câu chờ mới nhất.").font(.footnote).foregroundStyle(.secondary) }
                 Toggle("Đọc theo cảm xúc nhân vật (tự nhận diện)",isOn:$emotion)
                 if emotion { Text("Tự phát hiện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn để chỉnh cao độ, tốc độ, âm lượng; nếu dùng VieNeu sẽ gửi kèm gợi ý cảm xúc.").font(.footnote).foregroundStyle(.secondary) }
+                if volume > 1 { Text("Mức 101–200% khuếch đại WAV trực tiếp khi phát VieNeu (tối đa +6 dB). Giọng hệ thống giới hạn ở 100% của iOS.").font(.footnote).foregroundStyle(.secondary) }
             }
             Section {
                 Button(previewing ? "Đang chuẩn bị…" : "Nghe thử") { Task { await audition() } }.disabled(previewing)
@@ -507,16 +508,16 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             let speech = AVSpeechUtterance(string:line)
             guard let vi = CharacterTimbre(identifier:"",pitch:1).voice else { prompt = "Thiếu giọng tiếng Việt."; return }
             speech.voice = vi
-            speech.volume = Float(volume)
+            speech.volume = min(1, max(0, Float(volume)))
             speech.rate = Float(speed) * AVSpeechUtteranceDefaultSpeechRate
             preview.speak(speech)
             return
         }
         previewing = true
         defer { previewing = false }
-        let audio = await DirectVoice.shared.render(line,index:voice,override:nil,speed:speed)
+        let audio = await DirectVoice.shared.render(line,index:voice,override:nil,speed:speed,gain:volume)
         guard previewing else { return }
-        audio?.volume = Float(volume)
+        audio?.volume = min(1, max(0, Float(volume)))
         if let audio, audio.play() { player = audio }
         else { prompt = "Kiểm tra URL, khóa và trạng thái ViNeu. Bản mẫu cần WAV trong 800 ms." }
     }

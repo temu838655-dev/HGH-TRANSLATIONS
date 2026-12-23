@@ -119,7 +119,7 @@ final class LiveText implements Runnable {
     };
     private void stopSpeech(){
         speaking=false;utterance++;
-        if(player!=null){player.release();player=null;}
+        if(player!=null){CharacterSpeech.releaseVolume(player);player.release();player=null;}
         if(ready&&tts!=null)tts.stop();
         activity.duck=false;
     }
@@ -193,7 +193,7 @@ final class LiveText implements Runnable {
                             if(ticket!=utterance||p!=player)return;
                             ui.removeCallbacks(fallback);
                             activity.duck=true;
-                            try{CharacterSpeech.volume(activity,p);p.start();}catch(IllegalStateException e){fallback.run();}
+                            try{CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
                         });
                         player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
                         player.setOnCompletionListener(p->{if(ticket==utterance){stopSpeech();finished(utterance);}});

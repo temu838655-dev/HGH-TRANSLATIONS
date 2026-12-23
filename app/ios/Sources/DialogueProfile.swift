@@ -148,7 +148,7 @@ struct CharacterEditor: View {
                     player.stopSpeaking(at:.immediate)
                     let line = AVSpeechUtterance(string:"Tôi là " + name + ". Hãy đi cùng tôi!")
                     line.voice = voice
-                    line.volume = Float(UserDefaults.standard.object(forKey:"hgh.volume") as? Double ?? 1)
+                    line.volume = min(1, max(0, Float(UserDefaults.standard.object(forKey:"hgh.volume") as? Double ?? 1)))
                     line.pitchMultiplier = Float(local.pitch)
                     line.rate = Float(speed) * AVSpeechUtteranceDefaultSpeechRate
                     player.speak(line)
