@@ -137,9 +137,17 @@ final class Gemini {
     static final String DEFAULT_MODEL="gemini-3.5-flash-lite";
     private static final String[] FALLBACK_MODELS={"gemini-3.5-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash","gemini-2.0-flash"};
     private static final java.util.concurrent.ConcurrentHashMap<String,Long> MODEL_COOLDOWN=new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String,Long> MODEL_LAST_SENT=new java.util.concurrent.ConcurrentHashMap<>();
+    private static long minIntervalMs(String model){
+        if(model==null)return 4000L;
+        if(model.contains("flash-lite")||model.equals("gemini-2.0-flash"))return 4000L;
+        if(model.contains("flash"))return 6000L;
+        return 12000L;
+    }
     private static final class ModelLimited extends IOException {
         final long until;
-        ModelLimited(long until){super("đang chờ 429");this.until=until;}
+        final String cause;
+        ModelLimited(long until,String cause){super(cause==null||cause.isEmpty()?"đang chờ 429":cause);this.until=until;this.cause=cause==null?"":cause;}
     }
     static String selectedModel(Context context){
         String model=SettingsPanel.prefs(context).getString("geminiModel","").trim();
@@ -169,14 +177,22 @@ final class Gemini {
         long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+3500L;
         long now=System.currentTimeMillis();
         long soonestLimit=Long.MAX_VALUE;
+        String soonestCause="";
         Exception last=null;
         for(String model:candidates){
             Long cool=MODEL_COOLDOWN.get(model);
             if(cool!=null&&cool>now){
-                if(cool<soonestLimit)soonestLimit=cool;
+                if(cool<soonestLimit){soonestLimit=cool;soonestCause="đang chờ 429";}
+                continue;
+            }
+            Long prevSent=MODEL_LAST_SENT.get(model);
+            long paceUntil=prevSent==null?0:prevSent+minIntervalMs(model);
+            if(paceUntil>now){
+                if(paceUntil<soonestLimit){soonestLimit=paceUntil;soonestCause="đang giãn nhịp theo RPM";}
                 continue;
             }
             byte[] body=withThinkingConfig(model,data);
+            MODEL_LAST_SENT.put(model,now);
             try{
                 return GeminiKeys.get(context).execute(credential->{
                     int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
@@ -185,8 +201,8 @@ final class Gemini {
                 });
             }catch(ModelLimited limited){
                 MODEL_COOLDOWN.put(model,limited.until);
-                if(limited.until<soonestLimit)soonestLimit=limited.until;
-                last=new GeminiKeys.Refusal(limited.until,false);
+                if(limited.until<soonestLimit){soonestLimit=limited.until;soonestCause=limited.cause;}
+                last=new GeminiKeys.Refusal(limited.until,false,limited.cause);
             }catch(GeminiKeys.Refusal refusal){
                 throw refusal;
             }catch(IOException ex){
@@ -196,7 +212,7 @@ final class Gemini {
             }
         }
         if(soonestLimit<Long.MAX_VALUE){
-            throw new GeminiKeys.Refusal(soonestLimit,false);
+            throw new GeminiKeys.Refusal(soonestLimit,false,soonestCause);
         }
         throw last!=null?last:new IOException("Gemini unavailable");
     }
@@ -218,7 +234,7 @@ final class Gemini {
                 IOException failure=GeminiKeys.failure(code,conn.getHeaderField("Retry-After"),error,System.currentTimeMillis());
                 if(code==429&&failure instanceof GeminiKeys.Refusal){
                     GeminiKeys.Refusal r=(GeminiKeys.Refusal)failure;
-                    if(!r.global)throw new ModelLimited(r.until);
+                    if(!r.global)throw new ModelLimited(r.until,r.cause);
                 }
                 throw failure;
             }

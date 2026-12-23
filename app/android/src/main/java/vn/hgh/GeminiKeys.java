@@ -164,7 +164,20 @@ final class GeminiKeys {
     static final class Refusal extends IOException {
         final long until;
         final boolean global;
-        Refusal(long until,boolean global){this.until=until;this.global=global;}
+        final String cause;
+        Refusal(long until,boolean global){this(until,global,"");}
+        Refusal(long until,boolean global,String cause){this.until=until;this.global=global;this.cause=cause==null?"":cause;}
+    }
+    private static String classifyQuota(String raw){
+        if(raw==null||raw.isEmpty())return "";
+        String s=raw.toLowerCase(Locale.ROOT);
+        if(s.contains("perday")||s.contains("per_day")||s.contains("per day")||s.contains("daily")||s.contains("rpd"))
+            return "vượt hạn mức ngày (RPD)";
+        if(s.contains("token"))
+            return "vượt giới hạn token/phút (TPM)";
+        if(s.contains("perminute")||s.contains("per_minute")||s.contains("per minute")||s.contains("rpm")||s.contains("requests"))
+            return "vượt giới hạn lượt/phút (RPM)";
+        return "";
     }
     private static long retryAt(String header,long now){
         if(header==null)return 0;
@@ -183,6 +196,7 @@ final class GeminiKeys {
         boolean global=error!=null&&"UNAVAILABLE".equals(error.optString("status"));
         String message=error==null?"":error.optString("message").toLowerCase(Locale.ROOT);
         global|=message.contains("overloaded")||message.contains("global rate limit");
+        String quotaCause=classifyQuota(message);
         boolean invalid=(code==401&&error!=null&&"invalid_api_key".equals(error.optString("code")))||message.contains("api key not valid")||message.contains("invalid api key")
                 ||message.contains("api key expired")||message.contains("api key has been revoked");
         for(int i=0;details!=null&&i<details.length();i++){
@@ -197,8 +211,15 @@ final class GeminiKeys {
                 double seconds=Double.parseDouble(delay.substring(0,delay.length()-1));
                 wait=Math.max(wait,now+(long)Math.ceil(seconds*1000));
             }
+            JSONArray violations=info.optJSONArray("violations");
+            for(int v=0;violations!=null&&v<violations.length();v++){
+                JSONObject item=violations.optJSONObject(v);
+                if(item==null)continue;
+                String detected=classifyQuota(item.optString("quotaId","")+" "+item.optString("quotaMetric",""));
+                if(!detected.isEmpty()&&(quotaCause.isEmpty()||detected.contains("RPD")))quotaCause=detected;
+            }
         }
-        if(code==429)return new Refusal(wait>now?wait:now+8000L,global);
+        if(code==429)return new Refusal(wait>now?wait:now+8000L,global,quotaCause);
         if((code==400||code==401||code==403)&&invalid)return new Refusal(Long.MAX_VALUE,false);
         return new IOException("Translation HTTP "+code);
     }
@@ -208,7 +229,8 @@ final class GeminiKeys {
             Refusal r=(Refusal)e;
             if(r.until==Long.MAX_VALUE)return "khóa không hợp lệ / bị thu hồi";
             long secs=Math.max(1,(r.until-System.currentTimeMillis()+999)/1000);
-            return "giới hạn 429, chờ "+secs+"s";
+            String why=r.cause.isEmpty()?"giới hạn 429":r.cause;
+            return why+", chờ "+secs+"s";
         }
         if(e instanceof java.net.SocketTimeoutException)return "quá thời gian chờ";
         if(e instanceof java.net.UnknownHostException)return "lỗi DNS / mất mạng";

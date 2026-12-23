@@ -113,16 +113,7 @@ final class WebTranslate {
     private final Runnable scheduled=this::next;
 
     private static boolean nearDuplicate(String a,String b){
-        if(a==null||b==null||a.isEmpty()||b.isEmpty())return false;
-        String x=a.replaceAll("[\\s.,!?;:。，！？；：'\"“”()（）]+","");
-        String y=b.replaceAll("[\\s.,!?;:。，！？；：'\"“”()（）]+","");
-        if(x.equals(y))return true;
-        int max=Math.max(x.length(),y.length());
-        int min=Math.min(x.length(),y.length());
-        if(max==0||min*10<max*8)return false;
-        int same=0;
-        for(int i=0;i<min;i++)if(x.charAt(i)==y.charAt(i))same++;
-        return same*10>=max*8;
+        return TextDedupe.sameSubtitle(a,b);
     }
 
     void submit(String line){
@@ -206,7 +197,13 @@ final class WebTranslate {
         boolean preferOpenAI=prefs.getBoolean("openAI",false);
         String label=preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":"OpenAI";
         String cacheKey=(ai||hasAI?"ai:":"ml:")+activeModelLang+":"+line;
+        String game=prefs.getString("game","default");
+        String style=prefs.getString("style."+game,"natural");
         String hit=cache.get(cacheKey);
+        if(hit==null&&(ai||hasAI)){
+            hit=TranslationCache.get(context,"web:"+activeModelLang,"Tiếng Việt",style,line);
+            if(hit!=null)cache.put(cacheKey,hit);
+        }
         if(hit!=null){
             pending=null;
             output.show(line,hit,true);
@@ -233,15 +230,15 @@ final class WebTranslate {
             pending=null;
             lastAiSentAt=now;
             lastAiLine=line;
-            String game=prefs.getString("game","default");
-            String style=prefs.getString("style."+game,"natural");
             active++;
             worker.execute(()->{
                 String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
                 ui.post(()->{
                     active=Math.max(0,active-1);
-                    if(translated!=null)cache.put(cacheKey,translated);
-                    else if(lastError.contains("429"))lastAiSentAt=android.os.SystemClock.elapsedRealtime()+4000L;
+                    if(translated!=null){
+                        cache.put(cacheKey,translated);
+                        TranslationCache.put(context,"web:"+activeModelLang,"Tiếng Việt",style,line,translated);
+                    }else if(lastError.contains("429"))lastAiSentAt=android.os.SystemClock.elapsedRealtime()+4000L;
                     else lastAiLine="";
                     aiDone(id,line,translated,label);
                 });
@@ -256,13 +253,14 @@ final class WebTranslate {
                     cache.put(cacheKey,task.getResult());
                     finish(id,line,task.getResult(),false,label);
                 }else if(hasAI){
-                    String game=prefs.getString("game","default");
-                    String style=prefs.getString("style."+game,"natural");
                     worker.execute(()->{
                         String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
                         ui.post(()->{
                             active=Math.max(0,active-1);
-                            if(translated!=null)cache.put(cacheKey,translated);
+                            if(translated!=null){
+                                cache.put(cacheKey,translated);
+                                TranslationCache.put(context,"web:"+activeModelLang,"Tiếng Việt",style,line,translated);
+                            }
                             finish(id,line,translated,translated==null,label);
                         });
                     });

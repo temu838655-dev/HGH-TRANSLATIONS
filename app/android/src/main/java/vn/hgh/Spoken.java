@@ -12,6 +12,7 @@ final class Spoken {
         game=id;style=SettingsPanel.prefs(owner).getString("style."+id,"natural");
     }
     private String pending;
+    private String lastSubmitted="";
     private final java.util.ArrayList<String> recent=new java.util.ArrayList<>();
     // One Spoken instance per game session. Store successful translations only.
     private final android.util.LruCache<java.util.List<String>,String> cache=new android.util.LruCache<>(64);
@@ -34,9 +35,34 @@ final class Spoken {
     }
     void submit(String line,LiveText output){
         target=output;
+        if(line==null){
+            pending=null;
+            lastSubmitted="";
+            seq++;
+            return;
+        }
+        if(TextDedupe.isNoise(line)||TextDedupe.sameSubtitle(line,lastSubmitted))return;
         pending=line;
         seq++;
         startPending();
+    }
+    private String translateWithFallback(String line,String game,String style,java.util.List<String> history)throws Exception{
+        android.content.Context ctx=owner.getApplicationContext();
+        Exception first;
+        try{
+            return openAI
+                ?OpenAI.translate(ctx,line,game,style,history,destination)
+                :Gemini.translate(ctx,line,game,style,history,destination);
+        }catch(Exception e){
+            first=e;
+        }
+        boolean canFallback=openAI?Gemini.has(ctx):OpenAI.has(ctx);
+        if(canFallback){
+            return openAI
+                ?Gemini.translate(ctx,line,game,style,history,destination)
+                :OpenAI.translate(ctx,line,game,style,history,destination);
+        }
+        throw first;
     }
     private void startPending(){
         if(active>=1||closed||pending==null)return;
@@ -44,39 +70,52 @@ final class Spoken {
         final String game=this.game,style=this.style;
         int current=seq;
         pending=null;
+        lastSubmitted=line;
         java.util.List<String> history=new java.util.ArrayList<>(recent.subList(Math.max(0,recent.size()-2),recent.size()));
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         java.util.List<String> key=new java.util.ArrayList<>(history);
         key.add(game);key.add(style);key.add(prefs.getString("prompt."+game,""));
         key.add(openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
         String cached=cache.get(key);
+        if(cached==null){
+            cached=TranslationCache.get(owner,game,destination,style,line);
+            if(cached!=null)cache.put(key,cached);
+        }
         if(cached!=null){
             display(cached);
             return;
         }
-        if(android.os.SystemClock.elapsedRealtime()<nextAllowedAt){
+        long nowMono=android.os.SystemClock.elapsedRealtime();
+        if(nowMono<nextAllowedAt){
             target.local(line,current);
             return;
         }
         active++;
-        nextAllowedAt=android.os.SystemClock.elapsedRealtime()+1800L;
+        nextAllowedAt=nowMono+1800L;
         pool.execute(()->{
             String result;
-            boolean limited=false;
-            try{result=openAI?OpenAI.translate(owner.getApplicationContext(),line,game,style,history,destination):Gemini.translate(owner.getApplicationContext(),line,game,style,history,destination);}
+            long waitMs=0;
+            try{result=translateWithFallback(line,game,style,history);}
             catch(Exception e){
                 result=null;
-                limited=GeminiKeys.shortError(e).contains("429");
+                if(e instanceof GeminiKeys.Refusal){
+                    GeminiKeys.Refusal r=(GeminiKeys.Refusal)e;
+                    if(r.until>System.currentTimeMillis()&&r.until!=Long.MAX_VALUE)
+                        waitMs=Math.min(120000L,r.until-System.currentTimeMillis());
+                }else if(GeminiKeys.shortError(e).contains("429")){
+                    waitMs=6000L;
+                }
             }
             String text=result;
-            boolean wasLimited=limited;
+            long backoff=waitMs;
             owner.runOnUiThread(()->{
                 active=Math.max(0,active-1);
-                if(wasLimited)nextAllowedAt=android.os.SystemClock.elapsedRealtime()+6000L;
+                if(backoff>0)nextAllowedAt=android.os.SystemClock.elapsedRealtime()+backoff;
                 if(closed)return;
                 if(current==seq){
                     if(text!=null){
                         cache.put(key,text);
+                        TranslationCache.put(owner,game,destination,style,line,text);
                         display(text);
                     }
                     else target.local(line,current);
