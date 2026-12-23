@@ -233,10 +233,12 @@ final class SettingsPanel {
                             }).show();
                     });
                 }catch(Exception e){
+                    String reason=GeminiKeys.shortError(e);
                     owner.runOnUiThread(()->{
                         if(owner.isFinishing()||owner.isDestroyed())return;
                         list.setEnabled(true);
-                        if(sheet.isShowing())toast("Không lấy được model. Kiểm tra mạng, khóa và hạn mức.");
+                        status.setText("Lỗi "+provider+": "+reason);
+                        if(sheet.isShowing())toast("Lỗi "+provider+": "+reason);
                     });
                 }
             },provider+" models").start();

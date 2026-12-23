@@ -116,7 +116,7 @@ struct GeminiRotation: Codable, Equatable {
                 delays.append(seconds)
             }
         }
-        return min(max(1,delays.max() ?? 60), Date.distantFuture.timeIntervalSince(now))
+        return min(max(1,delays.max() ?? 8), Date.distantFuture.timeIntervalSince(now))
     }
 
     // Only quota errors and explicitly invalid API keys permit another attempt.

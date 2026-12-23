@@ -373,7 +373,7 @@ struct PersonalGeminiSettings: View {
                         do {
                             models = try await PersonalGemini.models(openAI:openAI)
                             status = models.isEmpty ? "Không có model phù hợp" : ""
-                        } catch { status = "Không lấy được model. Kiểm tra mạng, khóa và hạn mức." }
+                        } catch { status = "Không lấy được model (\(error.localizedDescription)). Kiểm tra mạng, khóa và hạn mức." }
                     }
                 }.disabled(checking)
                 if !models.isEmpty {

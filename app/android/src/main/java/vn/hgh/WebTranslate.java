@@ -142,23 +142,26 @@ final class WebTranslate {
         local.close();
     }
 
+    private volatile String lastError="";
+
     private String translateAI(String line,String game,String style,boolean preferOpenAI,boolean hasGemini,boolean hasOpenAI){
+        lastError="";
         if(preferOpenAI&&hasOpenAI){
             try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
-            catch(Exception ignored){}
+            catch(Exception e){lastError=GeminiKeys.shortError(e);}
             if(hasGemini){
                 try{return Gemini.translate(context,line,game,style);}
-                catch(Exception ignored){}
+                catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
             }
             return null;
         }
         if(hasGemini){
             try{return Gemini.translate(context,line,game,style);}
-            catch(Exception ignored){}
+            catch(Exception e){lastError=GeminiKeys.shortError(e);}
         }
         if(hasOpenAI){
             try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
-            catch(Exception ignored){}
+            catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
         }
         return null;
     }
@@ -236,10 +239,14 @@ final class WebTranslate {
         if(id==generation){
             if(result!=null){
                 output.show(line,result,true);
-                if(aiFailed)output.status(label+" tạm không khả dụng, đang dùng dịch cơ bản.",true);
+                if(aiFailed){
+                    String reason=lastError.isEmpty()?"":" ("+lastError+")";
+                    output.status(label+" lỗi"+reason+", đang dùng dịch cơ bản.",true);
+                }
             }else{
                 output.show(line,line,false);
-                output.status(aiFailed?label+" không khả dụng và chưa có gói dịch cơ bản.":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini/OpenAI để dịch tức thì)",false);
+                String reason=lastError.isEmpty()?"":" ("+lastError+")";
+                output.status(aiFailed?label+" không khả dụng"+reason+" và chưa có gói cơ bản.":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini/OpenAI để dịch tức thì)",false);
             }
         }
         next();

@@ -198,9 +198,32 @@ final class GeminiKeys {
                 wait=Math.max(wait,now+(long)Math.ceil(seconds*1000));
             }
         }
-        if(code==429)return new Refusal(wait>now?wait:now+60000L,global);
+        if(code==429)return new Refusal(wait>now?wait:now+8000L,global);
         if((code==400||code==401||code==403)&&invalid)return new Refusal(Long.MAX_VALUE,false);
         return new IOException("Translation HTTP "+code);
+    }
+    static String shortError(Throwable e){
+        if(e==null)return "không rõ lỗi";
+        if(e instanceof Refusal){
+            Refusal r=(Refusal)e;
+            if(r.until==Long.MAX_VALUE)return "khóa không hợp lệ / bị thu hồi";
+            long secs=Math.max(1,(r.until-System.currentTimeMillis()+999)/1000);
+            return "giới hạn 429, chờ "+secs+"s";
+        }
+        if(e instanceof java.net.SocketTimeoutException)return "quá thời gian chờ";
+        if(e instanceof java.net.UnknownHostException)return "lỗi DNS / mất mạng";
+        if(e instanceof javax.net.ssl.SSLException)return "lỗi SSL/TLS";
+        String msg=e.getMessage();
+        if(msg!=null){
+            if(msg.contains("HTTP 401"))return "HTTP 401 sai khóa";
+            if(msg.contains("HTTP 403"))return "HTTP 403 bị chặn quyền";
+            if(msg.contains("HTTP 404"))return "HTTP 404 không thấy model";
+            if(msg.contains("HTTP 400"))return "HTTP 400 yêu cầu lỗi";
+            if(msg.contains("HTTP 429"))return "HTTP 429 hết hạn mức";
+            if(msg.contains("HTTP 5"))return "lỗi máy chủ AI";
+            if(msg.contains("Gemini unavailable")||msg.contains("unavailable"))return "tất cả khóa đang chờ hoặc chưa hợp lệ";
+        }
+        return e.getClass().getSimpleName();
     }
     interface Request {String send(String credential)throws Exception;}
     String execute(Request request)throws Exception{
