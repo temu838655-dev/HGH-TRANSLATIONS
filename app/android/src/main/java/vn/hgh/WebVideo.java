@@ -45,6 +45,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
     private RectF region;
     private boolean running,sourceStarted,hinted,pageFailed,dead,ai;
     private int mode;
+    private String lang="en";
 
     private final SharedPreferences.OnSharedPreferenceChangeListener sizeWatcher=(p,key)->{
         if("size".equals(key))fit();
@@ -75,6 +76,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         prefs=SettingsPanel.prefs(this);
         mode=Math.max(WebPanel.VOICE,Math.min(WebPanel.OCR,prefs.getInt("web.mode",WebPanel.CAPTION)));
         ai=prefs.getBoolean("web.ai",prefs.getBoolean("gemini",false));
+        lang=prefs.getString("web.lang","en");
         region=readRegion();
 
         LinearLayout root=new LinearLayout(this);
@@ -137,6 +139,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
         panel.setMode(mode);
         panel.setEngine(ai);
+        panel.setLanguage(lang);
         panel.running(false);
         panel.status(hint(),false);
 
@@ -152,6 +155,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
                 if(!dead)panel.status(message,error);
             }
         });
+        translate.setLanguage(lang);
         voice=new WebVoice(this,new WebVoice.Quiet(){
             @Override public void on(boolean quiet){quieten(quiet);}
             @Override public void failed(String message){if(!dead)panel.status(message,true);}
@@ -277,6 +281,29 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
 
     @Override public void pickRegion(){pickRegion(running);}
 
+    @Override public void pickLanguage(){
+        int current=0;
+        for(int i=0;i<WebTranslate.LANG_CODES.length;i++)
+            if(WebTranslate.LANG_CODES[i].equals(lang))current=i;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Ngôn ngữ nguồn (OCR & dịch máy)")
+            .setSingleChoiceItems(WebTranslate.LANG_LABELS,current,(d,which)->{
+                d.dismiss();
+                String next=WebTranslate.LANG_CODES[which];
+                if(next.equals(lang))return;
+                boolean was=running;
+                stop(false);
+                lang=next;
+                prefs.edit().putString("web.lang",next).apply();
+                panel.setLanguage(next);
+                translate.setLanguage(next);
+                panel.status("Ngôn ngữ nguồn: "+WebTranslate.labelFor(next)+(ai?" (AI tự nhận diện thêm ngôn ngữ khác)":""),false);
+                if(was)start();
+            })
+            .setNegativeButton("Đóng",null)
+            .show();
+    }
+
     @Override public void retry(){
         if(pageFailed){
             pageFailed=false;
@@ -343,7 +370,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
     private void begin(){
         if(!running||dead||sourceStarted)return;
         if(source!=null)source.close();
-        source=mode==WebPanel.OCR?new WebSource.Ocr(this,site,region,sink):new WebSource.Captions(site,sink);
+        source=mode==WebPanel.OCR?new WebSource.Ocr(this,site,region,lang,sink):new WebSource.Captions(site,sink);
         sourceStarted=true;
         source.start();
         panel.status(live(),false);

@@ -56,6 +56,7 @@ struct WebVideoView: View {
     @State private var address = ""
     @State private var target: URL?
     @State private var warning = ""
+    @State private var sourceLang = "en"
     var body: some View {
         NavigationStack {
             VStack(alignment:.leading,spacing:12) {
@@ -68,8 +69,8 @@ struct WebVideoView: View {
                             warning = "Hãy nhập địa chỉ HTTPS."; return
                         }
                         live.stop()
-                        live.source = "en"
-                        live.speak = UserDefaults.standard.bool(forKey: "hgh.speak")
+                        live.source = sourceLang
+                        live.speak = UserDefaults.standard.object(forKey: "hgh.speak") as? Bool ?? true
                         if live.sendText && !live.personalKey {
                             warning = "Nhập khóa Gemini trong Cách dịch hoặc chọn Dịch máy."; return
                         }
@@ -77,8 +78,16 @@ struct WebVideoView: View {
                         target = url
                     }.buttonStyle(.borderedProminent)
                 }
-                Text(live.sendText ? "Phụ đề gửi trực tiếp đến Google Gemini." : "Dịch máy · cần iOS 18 và gói Anh → Việt.")
-                Text("Bật phụ đề tiếng Anh của video HTML5. Không đọc được chữ dính trong ảnh hoặc trình phát nhúng khác trang.").font(.footnote)
+                Picker("Ngôn ngữ nguồn", selection: $sourceLang) {
+                    Text("Anh").tag("en")
+                    Text("Nhật").tag("ja")
+                    Text("Trung").tag("zh")
+                    Text("Hàn").tag("ko")
+                }.pickerStyle(.segmented).onChange(of: sourceLang) { next in
+                    live.source = next
+                }
+                Text(live.sendText ? "Phụ đề gửi trực tiếp đến Google Gemini (tự nhận diện đa ngôn ngữ)." : "Dịch máy · cần iOS 18 và gói ngôn ngữ đã chọn → Việt.")
+                Text("Bật phụ đề của video HTML5. Không đọc được chữ dính trong ảnh hoặc trình phát nhúng khác trang.").font(.footnote)
                 if !warning.isEmpty { Text(warning).foregroundStyle(.orange) }
                 if let target {
                     VideoPage(url:target,live:live).id(target)

@@ -18,15 +18,28 @@ final class WebTranslate {
         void status(String message,boolean error);
     }
 
+    static final String[] LANG_LABELS={"Anh / Latin","Nhật","Trung","Hàn"};
+    static final String[] LANG_CODES={"en","ja","zh","ko"};
+
     private final Context context;
     private final Output output;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final Translator local=Translation.getClient(new TranslatorOptions.Builder()
-            .setSourceLanguage("en").setTargetLanguage("vi").build());
+    private String sourceLang="en";
+    private Translator local=createLocal("en");
     private boolean ai,busy,closed;
     private String pending,last;
     private int generation;
+
+    private static Translator createLocal(String code){
+        return Translation.getClient(new TranslatorOptions.Builder()
+                .setSourceLanguage(code).setTargetLanguage("vi").build());
+    }
+
+    static String labelFor(String code){
+        for(int i=0;i<LANG_CODES.length;i++)if(LANG_CODES[i].equals(code))return LANG_LABELS[i];
+        return LANG_LABELS[0];
+    }
 
     WebTranslate(Context context,Output output){
         this.context=context.getApplicationContext();
@@ -35,14 +48,26 @@ final class WebTranslate {
 
     void use(boolean value){ai=value;}
 
-    /** Basic mode needs the English to Vietnamese model first. AI mode is ready at once. */
+    void setLanguage(String code){
+        if(code==null||code.equals(sourceLang))return;
+        boolean known=false;
+        for(String c:LANG_CODES)if(c.equals(code))known=true;
+        if(!known)code="en";
+        sourceLang=code;
+        Translator old=local;
+        local=createLocal(code);
+        if(old!=null)old.close();
+    }
+
+    /** Basic mode needs the selected language to Vietnamese model first. AI mode is ready at once. */
     void prepare(Runnable ready){
         if(ai){ready.run();return;}
-        output.status("Đang tải gói dịch Anh → Việt…",false);
+        String label=labelFor(sourceLang);
+        output.status("Đang tải gói dịch "+label+" → Việt…",false);
         local.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(task->{
             if(closed)return;
             if(task.isSuccessful()){ready.run();}
-            else output.status("Chưa tải được gói dịch Anh → Việt. Kiểm tra mạng rồi thử lại.",true);
+            else output.status("Chưa tải được gói dịch "+label+" → Việt. Kiểm tra mạng rồi thử lại.",true);
         });
     }
 

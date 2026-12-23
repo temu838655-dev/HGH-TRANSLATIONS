@@ -20,6 +20,7 @@ final class WebPanel extends LinearLayout {
         void mode(int mode);
         void engine(boolean ai);
         void pickRegion();
+        void pickLanguage();
         void retry();
     }
 
@@ -27,7 +28,7 @@ final class WebPanel extends LinearLayout {
     static final int PANEL=0xff16171d,CHIP=0xff262830,ACCENT=0xffffc86a,INK=0xff211500,MUTED=0xffa9abb8,ERROR=0xffff8a80;
 
     private final SharedPreferences prefs;
-    private final TextView status,start,retry,region,percent;
+    private final TextView status,start,retry,region,lang,percent;
     private final Segment modes,engines;
     private final SeekBar size;
     private final float density;
@@ -47,10 +48,19 @@ final class WebPanel extends LinearLayout {
         status.setMinHeight(dp(20));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         top.addView(status,new LayoutParams(0,-2,1));
+        lang=chip(context,"Anh");
+        lang.setTextSize(12);
+        lang.setContentDescription("Chọn ngôn ngữ nguồn");
+        lang.setOnClickListener(v->listener.pickLanguage());
+        LayoutParams langLp=new LayoutParams(-2,dp(44));
+        langLp.leftMargin=dp(6);
+        top.addView(lang,langLp);
         region=chip(context,"Vùng quét");
         region.setTextSize(12);region.setVisibility(GONE);
         region.setOnClickListener(v->listener.pickRegion());
-        top.addView(region,new LayoutParams(-2,dp(44)));
+        LayoutParams regionLp=new LayoutParams(-2,dp(44));
+        regionLp.leftMargin=dp(6);
+        top.addView(region,regionLp);
         retry=chip(context,"Thử lại");
         retry.setTextSize(12);retry.setVisibility(GONE);
         retry.setOnClickListener(v->listener.retry());
@@ -127,6 +137,11 @@ final class WebPanel extends LinearLayout {
     }
 
     void setEngine(boolean ai){engines.set(ai?1:0);}
+
+    void setLanguage(String code){
+        String shortLabel="ja".equals(code)?"Nhật":"zh".equals(code)?"Trung":"ko".equals(code)?"Hàn":"Anh";
+        lang.setText(shortLabel);
+    }
 
     void running(boolean on){
         start.setText(on?"■  Dừng":"▶  Bắt đầu");

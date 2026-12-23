@@ -15,6 +15,9 @@ import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
 import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONTokener;
@@ -104,16 +107,24 @@ abstract class WebSource {
         private final Activity activity;
         private final View area;
         private final RectF region;
-        private final TextRecognizer reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        private final TextRecognizer reader;
         private final int interval,holdMillis;
         private Bitmap frame;
         private String previous="";
         private long signature,lastShown;
         private int misses,revision;
 
-        Ocr(Activity activity,View area,RectF region,Sink sink){
+        private static TextRecognizer recognizerFor(String language){
+            if("ja".equals(language))return TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
+            if("zh".equals(language))return TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+            if("ko".equals(language))return TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build());
+            return TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        }
+
+        Ocr(Activity activity,View area,RectF region,String language,Sink sink){
             super(sink);
             this.activity=activity;this.area=area;this.region=new RectF(region);
+            this.reader=recognizerFor(language);
             SharedPreferences prefs=SettingsPanel.prefs(activity);
             interval=DialogueTiming.interval(prefs.getInt("frequency",3));
             holdMillis=prefs.getBoolean("hold",true)?prefs.getInt("seconds",4)*1000:0;
