@@ -142,7 +142,7 @@ public final class ConnectDashboard extends Activity {
   if(scanning)return;
   scanning=true;results="";render();
   new Thread(()->{
-   String found=Main.discover(target);
+   String found=Main.discover(getApplicationContext(),target);
    runOnUiThread(()->{
     if(isFinishing()||isDestroyed())return;
     scanning=false;results=found;render();

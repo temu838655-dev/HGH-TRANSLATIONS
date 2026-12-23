@@ -237,7 +237,7 @@ public class Play extends Activity {
         if(looking)return;
         looking=true;found="";wizard(1);
         new Thread(()->{
-            String response=Main.discover("");
+            String response=Main.discover(getApplicationContext(),"");
             runOnUiThread(()->{
                 looking=false;found=response;
                 if(!isDestroyed()&&!isFinishing()&&wizardPage==1)wizard(1);

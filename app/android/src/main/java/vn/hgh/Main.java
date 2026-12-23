@@ -336,7 +336,7 @@ public class Main extends Activity {
             if(!addr.isEmpty()&&!valid(addr)){result.setText("IPv4 không hợp lệ");return;}
             result.setText("Đang dò…");
             new Thread(()->{
-                String msg=discover(addr);
+                String msg=discover(getApplicationContext(),addr);
                 runOnUiThread(()->{
                     if(isDestroyed()||!dialog.isShowing()||token!=scanToken[0])return;
                     String[] rows=msg.split("\n");
@@ -356,25 +356,94 @@ public class Main extends Activity {
     private static boolean valid(String addr){
         return !addr.contains(":")&&android.util.Patterns.IP_ADDRESS.matcher(addr).matches();
     }
- static String discover(String addr){
+ static String discover(String addr){return discover(null,addr);}
+ static String discover(android.content.Context context,String addr){
   Set<String> found=new LinkedHashSet<>();
-  try(DatagramSocket socket=new DatagramSocket()){
-   socket.setBroadcast(true);
-   InetAddress target=InetAddress.getByName(addr.isEmpty()?"255.255.255.255":addr);
-   for(boolean ps5:new boolean[]{false,true}){
-    byte[] data=search(ps5).getBytes(StandardCharsets.US_ASCII);
-    socket.send(new DatagramPacket(data,data.length,target,port(ps5)));
+  Set<InetAddress> targets=new LinkedHashSet<>();
+  android.net.wifi.WifiManager.MulticastLock lock=null;
+  int sent=0;
+  Exception lastError=null;
+  try{
+   if(addr!=null&&!addr.isEmpty()){
+    targets.add(InetAddress.getByName(addr));
+   }else{
+    try{
+     Enumeration<NetworkInterface> ifaces=NetworkInterface.getNetworkInterfaces();
+     while(ifaces!=null&&ifaces.hasMoreElements()){
+      NetworkInterface ni=ifaces.nextElement();
+      if(!ni.isUp()||ni.isLoopback())continue;
+      for(InterfaceAddress ia:ni.getInterfaceAddresses()){
+       InetAddress b=ia.getBroadcast();
+       if(b instanceof Inet4Address)targets.add(b);
+      }
+     }
+    }catch(Exception ignored){}
+    targets.add(InetAddress.getByName("255.255.255.255"));
    }
-   long end=android.os.SystemClock.elapsedRealtime()+2200;
-   socket.setSoTimeout(250);
-   while(android.os.SystemClock.elapsedRealtime()<end){
-    DatagramPacket p=new DatagramPacket(new byte[2048],2048);
-    try{socket.receive(p);}catch(SocketTimeoutException ex){continue;}
-    int k=status(new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII));
-    if(k!=0)found.add(p.getAddress().getHostAddress()+(k==620?" · Đang nghỉ":" · Đang bật"));
+   if(context!=null){
+    try{
+     android.net.wifi.WifiManager wifi=(android.net.wifi.WifiManager)context.getApplicationContext().getSystemService(WIFI_SERVICE);
+     if(wifi!=null){
+      lock=wifi.createMulticastLock("hgh.ps.discovery");
+      lock.setReferenceCounted(false);
+      lock.acquire();
+     }
+    }catch(Exception ignored){}
    }
-  }catch(Exception e){return "Lỗi mạng · "+e.getMessage();}
-  return found.isEmpty()?"Không tìm thấy máy. Thử nhập IPv4.":String.join("\n",found);
+   try(DatagramSocket socket=new DatagramSocket()){
+    socket.setBroadcast(true);
+    socket.setReuseAddress(true);
+    socket.setSoTimeout(250);
+    long start=android.os.SystemClock.elapsedRealtime();
+    long end=start+3000;
+    boolean resent=false;
+    for(int round=0;round<2;round++){
+     if(round==1){if(resent||!found.isEmpty())break;resent=true;}
+     for(InetAddress target:targets){
+      for(boolean ps5:new boolean[]{false,true}){
+       try{
+        byte[] data=search(ps5).getBytes(StandardCharsets.US_ASCII);
+        socket.send(new DatagramPacket(data,data.length,target,port(ps5)));
+        sent++;
+       }catch(Exception e){lastError=e;}
+      }
+     }
+     if(round==0){
+      long firstWait=Math.min(end,start+450);
+      while(android.os.SystemClock.elapsedRealtime()<firstWait)
+       receiveDiscovery(socket,found);
+     }
+    }
+    while(android.os.SystemClock.elapsedRealtime()<end)
+     receiveDiscovery(socket,found);
+   }
+  }catch(Exception e){lastError=e;}
+  finally{
+   if(lock!=null&&lock.isHeld())try{lock.release();}catch(Exception ignored){}
+  }
+  if(found.isEmpty()&&sent==0&&lastError!=null)return "Lỗi mạng · "+lastError.getMessage();
+  return found.isEmpty()?"Không tìm thấy máy. Kiểm tra Remote Play và cùng Wi-Fi/LAN hoặc nhập IPv4.":String.join("\n",found);
+ }
+ private static void receiveDiscovery(DatagramSocket socket,Set<String> found)throws Exception{
+  DatagramPacket p=new DatagramPacket(new byte[2048],2048);
+  try{socket.receive(p);}catch(SocketTimeoutException ex){return;}
+  String body=new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII);
+  int k=status(body);
+  if(k==0)return;
+  String kind="",name="";
+  for(String line:body.split("\\r?\\n")){
+   int sep=line.indexOf(':');
+   if(sep<=0)continue;
+   String h=line.substring(0,sep).trim().toLowerCase(Locale.ROOT);
+   String v=line.substring(sep+1).trim();
+   if("host-type".equals(h))kind=v;
+   else if("host-name".equals(h))name=v;
+  }
+  String state=k==620?"Đang nghỉ":"Đang bật";
+  String label=p.getAddress().getHostAddress()+" · "+state;
+  if(!kind.isEmpty())label+=" · "+kind;
+  if(!name.isEmpty())label+=" · "+name;
+  found.add(label);
  }
  public boolean onKeyDown(int key,KeyEvent event){
   if(KeyEvent.isGamepadButton(key)){
