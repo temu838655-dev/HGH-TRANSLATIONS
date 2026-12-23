@@ -21,10 +21,10 @@ public class Main extends Activity {
     static native String search(boolean v);
     static native int status(String s);
 
-    private static final int BG=0xff09090c, SURFACE=0xe8141419, SURFACE_HIGH=0xf01c1c23,
-            BORDER=0x26ffffff, BORDER_GOLD=0x59d9b675,
-            GOLD=0xffd9b675, GOLD_LIGHT=0xffe8cb93, GOLD_DEEP=0xffc29b58,
-            INK=0xff16120b, TEXT=0xfff4f2ed, SUB=0xff9b9a9f;
+    private static final int BG=0xff060609,
+            BORDER=0x26ffffff, BORDER_GOLD=0x66e6c98e,
+            GOLD=0xffd9b675, GOLD_LIGHT=0xfff3dfb6, GOLD_DEEP=0xffa98140,
+            INK=0xff151008, TEXT=0xfff7f4ee, SUB=0xffa09ea6, MICRO=0xffc7ab76;
     private String host="";
     private TextView translate, narrate, current, engine, voice, subtitles, game;
     private SharedPreferences prefs;
@@ -46,41 +46,109 @@ public class Main extends Activity {
         t.setTypeface(bold?Typeface.create("sans-serif-medium",Typeface.NORMAL):Typeface.DEFAULT);
         return t;
     }
+    private TextView sectionLabel(String value){
+        TextView t=label(value,10,MICRO,true);
+        t.setLetterSpacing(0.16f);
+        t.setPadding(dp(4),0,dp(4),0);
+        return t;
+    }
     private RippleDrawable panel(boolean active,int radius){
-        GradientDrawable fill=active
-                ? new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP})
-                : new GradientDrawable();
-        if(!active)fill.setColor(SURFACE);
-        float edge=getResources().getDisplayMetrics().density;
-        int border=Math.max(1,Math.round(edge*.75f));
-        fill.setCornerRadius(dp(radius));
-        fill.setStroke(border,active?0x66f5e2ba:BORDER);
-        return new RippleDrawable(ColorStateList.valueOf(active?0x2816120b:0x22d9b675),fill,null);
+        return panel(active,false,radius);
+    }
+    private RippleDrawable panel(boolean active,boolean lit,int radius){
+        float r=dp(radius);
+        int rim=Math.max(1,dp(1));
+        GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                active?new int[]{0x99fff6e0,0x44f0d394,0x268a662b,0x55ffe5b0}
+                        :lit?new int[]{0x66f6dfb1,0x22ffffff,0x08000000,0x33d9b675}
+                        :new int[]{0x3dffffff,0x14ffffff,0x06000000,0x22d9b675});
+        outer.setCornerRadius(r);
+        GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
+                        :lit?new int[]{0xf223222b,0xee16161d,0xf00e0e13}
+                        :new int[]{0xec1d1d24,0xe8131319,0xec0d0d12});
+        body.setCornerRadius(Math.max(0,r-rim));
+        GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                active?new int[]{0x44ffffff,0x10ffffff,0x00ffffff}
+                        :new int[]{0x18ffffff,0x04ffffff,0x00ffffff});
+        sheen.setCornerRadius(Math.max(0,r-rim));
+        LayerDrawable layered=new LayerDrawable(new Drawable[]{outer,body,sheen});
+        layered.setLayerInset(1,rim,rim,rim,rim);
+        layered.setLayerInset(2,rim,rim,rim,Math.max(rim,dp(radius/2)));
+        return new RippleDrawable(ColorStateList.valueOf(active?0x2816120b:0x24e5c88c),layered,null);
+    }
+    private Drawable recessed(int radius){
+        float r=dp(radius);
+        int rim=Math.max(1,dp(1));
+        GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x12000000,0x1effffff,0x28d9b675});
+        outer.setCornerRadius(r);
+        GradientDrawable inner=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff08080b,0xff0f0f15});
+        inner.setCornerRadius(Math.max(0,r-rim));
+        LayerDrawable d=new LayerDrawable(new Drawable[]{outer,inner});
+        d.setLayerInset(1,rim,rim,rim,rim);
+        return d;
+    }
+    private FrameLayout medallion(String icon,boolean primary,int size){
+        FrameLayout box=new FrameLayout(this);
+        GradientDrawable rim=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                primary?new int[]{0x442a1f0f,0x1216120b}:new int[]{0x59ebd09a,0x18ffffff,0x26b38b47});
+        rim.setCornerRadius(dp(11));
+        GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                primary?new int[]{0x2a16120b,0x1216120b}:new int[]{0xff26242c,0xff15141a});
+        fill.setCornerRadius(dp(10));
+        LayerDrawable bg=new LayerDrawable(new Drawable[]{rim,fill});
+        int edge=Math.max(1,dp(1));
+        bg.setLayerInset(1,edge,edge,edge,edge);
+        box.setBackground(bg);
+        int glyphSize=Math.max(14,size-16);
+        box.addView(new HomeGlyph(this,icon,primary?INK:GOLD_LIGHT),
+                new FrameLayout.LayoutParams(dp(glyphSize),dp(glyphSize),Gravity.CENTER));
+        return box;
+    }
+    private void elevate(View v,float dpVal,boolean gold){
+        v.setElevation(dpVal*getResources().getDisplayMetrics().density);
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            v.setOutlineSpotShadowColor(gold?0xaaD9B675:0xd9000000);
+            v.setOutlineAmbientShadowColor(gold?0x55D9B675:0x99000000);
+        }
     }
     private void interact(View v,View.OnClickListener click){
         v.setOnClickListener(click);v.setFocusable(true);
+        v.setOnTouchListener((view,ev)->{
+            int a=ev.getActionMasked();
+            if(a==MotionEvent.ACTION_DOWN)
+                view.animate().scaleX(0.972f).scaleY(0.972f).setDuration(90).start();
+            else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL)
+                view.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
+            return false;
+        });
     }
     private LinearLayout card(String icon,String title,String detail,boolean primary,View.OnClickListener click){
-        LinearLayout row=stack(false);row.setBackground(panel(primary,14));row.setMinimumHeight(dp(detail==null?52:64));
-        row.setPadding(dp(16),dp(10),dp(14),dp(10));
-        add(row,new HomeGlyph(this,icon,primary?INK:GOLD),22,22,0,0);
+        LinearLayout row=stack(false);row.setBackground(panel(primary,false,16));row.setMinimumHeight(dp(detail==null?56:68));
+        row.setPadding(dp(12),dp(10),dp(14),dp(10));
+        elevate(row,primary?10f:5f,primary);
+        add(row,medallion(icon,primary,38),38,38,0,0);
         LinearLayout words=stack(true);
-        add(row,words,0,-2,14,0);
+        add(row,words,0,-2,13,0);
         add(words,label(title,15,primary?INK:TEXT,true),-1,-2,0,0);
-        if(detail!=null)add(words,label(detail,12,primary?INK:SUB,false),-1,-2,0,2);
-        add(row,new HomeGlyph(this,"arrow",primary?INK:SUB),15,15,6,0);
+        if(detail!=null)add(words,label(detail,12,primary?0xdd2a2011:SUB,false),-1,-2,0,2);
+        add(row,new HomeGlyph(this,"arrow",primary?INK:GOLD_LIGHT),15,15,8,0);
         interact(row,click);
         return row;
     }
     private TextView tile(LinearLayout parent,String icon,String title,boolean right,View.OnClickListener click){
-        LinearLayout cell=stack(true);cell.setBackground(panel(false,14));
-        cell.setPadding(dp(14),dp(13),dp(14),dp(13));
+        LinearLayout cell=stack(true);cell.setBackground(panel(false,false,16));
+        cell.setPadding(dp(13),dp(13),dp(13),dp(13));
+        elevate(cell,5f,false);
         add(parent,cell,0,-1,right?10:0,0);
         LinearLayout top=stack(false);add(cell,top,-1,-2,0,0);
-        add(top,new HomeGlyph(this,icon,GOLD),20,20,0,0);
+        add(top,medallion(icon,false,34),34,34,0,0);
         add(top,new Space(this),0,1,0,0);
         add(top,new HomeGlyph(this,"arrow",SUB),13,13,0,0);
-        add(cell,label(title,14,TEXT,true),-1,-2,0,10);
+        add(cell,label(title,14,TEXT,true),-1,-2,0,12);
         TextView info=label("",12,SUB,false);info.setSingleLine(true);info.setEllipsize(TextUtils.TruncateAt.END);
         add(cell,info,-1,-2,0,2);
         interact(cell,click);
@@ -96,74 +164,99 @@ public class Main extends Activity {
         ImageView mountains=new ImageView(this);
         mountains.setImageResource(R.drawable.hghbackdrop);
         mountains.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        mountains.setAlpha(0.55f);
+        mountains.setAlpha(0.58f);
         canvas.addView(mountains);
         View shade=new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xd909090c,0xba0b0b10,0xf209090c}));canvas.addView(shade);
+                new int[]{0xd0060609,0xa80b0a10,0xf0060609}));canvas.addView(shade);
+        View bloomTop=new View(this);
+        GradientDrawable gTop=new GradientDrawable();
+        gTop.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        gTop.setGradientCenter(0.5f,0.12f);
+        gTop.setGradientRadius(dp(360));
+        gTop.setColors(new int[]{0x38d9b675,0x14c29b58,0x00000000});
+        bloomTop.setBackground(gTop);
+        canvas.addView(bloomTop);
+        View bloomMid=new View(this);
+        GradientDrawable gMid=new GradientDrawable();
+        gMid.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        gMid.setGradientCenter(0.85f,0.55f);
+        gMid.setGradientRadius(dp(300));
+        gMid.setColors(new int[]{0x227c6a9e,0x00000000});
+        bloomMid.setBackground(gMid);
+        canvas.addView(bloomMid);
         ScrollView scroll=new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
         int content=Math.min(getResources().getDisplayMetrics().widthPixels,dp(560));
         canvas.addView(scroll,new FrameLayout.LayoutParams(content,-1,Gravity.CENTER_HORIZONTAL));
         Play.safeArea(scroll);
         setContentView(canvas);
         LinearLayout page=stack(true);
-        page.setPadding(dp(16),dp(18),dp(16),dp(56));
+        page.setPadding(dp(16),dp(18),dp(16),dp(58));
+        page.setClipChildren(false);page.setClipToPadding(false);
         scroll.addView(page);
 
         LinearLayout header=stack(false);
         add(page,header,-1,-2,0,0);
         ImageView mark=new ImageView(this);
         mark.setImageResource(R.drawable.hghmark);
-        GradientDrawable box=new GradientDrawable();box.setCornerRadius(dp(12));box.setColor(0xff000000);
-        box.setStroke(Math.max(1,dp(1)/2),BORDER_GOLD);
-        mark.setBackground(box);mark.setClipToOutline(true);
-        add(header,mark,44,44,0,0);
+        mark.setBackground(panel(false,true,14));mark.setClipToOutline(true);
+        mark.setPadding(dp(1),dp(1),dp(1),dp(1));
+        elevate(mark,8f,true);
+        add(header,mark,46,46,0,0);
         LinearLayout brand=stack(true);
         add(header,brand,0,-2,12,0);
-        TextView title=label("HGH Translator",20,TEXT,true);
-        title.setAutoSizeTextTypeUniformWithConfiguration(15,20,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        title.setSingleLine(true);title.setLetterSpacing(-0.01f);
-        add(brand,title,-1,26,0,0);
+        TextView title=label("HGH Translator",21,TEXT,true);
+        title.setAutoSizeTextTypeUniformWithConfiguration(15,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        title.setSingleLine(true);title.setLetterSpacing(-0.015f);
+        add(brand,title,-1,27,0,0);
         TextView tag=label("Tiếng Việt trong từng màn chơi",12,SUB,false);
         add(brand,tag,-1,-2,0,1);
-        FrameLayout gear=new FrameLayout(this);gear.setContentDescription("Cài đặt");gear.setBackground(panel(false,12));
-        gear.addView(new HomeGlyph(this,"settings",GOLD),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
-        interact(gear,v->SettingsPanel.show(this,"settings"));add(header,gear,42,42,8,0);
+        FrameLayout gear=new FrameLayout(this);gear.setContentDescription("Cài đặt");gear.setBackground(panel(false,true,14));
+        elevate(gear,6f,false);
+        gear.addView(new HomeGlyph(this,"settings",GOLD_LIGHT),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
+        interact(gear,v->SettingsPanel.show(this,"settings"));add(header,gear,44,44,8,0);
 
         hero(page);
-        LinearLayout console=stack(true);console.setBackground(panel(false,16));
-        console.setPadding(dp(12),dp(12),dp(12),dp(12));
-        add(page,console,-1,-2,0,14);
+        add(page,sectionLabel("ĐIỀU KHIỂN CHÍNH"),-1,-2,0,18);
+        LinearLayout console=stack(true);console.setBackground(panel(false,true,20));
+        console.setPadding(dp(13),dp(13),dp(13),dp(13));
+        console.setClipChildren(false);console.setClipToPadding(false);
+        elevate(console,10f,false);
+        add(page,console,-1,-2,0,8);
         LinearLayout tabs=stack(false);
-        GradientDrawable tabTrack=new GradientDrawable();
-        tabTrack.setColor(0xff0d0d11);tabTrack.setCornerRadius(dp(10));tabTrack.setStroke(1,BORDER);
-        tabs.setBackground(tabTrack);tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
+        tabs.setBackground(recessed(12));tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
         translate=label("Dịch",14,TEXT,true);narrate=label("Thuyết minh",14,TEXT,true);
         translate.setGravity(Gravity.CENTER);narrate.setGravity(Gravity.CENTER);
-        add(tabs,translate,0,38,0,0);add(tabs,narrate,0,38,2,0);
+        add(tabs,translate,0,40,0,0);add(tabs,narrate,0,40,2,0);
         interact(translate,v->mode(false));interact(narrate,v->mode(true));
         add(console,tabs,-1,-2,0,0);
-        LinearLayout connection=stack(false);connection.setPadding(dp(4),dp(6),dp(2),dp(4));
+        LinearLayout connection=stack(false);connection.setPadding(dp(4),dp(8),dp(2),dp(6));
         current=label("",12,SUB,false);current.setMaxLines(2);
         add(connection,current,0,-2,0,0);
         LinearLayout scan=stack(false);
-        add(scan,new HomeGlyph(this,"scan",GOLD),17,17,0,0);
-        add(scan,label("Dò máy",13,GOLD,true),-2,-2,6,0);
+        scan.setBackground(panel(false,false,10));scan.setPadding(dp(10),dp(0),dp(10),dp(0));
+        add(scan,new HomeGlyph(this,"scan",GOLD_LIGHT),15,15,0,0);
+        add(scan,label("Dò máy",12,GOLD_LIGHT,true),-2,-2,6,0);
         interact(scan,v->discoverDialog());
-        add(connection,scan,-2,40,8,0);
+        add(connection,scan,-2,34,8,0);
         add(console,connection,-1,-2,0,0);
         LinearLayout play=card("gamepad","Ghép và chơi PS4 / PS5",null,true,v->startActivity(new Intent(this,ConnectDashboard.class)));
         add(console,play,-1,-2,0,4);
         add(console,card("xbox","Xbox One / Series X|S",null,false,
-                v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,8);
+                v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,9);
 
+        add(page,sectionLabel("HIỂN THỊ & NỘI DUNG"),-1,-2,0,18);
         add(page,card("tv","Phụ đề trên TV","Google TV · LG webOS · Samsung Tizen",false,
-                v->SettingsPanel.show(this,"tv")),-1,-2,0,12);
+                v->SettingsPanel.show(this,"tv")),-1,-2,0,8);
         add(page,card("video","Dịch video trên web","YouTube hoặc trang khác: dịch phụ đề, thuyết minh, OCR",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,10);
+
+        add(page,sectionLabel("CÔNG CỤ & CẤU HÌNH"),-1,-2,0,18);
         LinearLayout methods=stack(false),media=stack(false),games=stack(false);
-        add(page,methods,-1,-2,0,10);
+        methods.setClipChildren(false);media.setClipChildren(false);games.setClipChildren(false);
+        add(page,methods,-1,-2,0,8);
         engine=tile(methods,"engine","Cách dịch",false,v->SettingsPanel.show(this,"engine"));
         voice=tile(methods,"voice","Giọng đọc",true,v->SettingsPanel.show(this,"voice"));
         add(page,media,-1,-2,0,10);
@@ -195,16 +288,19 @@ public class Main extends Activity {
         return n;
     }
     private void hero(LinearLayout page){
-        LinearLayout profile=stack(true);profile.setBackground(panel(false,16));
-        profile.setPadding(dp(16),dp(12),dp(16),dp(14));add(page,profile,-1,-2,0,14);
+        LinearLayout profile=stack(true);profile.setBackground(panel(false,true,18));
+        profile.setPadding(dp(16),dp(14),dp(16),dp(15));
+        elevate(profile,8f,false);
+        add(page,profile,-1,-2,0,16);
         LinearLayout top=stack(false);add(profile,top,-1,-2,0,0);
         LinearLayout identity=stack(true);add(top,identity,0,-2,0,0);
-        nickname=label("",16,TEXT,true);add(identity,nickname,-1,-2,0,0);
-        remaining=label("",12,GOLD,false);add(identity,remaining,-1,-2,0,3);
+        nickname=label("",17,TEXT,true);nickname.setLetterSpacing(-0.01f);add(identity,nickname,-1,-2,0,0);
+        remaining=label("",12,GOLD_LIGHT,false);add(identity,remaining,-1,-2,0,3);
         interact(remaining,v->before());
-        TextView edit=label("Sửa tên",13,SUB,false);edit.setGravity(Gravity.CENTER);
-        edit.setPadding(dp(8),0,dp(4),0);
-        add(top,edit,-2,38,0,0);
+        TextView edit=label("Sửa tên",12,TEXT,true);edit.setGravity(Gravity.CENTER);
+        edit.setBackground(panel(false,false,10));
+        edit.setPadding(dp(12),0,dp(12),0);
+        add(top,edit,-2,34,8,0);
         interact(edit,v->{
             EditText input=new EditText(this);input.setSingleLine();input.setText(prefs.getString("nickname",""));
             input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(26)});
@@ -213,9 +309,9 @@ public class Main extends Activity {
                 prefs.edit().putString("nickname",input.getText().toString().trim()).apply()).show();
         });
         setup=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        setup.setMax(2);setup.setProgressTintList(ColorStateList.valueOf(GOLD));
+        setup.setMax(2);setup.setProgressTintList(ColorStateList.valueOf(GOLD_LIGHT));
         setup.setProgressBackgroundTintList(ColorStateList.valueOf(0x28ffffff));
-        add(profile,setup,-1,4,0,10);
+        add(profile,setup,-1,5,0,12);
         interact(profile,v->before());
     }
     private String method(){

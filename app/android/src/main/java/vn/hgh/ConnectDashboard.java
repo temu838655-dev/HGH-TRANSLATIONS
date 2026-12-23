@@ -12,17 +12,67 @@ import android.widget.*;
 import java.util.*;
 
 public final class ConnectDashboard extends Activity {
- private static final int BG=0xff09090c, SURFACE=0xe6141419, BORDER=0x26ffffff, BORDER_GOLD=0x59d9b675,
-   GOLD=0xffd9b675, INK=0xff16120b, WHITE=0xfff4f2ed, MUTED=0xff9b9a9f;
+ private static final int BG=0xff060609,
+   GOLD=0xffd9b675, GOLD_LIGHT=0xfff3dfb6, GOLD_DEEP=0xffa98140,
+   INK=0xff151008, WHITE=0xfff7f4ee, MUTED=0xffa09ea6;
  private LinearLayout page;
  private String host="";
  private boolean xbox=false;
  private SharedPreferences pref;
  private AlertDialog activeDialog;
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
- private GradientDrawable bg(int color,int radius,int stroke){
-  GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));
-  d.setStroke(Math.max(1,dp(.75f)),stroke);return d;
+ private RippleDrawable panel(boolean active,boolean lit,int radius){
+  float r=dp(radius);
+  int rim=Math.max(1,dp(1));
+  GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+   active?new int[]{0x99fff6e0,0x44f0d394,0x268a662b,0x55ffe5b0}
+    :lit?new int[]{0x66f6dfb1,0x22ffffff,0x08000000,0x33d9b675}
+    :new int[]{0x3dffffff,0x14ffffff,0x06000000,0x22d9b675});
+  outer.setCornerRadius(r);
+  GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+   active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
+    :lit?new int[]{0xf223222b,0xee16161d,0xf00e0e13}
+    :new int[]{0xec1d1d24,0xe8131319,0xec0d0d12});
+  body.setCornerRadius(Math.max(0,r-rim));
+  GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+   active?new int[]{0x44ffffff,0x10ffffff,0x00ffffff}
+    :new int[]{0x18ffffff,0x04ffffff,0x00ffffff});
+  sheen.setCornerRadius(Math.max(0,r-rim));
+  LayerDrawable layered=new LayerDrawable(new Drawable[]{outer,body,sheen});
+  layered.setLayerInset(1,rim,rim,rim,rim);
+  layered.setLayerInset(2,rim,rim,rim,Math.max(rim,dp(radius/2)));
+  return new RippleDrawable(ColorStateList.valueOf(active?0x2816120b:0x24e5c88c),layered,null);
+ }
+ private Drawable recessed(int radius){
+  float r=dp(radius);
+  int rim=Math.max(1,dp(1));
+  GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+   new int[]{0x12000000,0x1effffff,0x28d9b675});
+  outer.setCornerRadius(r);
+  GradientDrawable inner=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+   new int[]{0xff08080b,0xff0f0f15});
+  inner.setCornerRadius(Math.max(0,r-rim));
+  LayerDrawable d=new LayerDrawable(new Drawable[]{outer,inner});
+  d.setLayerInset(1,rim,rim,rim,rim);
+  return d;
+ }
+ private void elevate(View v,float dpVal,boolean gold){
+  v.setElevation(dpVal*getResources().getDisplayMetrics().density);
+  if(android.os.Build.VERSION.SDK_INT>=28){
+   v.setOutlineSpotShadowColor(gold?0xaaD9B675:0xd9000000);
+   v.setOutlineAmbientShadowColor(gold?0x55D9B675:0x99000000);
+  }
+ }
+ private void press(View v){
+  v.setOnTouchListener((view,ev)->{
+   int a=ev.getActionMasked();
+   if(a==MotionEvent.ACTION_DOWN)
+    view.animate().scaleX(0.972f).scaleY(0.972f).setDuration(90).start();
+   else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL)
+    view.animate().scaleX(1f).scaleY(1f).setDuration(180)
+     .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
+   return false;
+  });
  }
  private TextView text(String s,int size,int color,boolean bold){
   TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);
@@ -35,15 +85,18 @@ public final class ConnectDashboard extends Activity {
  }
  private TextView action(String label,Runnable click){
   TextView v=text(label,15,WHITE,true);v.setGravity(Gravity.CENTER_VERTICAL);
-  v.setPadding(dp(16),dp(14),dp(16),dp(14));v.setMinHeight(dp(54));v.setBackground(bg(SURFACE,14,BORDER));
+  v.setPadding(dp(16),dp(14),dp(16),dp(14));v.setMinHeight(dp(56));
+  v.setBackground(panel(false,false,16));elevate(v,5f,false);press(v);
   v.setOnClickListener(w->click.run());return v;
  }
  private TextView goldButton(String label,Runnable click){
   TextView v=text(label,15,INK,true);v.setGravity(Gravity.CENTER);
-  v.setMinHeight(dp(50));v.setBackground(bg(GOLD,12,0x66f5e2ba));v.setOnClickListener(w->click.run());return v;
+  v.setMinHeight(dp(52));v.setBackground(panel(true,false,14));elevate(v,10f,true);press(v);
+  v.setOnClickListener(w->click.run());return v;
  }
  private LinearLayout section(String title){
-  LinearLayout box=column();box.setPadding(dp(16),dp(15),dp(16),dp(16));box.setBackground(bg(SURFACE,16,BORDER));
+  LinearLayout box=column();box.setPadding(dp(16),dp(15),dp(16),dp(16));
+  box.setBackground(panel(false,true,18));elevate(box,7f,false);
   add(box,text(title,16,WHITE,true),0);return box;
  }
  private void choose(LinearLayout box,String name,String description,String value){
@@ -163,22 +216,24 @@ public final class ConnectDashboard extends Activity {
  }
  private void render(){
   page.removeAllViews();
-  LinearLayout header=row();TextView back=text("‹",28,WHITE,false);back.setPadding(dp(8),dp(4),dp(16),dp(4));
-  back.setOnClickListener(v->finish());header.addView(back);
+  LinearLayout header=row();TextView back=text("‹",26,WHITE,false);back.setGravity(Gravity.CENTER);
+  back.setBackground(panel(false,true,12));elevate(back,5f,false);press(back);
+  back.setOnClickListener(v->finish());header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(42)));
   TextView title=text("Kết nối",18,WHITE,true);title.setGravity(Gravity.CENTER);
   header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-  TextView spacer=text(" ",18,WHITE,false);header.addView(spacer,new LinearLayout.LayoutParams(dp(40),-2));
+  TextView spacer=text(" ",18,WHITE,false);header.addView(spacer,new LinearLayout.LayoutParams(dp(42),-2));
   add(page,header,0);
   ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.hghmark);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-  GradientDrawable logoBg=new GradientDrawable();logoBg.setCornerRadius(dp(18));logoBg.setColor(0xff000000);
-  logoBg.setStroke(Math.max(1,dp(.75f)),BORDER_GOLD);logo.setBackground(logoBg);logo.setClipToOutline(true);
-  LinearLayout.LayoutParams image=new LinearLayout.LayoutParams(dp(72),dp(72));image.gravity=Gravity.CENTER_HORIZONTAL;image.topMargin=dp(24);page.addView(logo,image);
+  logo.setBackground(panel(false,true,20));logo.setClipToOutline(true);logo.setPadding(dp(1),dp(1),dp(1),dp(1));
+  elevate(logo,12f,true);
+  LinearLayout.LayoutParams image=new LinearLayout.LayoutParams(dp(76),dp(76));image.gravity=Gravity.CENTER_HORIZONTAL;image.topMargin=dp(24);page.addView(logo,image);
   LinearLayout tabs=row();
-  tabs.setBackground(bg(0xff0d0d11,11,BORDER));tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
+  tabs.setBackground(recessed(13));tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
   TextView ps=text("PS4 / PS5",14,xbox?MUTED:INK,true),xb=text("Xbox",14,xbox?INK:MUTED,true);
   ps.setGravity(Gravity.CENTER);xb.setGravity(Gravity.CENTER);
-  ps.setBackground(xbox?null:bg(GOLD,8,0x66f5e2ba));xb.setBackground(xbox?bg(GOLD,8,0x66f5e2ba):null);
-  tabs.addView(ps,new LinearLayout.LayoutParams(0,dp(40),1));tabs.addView(xb,new LinearLayout.LayoutParams(0,dp(40),1));
+  ps.setBackground(xbox?null:panel(true,false,10));xb.setBackground(xbox?panel(true,false,10):null);
+  if(!xbox)elevate(ps,5f,true);else elevate(xb,5f,true);
+  tabs.addView(ps,new LinearLayout.LayoutParams(0,dp(42),1));tabs.addView(xb,new LinearLayout.LayoutParams(0,dp(42),1));
   ps.setOnClickListener(v->{xbox=false;render();});xb.setOnClickListener(v->{xbox=true;render();});
   add(page,tabs,22);
   if(!xbox){
@@ -217,11 +272,22 @@ public final class ConnectDashboard extends Activity {
   FrameLayout root=new FrameLayout(this);
   root.setBackgroundColor(BG);
   ImageView background=new ImageView(this);background.setImageResource(R.drawable.hghbackdrop);
-  background.setScaleType(ImageView.ScaleType.CENTER_CROP);background.setAlpha(0.45f);
+  background.setScaleType(ImageView.ScaleType.CENTER_CROP);background.setAlpha(0.50f);
   root.addView(background,new FrameLayout.LayoutParams(-1,-1));
-  View shade=new View(this);shade.setBackgroundColor(0xd809090c);root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-  ScrollView scroll=new ScrollView(this);Play.safeArea(scroll);scroll.setFillViewport(true);root.addView(scroll);
-  page=column();page.setPadding(dp(16),dp(20),dp(16),dp(30));scroll.addView(page);setContentView(root);scan();
+  View shade=new View(this);
+  shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+   new int[]{0xd0060609,0xb00a0910,0xf0060609}));
+  root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+  View bloom=new View(this);
+  GradientDrawable g=new GradientDrawable();
+  g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+  g.setGradientCenter(0.5f,0.16f);
+  g.setGradientRadius(dp(340));
+  g.setColors(new int[]{0x38d9b675,0x12c29b58,0x00000000});
+  bloom.setBackground(g);
+  root.addView(bloom,new FrameLayout.LayoutParams(-1,-1));
+  ScrollView scroll=new ScrollView(this);Play.safeArea(scroll);scroll.setFillViewport(true);scroll.setClipToPadding(false);root.addView(scroll);
+  page=column();page.setPadding(dp(16),dp(20),dp(16),dp(34));page.setClipChildren(false);page.setClipToPadding(false);scroll.addView(page);setContentView(root);scan();
  }
  @Override protected void onResume(){super.onResume();if(page!=null){host=pref.getString("connect.host",host);render();}}
 }
