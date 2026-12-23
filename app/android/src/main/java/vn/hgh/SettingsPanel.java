@@ -358,6 +358,8 @@ final class SettingsPanel {
         toggle("Thời gian cố định","fixedCaption",false);
         help("Khi bật, phụ đề tự ẩn sau thời gian đã chọn. Khi tắt, phụ đề đi theo lời thoại trong game.");
         toggle("Hiện câu gốc","bilingual",false);
+        toggle("Chế độ chỉ nghe (ẩn phụ đề)","audioOnly",false);
+        help("Khi bật chỉ nghe, phụ đề trên màn hình được ẩn nhưng ứng dụng vẫn tự dịch và đọc thoại (hoặc gửi sang TV).");
         toggle("Giữ câu đủ lâu để đọc","hold",true);
         toggle("Tự điều chỉnh theo độ dài","adaptiveHold",true);
         help("Khi bật giữ câu, phụ đề dài có thể ở lại đến 8 giây. Câu mới thay ngay khi dịch xong.");

@@ -99,7 +99,10 @@ final class LiveText implements Runnable {
     private String lastTranslation="";
     private int captionVersion;
     private int revision;
-    void setVisible(boolean visible){overlay.setVisibility(visible?View.VISIBLE:View.GONE);}
+    void setVisible(boolean visible){
+        boolean hide=SettingsPanel.prefs(activity).getBoolean("audioOnly",false);
+        overlay.setVisibility(visible&&!hide?View.VISIBLE:View.GONE);
+    }
     void setRegion(int value){
         waiting.clear();stopSpeech();custom=null;candidate="";band=value;signature=0;previous="";misses=0;revision++;
         overlay.setMaxLines(value<0?10:4);
@@ -325,10 +328,16 @@ final class LiveText implements Runnable {
             });
         }
     }
-    private void next(){if(!closed)ui.postDelayed(this,interval);}
+    private void next(){
+        if(closed)return;
+        int delay=(band<0||custom!=null)?Math.min(interval,200):interval;
+        ui.postDelayed(this,delay);
+    }
     public void run(){
         if(closed)return;
         if(!activity.hasPicture){next();return;}
+        boolean hide=SettingsPanel.prefs(activity).getBoolean("audioOnly",false);
+        if(hide&&overlay.getVisibility()!=View.GONE)overlay.setVisibility(View.GONE);
         if(activity.getIntent().getBooleanExtra("translate",false)){
             android.content.SharedPreferences prefs=SettingsPanel.prefs(activity);
             position();
@@ -376,7 +385,7 @@ final class LiveText implements Runnable {
                     next();return;
                 }
                 misses=0;
-                if(SettingsPanel.prefs(activity).getBoolean("progressive",false)&&!line.equals(candidate)){
+                if(!full&&custom==null&&SettingsPanel.prefs(activity).getBoolean("progressive",false)&&!line.equals(candidate)){
                     candidate=line;signature=0;next();return;
                 }
                 if(line.equals(previous)){

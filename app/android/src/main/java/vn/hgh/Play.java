@@ -1105,10 +1105,12 @@ public class Play extends Activity {
                 ptr=open(ip,ps5,key,h,fps,rate);Arrays.fill(key,(byte)0);
                 if(ptr==0)throw new IllegalStateException();
             }
+            if(!surface.isValid())return;
             MediaFormat fmt=MediaFormat.createVideoFormat("video/avc",h*16/9,h);
             fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,2097152);
             codec=MediaCodec.createDecoderByType("video/avc");codec.configure(fmt,surface,null,0);codec.start();
-            track=new AudioTrack(AudioManager.STREAM_MUSIC,48000,12,2,Math.max(16384,AudioTrack.getMinBufferSize(48000,12,2)),AudioTrack.MODE_STREAM);
+            int minBuf=AudioTrack.getMinBufferSize(48000,12,2);
+            track=new AudioTrack(AudioManager.STREAM_MUSIC,48000,12,2,Math.max(65536,minBuf*2),AudioTrack.MODE_STREAM);
             track.play();
             ByteBuffer pcm=ByteBuffer.allocateDirect(23040);
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
@@ -1116,6 +1118,7 @@ public class Play extends Activity {
             long last=0,frame=System.nanoTime();int slot=-1;float volume=-1;
             while(ticket==generation.get()){
                 long now=System.nanoTime();
+                boolean didWork=false;
                 float desired=gameMuted?0f:duck?.2f:1f;
                 if(volume!=desired){volume=desired;track.setVolume(volume);}
                 if(now-frame>15000000000L){reason="Không nhận được hình trong 15 giây";break;}
@@ -1123,20 +1126,26 @@ public class Play extends Activity {
                     input(ptr,mapPad(buttons|hat,pad.mapping,pad.chords)|touch,slx!=0?slx:lx,sly!=0?sly:ly,srx!=0?srx:rx,sry!=0?sry:ry,Math.max(tl,lt),Math.max(tr,rt));
                     last=now;
                 }
-                pcm.clear();int n=ptr==0?0:read(ptr,1,pcm);
-                if(n<0)break;
-                if(n>0)track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);
+                for(int a=0;a<4;a++){
+                    pcm.clear();int n=ptr==0?0:read(ptr,1,pcm);
+                    if(n<0){ticket=-1;break;}
+                    if(n>0){pcm.limit(n);track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);didWork=true;}
+                    else break;
+                }
+                if(ticket<0)break;
                 if(slot<0)slot=codec.dequeueInputBuffer(0);
                 if(slot>=0){
                     ByteBuffer buf=codec.getInputBuffer(slot);buf.clear();
+                    int n;
                     if(sample==null)n=read(ptr,0,buf);
                     else if(now-frame>=33333333){buf.put(sample);n=sample.length;}
                     else n=0;
                     if(n<0)break;
-                    if(n>0){codec.queueInputBuffer(slot,0,n,now/1000,0);slot=-1;frame=now;}
+                    if(n>0){codec.queueInputBuffer(slot,0,n,now/1000,0);slot=-1;frame=now;didWork=true;}
                 }
                 int out;
                 while((out=codec.dequeueOutputBuffer(info,0))>=0){
+                    didWork=true;
                     codec.releaseOutputBuffer(out,true);
                     if(!received){
                         received=true;
@@ -1159,7 +1168,7 @@ public class Play extends Activity {
                         }
                     });
                 }
-                Thread.sleep(2);
+                if(!didWork)Thread.sleep(1);
             }
         }catch(Exception ex){reason="Không mở được phiên hoặc bộ giải mã";}
         finally{

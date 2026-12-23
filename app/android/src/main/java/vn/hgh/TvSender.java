@@ -51,7 +51,7 @@ final class TvSender {
             while((len=in.read(bytes))!=-1)out.write(bytes,0,len);
             page=out.toByteArray();
         }
-        server=new ServerSocket(0,6,address.getAddress());
+        server=new ServerSocket(0,24,address.getAddress());
         url="http://"+address.getAddress().getHostAddress()+":"+server.getLocalPort();
     }
 
@@ -688,20 +688,27 @@ final class TvSender {
 
     private void serve(Context app)throws IOException{
         server.setSoTimeout(1000);
+        java.util.concurrent.ExecutorService clients=java.util.concurrent.Executors.newFixedThreadPool(6);
         long check=0;
-        while(running==this){
-            long now=SystemClock.elapsedRealtime();
-            if(now>=check){
-                if(!address.equals(wifi(app))){notice="Đã dừng do mạng Wi-Fi thay đổi.";break;}
-                session.expire(now);
-                check=now+1000;
+        try{
+            while(running==this){
+                long now=SystemClock.elapsedRealtime();
+                if(now>=check){
+                    if(!address.equals(wifi(app))){notice="Đã dừng do mạng Wi-Fi thay đổi.";break;}
+                    session.expire(now);
+                    check=now+1000;
+                }
+                Socket client;
+                try{client=server.accept();}catch(SocketTimeoutException timeout){continue;}
+                clients.execute(()->{
+                    try(Socket socket=client){
+                        socket.setSoTimeout(2500);
+                        if(local(socket.getInetAddress()))handle(socket);
+                    }catch(IOException ignored){/* A stalled or closed TV must not stop the listener. */}
+                });
             }
-            Socket client;
-            try{client=server.accept();}catch(SocketTimeoutException timeout){continue;}
-            try(Socket socket=client){
-                socket.setSoTimeout(1800);
-                if(local(socket.getInetAddress()))handle(socket);
-            }catch(IOException ignored){/* A stalled or closed TV must not stop the listener. */}
+        }finally{
+            clients.shutdownNow();
         }
     }
 

@@ -119,9 +119,18 @@ final class CharacterSpeech {
         }
         Voice current=tts.getVoice();
         if(current==null||!"vi".equals(current.getLocale().getLanguage()))tts.setLanguage(Locale.forLanguageTag("vi-VN"));
+        float autoPitch=0;
         try{
             ArrayList<Voice> voices=installed(tts);
-            if(usedSherpaFallback){
+            boolean autoCast=index==0&&pitch<=0&&!name.isEmpty();
+            if(autoCast){
+                int h=Math.abs(name.toLowerCase(Locale.ROOT).hashCode());
+                if(!voices.isEmpty()){
+                    tts.setVoice(voices.get(h%voices.size()));
+                }
+                float[] spread={0.86f,0.93f,1.00f,1.07f,1.14f,0.90f,1.10f};
+                autoPitch=spread[h%spread.length];
+            }else if(usedSherpaFallback){
                 if(!voices.isEmpty()){
                     String sName=OfflineSpeech.selectedSherpaVoice(owner);
                     boolean wantFemale=sName.contains("(Nữ)");
@@ -147,7 +156,7 @@ final class CharacterSpeech {
         }catch(Exception ignored){
             try{tts.setLanguage(Locale.forLanguageTag("vi-VN"));}catch(Exception ignored2){}
         }
-        float tone=pitch>0?pitch:usedSherpaFallback?OfflineSpeech.selectedSherpaPitch(owner):SettingsPanel.PITCH[index];
+        float tone=pitch>0?pitch:autoPitch>0?autoPitch:usedSherpaFallback?OfflineSpeech.selectedSherpaPitch(owner):SettingsPanel.PITCH[index];
         float rate=baseRate;
         android.os.Bundle bundle=params(owner);
         if(prefs.getBoolean("emotion",true)){

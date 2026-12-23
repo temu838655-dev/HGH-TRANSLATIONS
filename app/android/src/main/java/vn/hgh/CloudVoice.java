@@ -106,6 +106,14 @@ final class CloudVoice {
         return "Giọng AI: " + selectedName(context) + " · tự dùng " + provider;
     }
 
+    static int resolveVoiceIndex(Context context, String text, String original) {
+        String name = CharacterSpeech.speaker(original == null ? "" : original);
+        if (name.isEmpty()) name = CharacterSpeech.speaker(text == null ? "" : text);
+        if (name.isEmpty()) return selectedIndex(context);
+        int hash = name.trim().toLowerCase(java.util.Locale.ROOT).hashCode();
+        return Math.abs(hash) % NAMES.length;
+    }
+
     /** Synthesizes WAV audio using configured Gemini/OpenAI keys with model & provider fallback, or null on failure. */
     static byte[] synthesize(Context context, String text, String original) {
         if (text == null) return null;
@@ -121,7 +129,7 @@ final class CloudVoice {
         boolean autoEmotion = prefs.getBoolean("emotion", true);
         EmotionTone tone = autoEmotion ? EmotionTone.detect(text, original) : EmotionTone.NEUTRAL;
         String style = styleInstruction(tone, languageName(context));
-        int idx = selectedIndex(context);
+        int idx = resolveVoiceIndex(context, text, original);
 
         if (preferOpenAI && hasOpenAI) {
             byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style);
