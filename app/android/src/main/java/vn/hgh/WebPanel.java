@@ -48,7 +48,7 @@ final class WebPanel extends LinearLayout {
         status.setMinHeight(dp(20));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         top.addView(status,new LayoutParams(0,-2,1));
-        lang=chip(context,"Anh");
+        lang=chip(context,"Tự động");
         lang.setTextSize(12);
         lang.setContentDescription("Chọn ngôn ngữ nguồn");
         lang.setOnClickListener(v->listener.pickLanguage());
@@ -139,7 +139,7 @@ final class WebPanel extends LinearLayout {
     void setEngine(boolean ai){engines.set(ai?1:0);}
 
     void setLanguage(String code){
-        String shortLabel="ja".equals(code)?"Nhật":"zh".equals(code)?"Trung":"ko".equals(code)?"Hàn":"Anh";
+        String shortLabel="auto".equals(code)?"Tự động":"ja".equals(code)?"Nhật":"zh".equals(code)?"Trung":"ko".equals(code)?"Hàn":"Anh";
         lang.setText(shortLabel);
     }
 

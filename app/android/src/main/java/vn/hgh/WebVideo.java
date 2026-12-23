@@ -76,7 +76,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         prefs=SettingsPanel.prefs(this);
         mode=Math.max(WebPanel.VOICE,Math.min(WebPanel.OCR,prefs.getInt("web.mode",WebPanel.CAPTION)));
         ai=prefs.getBoolean("web.ai",prefs.getBoolean("gemini",false));
-        lang=prefs.getString("web.lang","en");
+        lang=prefs.getString("web.lang","auto");
         region=readRegion();
 
         LinearLayout root=new LinearLayout(this);
@@ -149,7 +149,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
                 captions.setText(text);
                 if(!translated)return;
                 TvSender.send(WebVideo.this,text);
-                if(mode==WebPanel.VOICE)voice.say(text,original);
+                if(mode==WebPanel.VOICE||prefs.getBoolean("voice",true))voice.say(text,original);
             }
             @Override public void status(String message,boolean error){
                 if(!dead)panel.status(message,error);
