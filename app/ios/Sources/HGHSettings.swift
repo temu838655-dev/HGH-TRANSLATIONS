@@ -397,6 +397,18 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     Text("Bật ViNeu bên dưới để đọc bằng giọng đã chọn.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            Section("AI Offline · Sherpa-ONNX & VieNeu") {
+                Picker("Bộ máy giọng đọc", selection: Binding(
+                    get: { UserDefaults.standard.integer(forKey: OfflineSpeech.engineKey) },
+                    set: { UserDefaults.standard.set($0, forKey: OfflineSpeech.engineKey) }
+                )) {
+                    Text("Sherpa-ONNX / Piper tiếng Việt").tag(0)
+                    Text("VieNeu v3 Nano/Turbo").tag(1)
+                    Text("Giọng hệ thống (vi-VN)").tag(2)
+                }
+                Text(OfflineSpeech.statusSummary(engine: UserDefaults.standard.integer(forKey: OfflineSpeech.engineKey)))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section {
                 Text(String(format:"Tốc độ đọc · %.1f×",speed))
                 Slider(value:$speed,in:0.8...2,step:0.1)

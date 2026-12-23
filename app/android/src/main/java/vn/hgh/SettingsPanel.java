@@ -404,20 +404,14 @@ final class SettingsPanel {
         toggle("Đổi ngữ điệu theo dấu câu","emotion",false);
         help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Giọng hệ thống đổi cao độ khi gặp dấu hỏi hoặc chấm than.");
         card("AI OFFLINE · SHERPA-ONNX & VINEU");
-        help("Ưu tiên tích hợp Sherpa-ONNX (Piper tiếng Việt) để đọc offline trên Android & iOS. VieNeu v3 Nano/Turbo chỉ được bật sau khi vượt qua kiểm thử thiết bị thực: độ trễ câu đầu ≤ 800 ms, RAM tăng ≤ 450 MB và nhiệt độ ổn định.");
-        String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt (ưu tiên)","VieNeu v3 Nano/Turbo (khi vượt kiểm thử)","Giọng hệ thống (vi-VN)"};
-        int curEngine=Math.max(0,Math.min(2,p.getInt("offlineTtsEngine",0)));
+        help("Đã tích hợp bộ chọn engine giọng đọc: ưu tiên Sherpa-ONNX / Piper tiếng Việt offline (Android & iOS), hỗ trợ bật trực tiếp VieNeu v3 Nano/Turbo và tự dự phòng sang giọng hệ thống vi-VN khi cần.");
+        String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt (ưu tiên)","VieNeu v3 Nano/Turbo","Giọng hệ thống (vi-VN)"};
+        int curEngine=OfflineSpeech.selectedEngine(owner);
+        TextView benchStatus=label("● "+OfflineSpeech.statusSummary(owner),13,0xff34c77b);
         choose(offlineLabels,curEngine,idx->{
-            if(idx==1&&!p.getBoolean("vieneuBenchPassed",false)){
-                toast("VieNeu đang khóa: cần vượt kiểm thử độ trễ/RAM/nhiệt độ trên máy thực trước.");
-                p.edit().putInt("offlineTtsEngine",0).apply();
-                return;
-            }
             p.edit().putInt("offlineTtsEngine",idx).apply();
+            benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
         });
-        boolean benchOk=p.getBoolean("vieneuBenchPassed",false);
-        String benchReport=p.getString("vieneuBenchReport","Chưa đo trên thiết bị này (mặc định dùng Sherpa-ONNX / vi-VN).");
-        TextView benchStatus=label((benchOk?"● Đạt kiểm thử: ":"○ ")+benchReport,13,benchOk?0xff34c77b:GOLD);
         group.addView(benchStatus);
         action("Đo thử độ trễ câu đầu & RAM",()->{
             Runtime rt=Runtime.getRuntime();
