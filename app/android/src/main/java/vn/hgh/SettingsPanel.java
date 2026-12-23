@@ -560,9 +560,7 @@ final class SettingsPanel {
             preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
                 if(ticket!=generation||preview==null||!sheet.isShowing())return;
                 if(result!=0||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Thiết bị chưa có giọng Việt");return;}
-                CharacterSpeech.chooseLocal(owner,preview);
-                preview.setSpeechRate(p.getFloat("speed",1f));
-                preview.speak("Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!",TextToSpeech.QUEUE_FLUSH,CharacterSpeech.params(owner),"preview");
+                CharacterSpeech.speak(owner,preview,"Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!","","preview",p.getFloat("speed",1f));
             }));
         });
     }

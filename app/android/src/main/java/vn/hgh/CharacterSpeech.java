@@ -106,12 +106,36 @@ final class CharacterSpeech {
         int index=0;
         for(int i=1;i<SettingsPanel.VOICES.length;i++)
             if(SettingsPanel.VOICES[i].endsWith(" · "+selected))index=i;
+        int engine=OfflineSpeech.selectedEngine(owner);
+        int globalSpeaker=prefs.getInt("speaker",0);
+        int sherpaIdx=prefs.getInt("sherpaVoice",0);
+        boolean usedSherpaFallback=false;
+        if(index==0){
+            if(engine==OfflineSpeech.ENGINE_VIENEU&&globalSpeaker>0&&globalSpeaker<SettingsPanel.VOICES.length){
+                index=globalSpeaker;
+            }else if(engine==OfflineSpeech.ENGINE_SHERPA){
+                usedSherpaFallback=true;
+            }
+        }
         Voice current=tts.getVoice();
         if(current==null||!"vi".equals(current.getLocale().getLanguage()))tts.setLanguage(Locale.forLanguageTag("vi-VN"));
         try{
-            if(index==0)chooseLocal(owner,tts);
-            if(index>0){
-                ArrayList<Voice> voices=installed(tts);
+            ArrayList<Voice> voices=installed(tts);
+            if(usedSherpaFallback){
+                if(!voices.isEmpty()){
+                    String sName=OfflineSpeech.selectedSherpaVoice(owner);
+                    boolean wantFemale=sName.contains("(Nữ)");
+                    Voice picked=voices.get(Math.abs(sherpaIdx)%voices.size());
+                    for(Voice v:voices){
+                        String n=v.getName().toLowerCase(Locale.ROOT);
+                        if(wantFemale&&(n.contains("female")||n.contains("gft")||n.contains("vic")||n.contains("sfg"))){picked=v;break;}
+                        if(!wantFemale&&(n.contains("male")||n.contains("vie")||n.contains("gfu"))){picked=v;break;}
+                    }
+                    tts.setVoice(picked);
+                }
+            }else if(index==0){
+                chooseLocal(owner,tts);
+            }else{
                 if(!voices.isEmpty()){
                     Voice picked=voices.get((index-1)%voices.size());
                     for(Voice voice:voices)if(voice.getName().equals(voiceName))picked=voice;
@@ -123,7 +147,7 @@ final class CharacterSpeech {
         }catch(Exception ignored){
             try{tts.setLanguage(Locale.forLanguageTag("vi-VN"));}catch(Exception ignored2){}
         }
-        float tone=pitch>0?pitch:SettingsPanel.PITCH[index];
+        float tone=pitch>0?pitch:usedSherpaFallback?OfflineSpeech.selectedSherpaPitch(owner):SettingsPanel.PITCH[index];
         float rate=baseRate;
         android.os.Bundle bundle=params(owner);
         if(prefs.getBoolean("emotion",true)){

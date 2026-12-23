@@ -33,6 +33,16 @@ final class OfflineSpeech {
         "Nam · Thái Sơn (Nam)",
         "Nam · Mỹ Duyên (Nữ)"
     };
+    static final float[] SHERPA_PITCH = {
+        0.86f, 1.14f, 0.90f, 1.18f,
+        0.84f, 1.11f,
+        0.82f, 1.16f, 0.88f, 1.12f
+    };
+    static float selectedSherpaPitch(Context context) {
+        int idx = SettingsPanel.prefs(context).getInt("sherpaVoice", 0);
+        if (idx < 0 || idx >= SHERPA_PITCH.length) idx = 0;
+        return SHERPA_PITCH[idx];
+    }
 
     static String[] filterByRegion(String[] all, int regionIndex) {
         if (regionIndex <= 0 || regionIndex >= REGION_PREFIXES.length) return all;
