@@ -1126,13 +1126,14 @@ public class Play extends Activity {
                     input(ptr,mapPad(buttons|hat,pad.mapping,pad.chords)|touch,slx!=0?slx:lx,sly!=0?sly:ly,srx!=0?srx:rx,sry!=0?sry:ry,Math.max(tl,lt),Math.max(tr,rt));
                     last=now;
                 }
+                boolean audioClosed=false;
                 for(int a=0;a<4;a++){
                     pcm.clear();int n=ptr==0?0:read(ptr,1,pcm);
-                    if(n<0){ticket=-1;break;}
+                    if(n<0){audioClosed=true;break;}
                     if(n>0){pcm.limit(n);track.write(pcm,n,AudioTrack.WRITE_NON_BLOCKING);didWork=true;}
                     else break;
                 }
-                if(ticket<0)break;
+                if(audioClosed)break;
                 if(slot<0)slot=codec.dequeueInputBuffer(0);
                 if(slot>=0){
                     ByteBuffer buf=codec.getInputBuffer(slot);buf.clear();
