@@ -255,12 +255,12 @@ final class OfflineSpeech {
             boolean hasModel = hasSherpaModel(context);
             boolean hasNative = SherpaRuntime.isAvailable();
             if (hasModel && hasNative) {
-                return "Sherpa-ONNX NATIVE đang chạy offline (" + (modelBytes(context) / (1024 * 1024)) + " MB) · " + selectedSherpaVoice(context);
+                return "Sherpa-ONNX đang chạy offline (" + (modelBytes(context) / (1024 * 1024)) + " MB)";
             }
             if (hasModel) {
-                return "Sherpa-ONNX: đã nạp model (" + (modelBytes(context) / (1024 * 1024)) + " MB) · chờ runtime native";
+                return "Sherpa-ONNX: đã tải model (" + (modelBytes(context) / (1024 * 1024)) + " MB) · chờ runtime native";
             }
-            return "Sherpa-ONNX: chưa tải model · " + selectedSherpaVoice(context) + " (tự dùng dự phòng vi-VN)";
+            return "Sherpa-ONNX: chưa tải model · tạm dùng giọng hệ thống vi-VN";
         }
         return "Đang dùng giọng hệ thống (vi-VN)";
     }
