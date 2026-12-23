@@ -7,19 +7,19 @@ private enum DashboardPage: String, Identifiable {
     var id: String { rawValue }
 }
 
-private let sun = Color(red: 0.184, green: 0.486, blue: 0.965)
-private let sunLight = Color(red: 0.376, green: 0.647, blue: 0.980)
-private let sunDeep = Color(red: 0.114, green: 0.369, blue: 0.839)
+private let sun = Color(red: 0.145, green: 0.388, blue: 0.922)
+private let sunLight = Color(red: 0.231, green: 0.510, blue: 0.965)
+private let sunDeep = Color(red: 0.114, green: 0.306, blue: 0.847)
 private let ink = Color.white
-private let obsidian = Color(red: 0.929, green: 0.957, blue: 0.988)
+private let obsidian = Color(red: 0.894, green: 0.925, blue: 0.965)
 private let primaryText = Color(red: 0.059, green: 0.090, blue: 0.165)
-private let mutedText = Color(red: 0.278, green: 0.333, blue: 0.412)
-private let microGold = Color(red: 0.145, green: 0.388, blue: 0.922)
+private let mutedText = Color(red: 0.200, green: 0.255, blue: 0.333)
+private let microGold = Color(red: 0.114, green: 0.306, blue: 0.847)
 private let goldSurface = LinearGradient(
     colors: [sunLight, sun, sunDeep],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 private let goldRim = LinearGradient(
-    colors: [Color.white.opacity(0.95), sunLight.opacity(0.55), Color(red: 0.749, green: 0.859, blue: 0.996).opacity(0.75), Color.white.opacity(0.85)],
+    colors: [Color.white.opacity(0.95), sunLight.opacity(0.65), Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.8), Color.white.opacity(0.9)],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 
 private struct DarkMetal: ViewModifier {
@@ -29,24 +29,24 @@ private struct DarkMetal: ViewModifier {
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fill = LinearGradient(
             colors: lit
-                ? [Color.white.opacity(0.88), Color(red: 0.945, green: 0.969, blue: 1.0).opacity(0.82), Color(red: 0.902, green: 0.945, blue: 0.988).opacity(0.84)]
-                : [Color.white.opacity(0.84), Color(red: 0.961, green: 0.976, blue: 1.0).opacity(0.76), Color(red: 0.922, green: 0.957, blue: 0.992).opacity(0.80)],
+                ? [Color.white.opacity(0.96), Color(red: 0.945, green: 0.969, blue: 1.0).opacity(0.92), Color(red: 0.910, green: 0.945, blue: 0.988).opacity(0.94)]
+                : [Color.white.opacity(0.94), Color(red: 0.961, green: 0.976, blue: 1.0).opacity(0.90), Color(red: 0.925, green: 0.953, blue: 0.988).opacity(0.92)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         let rim = LinearGradient(
             colors: lit
-                ? [Color.white, Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.65), Color.white.opacity(0.55), sunLight.opacity(0.35)]
-                : [Color.white.opacity(0.95), Color(red: 0.82, green: 0.87, blue: 0.94).opacity(0.6), Color.white.opacity(0.5), Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.35)],
+                ? [Color(red: 0.576, green: 0.773, blue: 0.992), Color(red: 0.749, green: 0.859, blue: 0.996), Color(red: 0.796, green: 0.835, blue: 0.882), Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.85)]
+                : [Color(red: 0.796, green: 0.835, blue: 0.882), Color(red: 0.859, green: 0.918, blue: 0.996), Color(red: 0.796, green: 0.835, blue: 0.882), Color(red: 0.886, green: 0.910, blue: 0.941)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         content
             .background {
                 ZStack(alignment: .top) {
                     outline.fill(.ultraThinMaterial)
                     outline.fill(fill)
-                    outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.55 : 0.42), .clear], startPoint: .top, endPoint: .center))
+                    outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.5 : 0.38), .clear], startPoint: .top, endPoint: .center))
                 }
             }
-            .overlay(outline.strokeBorder(rim, lineWidth: 1.05))
-            .shadow(color: Color(red: 0.059, green: 0.19, blue: 0.38).opacity(lit ? 0.15 : 0.09), radius: lit ? 16 : 9, x: 0, y: lit ? 8 : 4)
+            .overlay(outline.strokeBorder(rim, lineWidth: 1.15))
+            .shadow(color: Color(red: 0.059, green: 0.14, blue: 0.28).opacity(lit ? 0.20 : 0.14), radius: lit ? 16 : 10, x: 0, y: lit ? 8 : 4)
     }
 }
 
@@ -431,8 +431,8 @@ struct Home: View {
                 ZStack {
                     Image("HGHBackdrop").resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .opacity(0.96)
-                        .overlay(LinearGradient(colors: [obsidian.opacity(0.18), obsidian.opacity(0.32), obsidian.opacity(0.12)],
+                        .opacity(0.86)
+                        .overlay(LinearGradient(colors: [obsidian.opacity(0.28), obsidian.opacity(0.46), obsidian.opacity(0.22)],
                                                 startPoint: .top, endPoint: .bottom))
                     PearlAmbient()
                 }
