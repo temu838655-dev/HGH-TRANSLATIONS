@@ -61,8 +61,7 @@ final class OpenAI {
             .put("input",input).put("max_output_tokens",2048);
     }
     static String result(JSONObject reply)throws Exception{
-        String status=reply.optString("status","");
-        if(!status.isEmpty()&&!"completed".equals(status)&&!"incomplete".equals(status))throw new IOException();
+        if(!"completed".equals(reply.optString("status")))throw new IOException();
         StringBuilder text=new StringBuilder();
         JSONArray output=reply.getJSONArray("output");
         for(int i=0;i<output.length();i++){
@@ -71,8 +70,8 @@ final class OpenAI {
             JSONArray parts=item.getJSONArray("content");
             for(int j=0;j<parts.length();j++){
                 JSONObject part=parts.getJSONObject(j);
-                if(!"output_text".equals(part.optString("type")))continue;
-                text.append(part.optString("text",""));
+                if(!"output_text".equals(part.optString("type")))throw new IOException();
+                text.append(part.getString("text"));
             }
         }
         String value=text.toString().trim();
