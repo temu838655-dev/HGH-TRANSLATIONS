@@ -373,7 +373,9 @@ final class LiveText implements Runnable {
                 customBitmap=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);
         }
         Bitmap bitmap=custom!=null?customBitmap:full?large:strip;
-        overlay.setMaxWidth((int)(view.getWidth()*(full?.92:.68)));
+        int maxW=(int)(view.getWidth()*(full?.92:.72));
+        overlay.setMaxWidth(maxW);
+        overlay.setMinWidth((int)(view.getWidth()*(full?.72:.46)));
         try{PixelCopy.request(view,roi,bitmap,result->{
             if(closed)return;
             if(snapshot!=revision){next();return;}
@@ -392,7 +394,8 @@ final class LiveText implements Runnable {
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 if(snapshot!=revision){next();return;}
-                String line=task.isSuccessful()?task.getResult().getText().trim().replaceAll("[ \\t]+"," "):"";
+                String rawLine=task.isSuccessful()?task.getResult().getText().trim().replaceAll("[ \\t]+"," "):"";
+                String line=TextDedupe.filterHudLines(rawLine);
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     candidate="";signature=0;
@@ -409,10 +412,10 @@ final class LiveText implements Runnable {
                     next();return;
                 }
                 misses=0;
-                if(!full&&custom==null&&SettingsPanel.prefs(activity).getBoolean("progressive",false)&&!line.equals(candidate)){
+                if(!full&&custom==null&&SettingsPanel.prefs(activity).getBoolean("progressive",false)&&!TextDedupe.sameSubtitle(line,candidate)){
                     candidate=line;signature=0;next();return;
                 }
-                if(line.equals(previous)){
+                if(TextDedupe.sameSubtitle(line,previous)){
                     if(quick&&reads==1)quickUntil=SystemClock.elapsedRealtime()+2000;
                     reads=2;next();return;
                 }
@@ -431,6 +434,8 @@ final class LiveText implements Runnable {
     void display(String text){
         quickUntil=0;lastShown=SystemClock.elapsedRealtime();
         if(!closed){
+            overlay.setGravity(TextDedupe.hasNumberedChoices(text)||TextDedupe.hasNumberedChoices(previous)
+                ?Gravity.START|Gravity.CENTER_VERTICAL:Gravity.CENTER);
             String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
             int version=++captionVersion;
             String old=lastTranslation;

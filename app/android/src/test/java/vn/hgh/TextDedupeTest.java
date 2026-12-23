@@ -43,4 +43,16 @@ public class TextDedupeTest {
         GeminiKeys.Refusal r3 = (GeminiKeys.Refusal) GeminiKeys.failure(429, "10", rpm, 1000L);
         assertTrue(GeminiKeys.shortError(r3).contains("RPM"));
     }
+
+    @Test
+    public void filtersHudJunkAndKeepsChoices() {
+        String raw = "[X]\nHP 120/150\n1. Help the villager\n2. Leave quietly\n12.5s\nL1 + R1";
+        String cleaned = TextDedupe.filterHudLines(raw);
+        assertTrue(TextDedupe.hasNumberedChoices(cleaned));
+        assertTrue(cleaned.contains("1. Help the villager"));
+        assertTrue(cleaned.contains("2. Leave quietly"));
+        assertFalse(cleaned.contains("HP 120"));
+        assertFalse(cleaned.contains("12.5s"));
+        assertFalse(cleaned.contains("L1 + R1"));
+    }
 }

@@ -861,11 +861,18 @@ final class TvSender {
         int autoSize=textLen>190?Math.max(50,Math.round(baseSize*0.72f))
                 :textLen>110?Math.max(50,Math.round(baseSize*0.85f))
                 :baseSize;
+        org.json.JSONArray lines=new org.json.JSONArray();
+        if(text!=null&&!text.isEmpty()){
+            for(String row:text.split("\\r?\\n"))if(!row.trim().isEmpty())lines.put(row.trim());
+        }
         JSONObject style=new JSONObject()
                 .put("position",p.getInt("tvPosition",2))
                 .put("bold",p.getBoolean("tvBold",true))
                 .put("handwriting",p.getBoolean("tvHandwriting",false))
                 .put("size",autoSize)
+                .put("overlay",true)
+                .put("numbered",TextDedupe.hasNumberedChoices(text))
+                .put("lines",lines)
                 .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))&0xffffff))
                 .put("outline",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvEdge",CaptionView.index(p,"captionEdge",1))&0xffffff))
                 .put("width",Math.max(0,Math.min(8,p.getInt("tvStroke",p.getInt("captionStroke",1)))))

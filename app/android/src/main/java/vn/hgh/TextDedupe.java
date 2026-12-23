@@ -55,4 +55,42 @@ final class TextDedupe {
         }
         return prev[lb];
     }
+
+    private static final java.util.regex.Pattern NUMBERED_CHOICE =
+            java.util.regex.Pattern.compile("^\\s*\\d{1,2}[.)]\\s+.+");
+
+    private static final java.util.regex.Pattern HUD_PROMPT =
+            java.util.regex.Pattern.compile(
+                    "^\\s*(?:\\[[a-z0-9+\\-/ ]{1,6}\\]|\\([a-z0-9+\\-/ ]{1,6}\\)|(?:press|hold|tap|nhấn|giữ)\\s+(?:\\[?[a-z0-9]{1,5}\\]?|cross|circle|square|triangle)|"
+                            + "(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift)(?:\\s*[+/]\\s*(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift|x|y|a|b))*|"
+                            + "(?:hp|mp|sp|xp|lv\\.?|fps|ping)\\s*[:=]?\\s*\\d[\\d.,/ %]*|"
+                            + "\\d+(?:\\.\\d+)?\\s*(?:s|ms|m|km|%|/\\d+)|"
+                            + "[+\\-]?\\d{1,5}\\s*(?:dmg|damage|heal|gold|xp|gp)?)\\s*$",
+                    java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static boolean hasNumberedChoices(String text) {
+        if (text == null || !text.contains("\n")) return false;
+        int hits = 0;
+        for (String line : text.split("\\r?\\n")) {
+            if (NUMBERED_CHOICE.matcher(line).matches()) hits++;
+        }
+        return hits >= 2;
+    }
+
+    /** Removes obvious HUD clutter (button prompts, skill cooldowns, numeric counters) while keeping dialogue and numbered choices. */
+    static String filterHudLines(String raw) {
+        if (raw == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String line : raw.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            if (!NUMBERED_CHOICE.matcher(trimmed).matches()) {
+                if (isNoise(trimmed)) continue;
+                if (HUD_PROMPT.matcher(trimmed).matches()) continue;
+            }
+            if (out.length() > 0) out.append('\n');
+            out.append(trimmed);
+        }
+        return out.toString();
+    }
 }
