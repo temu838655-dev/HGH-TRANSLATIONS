@@ -97,7 +97,7 @@ final class OfflineSpeech {
                         conn.setInstanceFollowRedirects(true);
                         conn.setConnectTimeout(15000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "HGH-Translator");
+                        conn.setRequestProperty("User-Agent", "HGH");
                         int code = conn.getResponseCode();
                         if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && redirects < 6) {
                             String loc = conn.getHeaderField("Location");

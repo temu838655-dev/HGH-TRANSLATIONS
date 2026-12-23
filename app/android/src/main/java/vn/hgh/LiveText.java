@@ -155,8 +155,9 @@ final class LiveText implements Runnable {
         if(ready&&tts!=null)tts.setSpeechRate(rate);
         stopSpeech();speaking=true;
         int ticket=utterance;
+        int engine=OfflineSpeech.selectedEngine(activity);
         int index=activity.speaker.getSelectedItemPosition();
-        if(index<=0||ViNeu.url(activity).isEmpty()){
+        if(engine!=OfflineSpeech.ENGINE_VIENEU||index<=0||ViNeu.url(activity).isEmpty()){
             systemLine(text,original);
             return;
         }

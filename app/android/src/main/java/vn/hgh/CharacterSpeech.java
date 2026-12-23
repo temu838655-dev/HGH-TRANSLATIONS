@@ -83,20 +83,36 @@ final class CharacterSpeech {
             if(SettingsPanel.VOICES[i].endsWith(" · "+selected))index=i;
         Voice current=tts.getVoice();
         if(current==null||!"vi".equals(current.getLocale().getLanguage()))tts.setLanguage(Locale.forLanguageTag("vi-VN"));
-        if(index==0)chooseLocal(owner,tts);
-        if(index>0){
-            ArrayList<Voice> voices=installed(tts);
-            if(!voices.isEmpty()){
-                Voice picked=voices.get((index-1)%voices.size());
-                for(Voice voice:voices)if(voice.getName().equals(voiceName))picked=voice;
-                tts.setVoice(picked);
+        try{
+            if(index==0)chooseLocal(owner,tts);
+            if(index>0){
+                ArrayList<Voice> voices=installed(tts);
+                if(!voices.isEmpty()){
+                    Voice picked=voices.get((index-1)%voices.size());
+                    for(Voice voice:voices)if(voice.getName().equals(voiceName))picked=voice;
+                    tts.setVoice(picked);
+                }
+                Matcher m=NAME.matcher(line);
+                if(m.matches())line=m.group(2);
             }
-            Matcher m=NAME.matcher(line);
-            if(m.matches())line=m.group(2);
+        }catch(Exception ignored){
+            try{tts.setLanguage(Locale.forLanguageTag("vi-VN"));}catch(Exception ignored2){}
         }
         float tone=pitch>0?pitch:SettingsPanel.PITCH[index];
         if(prefs.getBoolean("emotion",false))tone*=line.endsWith("?")?1.12f:line.endsWith("!")?1.06f:1f;
         tts.setPitch(tone);
-        return tts.speak(line,TextToSpeech.QUEUE_FLUSH,params(owner),utterance);
+        int rc;
+        try{
+            rc=tts.speak(line,TextToSpeech.QUEUE_FLUSH,params(owner),utterance);
+        }catch(Exception e){rc=-1;}
+        if(rc<0){
+            // Guaranteed fallback to default system vi-VN voice when selected voice fails.
+            try{
+                tts.setLanguage(Locale.forLanguageTag("vi-VN"));
+                tts.setPitch(1.0f);
+                return tts.speak(line,TextToSpeech.QUEUE_FLUSH,params(owner),utterance);
+            }catch(Exception ignored){return -1;}
+        }
+        return rc;
     }
 }

@@ -167,7 +167,7 @@ import Translation
         }
     }
     private func systemSpeech(_ speech:String, timbre:CharacterTimbre, rate:Float) {
-        guard let vi = timbre.voice else { return }
+        let vi = timbre.voice ?? AVSpeechSynthesisVoice(language:"vi-VN") ?? AVSpeechSynthesisVoice()
         let utterance = AVSpeechUtterance(string:speech)
         utterance.voice = vi
         utterance.rate = rate

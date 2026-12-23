@@ -71,8 +71,9 @@ final class WebVoice {
         if(closed)return;
         cancel();
         int ticket=utterance;
+        int engine=OfflineSpeech.selectedEngine(context);
         int index=SettingsPanel.prefs(context).getInt("speaker",0);
-        if(index<=0||index>=SettingsPanel.VOICES.length||ViNeu.url(context).isEmpty()){
+        if(engine!=OfflineSpeech.ENGINE_VIENEU||index<=0||index>=SettingsPanel.VOICES.length||ViNeu.url(context).isEmpty()){
             local(text,original);
             return;
         }
