@@ -81,7 +81,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     @AppStorage("hgh.speed") private var speed = 1.0
     @AppStorage("hgh.voice") private var voice = 0
     @AppStorage("hgh.speak") private var speak = false
-    @AppStorage("hgh.emotion") private var emotion = false
+    @AppStorage("hgh.emotion") private var emotion = true
     @AppStorage("hgh.accelerate") private var accelerate = false
     @AppStorage("hgh.game") private var game = "default"
     @AppStorage("hgh.interruptSpeech") private var interruptSpeech = true
@@ -488,7 +488,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 Toggle("Tự đọc nhanh khi câu dồn lại",isOn:$accelerate)
                 Toggle("Bỏ câu cũ, đọc câu mới ngay",isOn:$interruptSpeech)
                 if !interruptSpeech { Text("Đọc hết câu hiện tại, giữ tối đa hai câu chờ mới nhất.").font(.footnote).foregroundStyle(.secondary) }
-                Toggle("Đổi ngữ điệu theo dấu câu",isOn:$emotion)
+                Toggle("Đọc theo cảm xúc nhân vật (tự nhận diện)",isOn:$emotion)
+                if emotion { Text("Tự phát hiện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn để chỉnh cao độ, tốc độ, âm lượng; nếu dùng VieNeu sẽ gửi kèm gợi ý cảm xúc.").font(.footnote).foregroundStyle(.secondary) }
             }
             Section {
                 Button(previewing ? "Đang chuẩn bị…" : "Nghe thử") { Task { await audition() } }.disabled(previewing)

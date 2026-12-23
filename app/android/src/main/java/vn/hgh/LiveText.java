@@ -143,38 +143,41 @@ final class LiveText implements Runnable {
         waiting.clear();
         playLine(text,original,speaking);
     }
-    private void systemLine(String text,String original){
+    private void systemLine(String text,String original,float rate){
         ensureTts();
         int ticket=utterance;
-        if(!ready||tts==null||CharacterSpeech.speak(activity,tts,text,original,"live-"+ticket)<0)finished(ticket);
+        if(!ready||tts==null||CharacterSpeech.speak(activity,tts,text,original,"live-"+ticket,rate)<0)finished(ticket);
     }
     private void playLine(String text,String original,boolean busy){
         float speed=activity.voiceSpeed();
         if(busy&&SettingsPanel.prefs(activity).getBoolean("accelerate",false))speed=Math.min(2f,speed*1.2f);
         final float rate=speed;
-        if(ready&&tts!=null)tts.setSpeechRate(rate);
         stopSpeech();speaking=true;
         int ticket=utterance;
         int engine=OfflineSpeech.selectedEngine(activity);
         int index=activity.speaker.getSelectedItemPosition();
         if(engine!=OfflineSpeech.ENGINE_VIENEU||index<=0||ViNeu.url(activity).isEmpty()){
-            systemLine(text,original);
+            systemLine(text,original,rate);
             return;
         }
         String voice=CharacterSpeech.remoteVoice(activity,text,original,index);
+        boolean autoEmotion=SettingsPanel.prefs(activity).getBoolean("emotion",true);
+        EmotionTone tone=autoEmotion?EmotionTone.detect(text,original):EmotionTone.NEUTRAL;
+        float remoteRate=EmotionTone.clamp(rate*tone.rateMul,0.65f,2.0f);
+        String emotionCode=tone.code;
         Runnable fallback=()->{
             if(ticket!=utterance||closed)return;
             stopSpeech();
-            speaking=true;systemLine(text,original);
+            speaking=true;systemLine(text,original,rate);
         };
         ui.postDelayed(fallback,800);
         speech.execute(()->{
             if(ticket!=utterance)return;
             try{
                 String phrase=CharacterSpeech.words(text);
-                String cacheKey=ViNeu.url(activity)+"\n"+voice+"\n"+rate+"\n"+phrase;
+                String cacheKey=ViNeu.url(activity)+"\n"+voice+"\n"+emotionCode+"\n"+remoteRate+"\n"+phrase;
                 byte[] cached=clips.get(cacheKey);
-                byte[] wav=cached!=null?cached:ViNeu.render(activity,phrase,voice,rate);
+                byte[] wav=cached!=null?cached:ViNeu.render(activity,phrase,voice,remoteRate,emotionCode);
                 if(ticket!=utterance)return;
                 if(cached==null)clips.put(cacheKey,wav);
                 ui.post(()->{

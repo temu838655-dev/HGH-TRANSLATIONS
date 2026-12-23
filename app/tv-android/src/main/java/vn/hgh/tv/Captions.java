@@ -48,8 +48,35 @@ public class Captions extends Service {
         if (!ttsReady || tts == null || text == null || text.isEmpty()) return;
         if (style != null && !style.optBoolean("speak", false)) return;
         float speed = style == null ? 1f : (float) Math.max(0.8, Math.min(2.0, style.optDouble("speed", 1.0)));
-        tts.setSpeechRate(speed);
-        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "tv-" + System.nanoTime());
+        float pitch = 1.0f, vol = 1.0f;
+        boolean emotion = style == null || style.optBoolean("emotion", true);
+        if (emotion) {
+            String low = text.toLowerCase(java.util.Locale.ROOT);
+            if (low.contains("thì thầm") || low.contains("suỵt") || low.contains("nói nhỏ")) {
+                pitch = 0.93f; speed *= 0.84f; vol = 0.62f;
+            } else if (low.contains("?!") || low.contains("!?") || low.contains("trời ơi") || low.contains("không thể nào")) {
+                pitch = 1.22f; speed *= 1.08f;
+            } else if (low.contains("tức giận") || low.contains("chết tiệt") || low.contains("khốn kiếp") || low.contains("im đi") || low.contains("biến đi")) {
+                pitch = 0.90f; speed *= 1.12f;
+            } else if (low.contains("sợ") || low.contains("cứu") || low.contains("nguy hiểm") || low.contains("chạy mau")) {
+                pitch = 1.14f; speed *= 1.14f; vol = 0.96f;
+            } else if (low.contains("!!") || low.contains("hét") || low.contains("dừng lại!")) {
+                pitch = 1.18f; speed *= 1.16f;
+            } else if (low.contains("buồn") || low.contains("khóc") || low.contains("xin lỗi") || low.contains("tạm biệt") || text.endsWith("...") || text.endsWith("…")) {
+                pitch = 0.86f; speed *= 0.86f; vol = 0.88f;
+            } else if (low.contains("vui") || low.contains("hạnh phúc") || low.contains("tuyệt vời") || low.contains("chúc mừng") || low.contains("cảm ơn") || low.contains("ha ha")) {
+                pitch = 1.12f; speed *= 1.06f;
+            } else if (text.endsWith("?") || text.endsWith("？")) {
+                pitch = 1.12f;
+            } else if (text.endsWith("!") || text.endsWith("！")) {
+                pitch = 1.06f; speed *= 1.08f;
+            }
+        }
+        tts.setPitch(Math.max(0.65f, Math.min(1.65f, pitch)));
+        tts.setSpeechRate(Math.max(0.65f, Math.min(2.0f, speed)));
+        android.os.Bundle bundle = new android.os.Bundle();
+        bundle.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME, vol);
+        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, bundle, "tv-" + System.nanoTime());
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {

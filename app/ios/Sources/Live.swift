@@ -49,7 +49,7 @@ import Translation
         fast = d.bool(forKey:"hgh.fast")
         interval = 1 / Double(max(1,min(10,d.object(forKey:"hgh.scan") as? Int ?? 3)))
         accelerate = d.bool(forKey:"hgh.accelerate")
-        emotion = d.bool(forKey:"hgh.emotion")
+        emotion = d.object(forKey:"hgh.emotion") as? Bool ?? true
         game = d.string(forKey:"hgh.game") ?? "default"
         if d.object(forKey:"hgh.speak") != nil { setSpeech(d.bool(forKey:"hgh.speak")) }
     }
@@ -85,7 +85,7 @@ import Translation
         return max(hold,min(8,max(2.5,Double(lastTranslation.count)*0.065)))
     }
     private var hold = 3.0
-    private var emotion = false
+    private var emotion = true
     private var accelerate = false
     private var quickUntil = 0.0
     private var candidate = ""
@@ -111,7 +111,7 @@ import Translation
         fontScale = d.object(forKey:"hgh.size") as? Double ?? 1
         fast = d.bool(forKey:"hgh.fast")
         interval = 1.0/Double(max(1,min(10,d.object(forKey:"hgh.scan") as? Int ?? 3)))
-        emotion = d.bool(forKey:"hgh.emotion")
+        emotion = d.object(forKey:"hgh.emotion") as? Bool ?? true
         accelerate = d.bool(forKey:"hgh.accelerate")
         hold = d.object(forKey:"hgh.hold") as? Double ?? 3
         contextSize = max(0,min(10,d.object(forKey:"hgh.context") as? Int ?? 4))
@@ -125,10 +125,10 @@ import Translation
         older = ""; lastTranslation = ""; previous = ""; pending = ""; text = ""
         epoch = UUID(); analyzing = false
     }
-    private func speechRate(_ line:String,queued:Bool) -> Float {
+    private func speechRate(_ tone:EmotionTone,queued:Bool) -> Float {
         var rate = speed
         if accelerate && (queued || voice.isSpeaking || remote?.isPlaying == true) { rate *= 1.2 }
-        if emotion && line.hasSuffix("!") { rate *= 1.1 }
+        rate *= Double(tone.rateMul)
         let raw = Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
         return max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, raw))
     }
@@ -145,17 +145,19 @@ import Translation
     }
     private func playLine(_ line:String,original:String,queued:Bool) {
         let (speech,timbre,overrideVoice) = CharacterTimbre.dialogue(line,source:original,game:game)
-        let rate = speechRate(speech,queued:queued)
+        let tone = emotion ? EmotionTone.detect(speech,original:original) : .neutral
+        let rate = speechRate(tone,queued:queued)
         voice.stopSpeaking(at:.immediate)
         remote?.stop()
         voiceTask = Task { [weak self] in
             guard let self else { return }
             let audio = await DirectVoice.shared.render(speech,index:self.selected,override:overrideVoice,
-                                                        speed:Double(rate/AVSpeechUtteranceDefaultSpeechRate))
+                                                        speed:Double(rate/AVSpeechUtteranceDefaultSpeechRate),
+                                                        emotion:tone.code)
             guard !Task.isCancelled else { return }
-            audio?.volume = self.volume
+            audio?.volume = EmotionTone.clamp(self.volume * tone.volumeMul, min:0, max:1)
             if let audio, audio.play() { self.remote = audio }
-            else { self.systemSpeech(speech,timbre:timbre,rate:rate) }
+            else { self.systemSpeech(speech,timbre:timbre,rate:rate,tone:tone) }
             repeat {
                 do { try await Task.sleep(nanoseconds:100_000_000) } catch { return }
             } while self.voice.isSpeaking || self.remote?.isPlaying == true
@@ -166,13 +168,13 @@ import Translation
             }
         }
     }
-    private func systemSpeech(_ speech:String, timbre:CharacterTimbre, rate:Float) {
+    private func systemSpeech(_ speech:String, timbre:CharacterTimbre, rate:Float, tone:EmotionTone) {
         let vi = timbre.voice ?? AVSpeechSynthesisVoice(language:"vi-VN") ?? AVSpeechSynthesisVoice()
         let utterance = AVSpeechUtterance(string:speech)
         utterance.voice = vi
         utterance.rate = rate
-        utterance.volume = volume
-        utterance.pitchMultiplier = Float(timbre.pitch) * ((emotion && speech.hasSuffix("?")) ? 1.12 : 1)
+        utterance.volume = EmotionTone.clamp(volume * tone.volumeMul, min:0, max:1)
+        utterance.pitchMultiplier = EmotionTone.clamp(Float(timbre.pitch) * tone.pitchMul, min:0.65, max:1.65)
         remote?.stop()
         voice.stopSpeaking(at:.immediate)
         voice.speak(utterance)

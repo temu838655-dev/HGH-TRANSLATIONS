@@ -57,6 +57,10 @@ final class CharacterSpeech {
         float level=level(owner);player.setVolume(level,level);
     }
     static int speak(Context owner,TextToSpeech tts,String line,String source,String utterance){
+        float baseRate=Math.max(.8f,Math.min(2f,SettingsPanel.prefs(owner).getFloat("speed",1f)));
+        return speak(owner,tts,line,source,utterance,baseRate);
+    }
+    static int speak(Context owner,TextToSpeech tts,String line,String source,String utterance,float baseRate){
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         String id=prefs.getString("game","default");
         String name=speaker(source);
@@ -99,17 +103,27 @@ final class CharacterSpeech {
             try{tts.setLanguage(Locale.forLanguageTag("vi-VN"));}catch(Exception ignored2){}
         }
         float tone=pitch>0?pitch:SettingsPanel.PITCH[index];
-        if(prefs.getBoolean("emotion",false))tone*=line.endsWith("?")?1.12f:line.endsWith("!")?1.06f:1f;
+        float rate=baseRate;
+        android.os.Bundle bundle=params(owner);
+        if(prefs.getBoolean("emotion",true)){
+            EmotionTone emotion=EmotionTone.detect(line,source);
+            tone=EmotionTone.clamp(tone*emotion.pitchMul,0.65f,1.65f);
+            rate=EmotionTone.clamp(baseRate*emotion.rateMul,0.65f,2.0f);
+            float vol=EmotionTone.clamp(level(owner)*emotion.volumeMul,0f,1f);
+            bundle.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,vol);
+        }
         tts.setPitch(tone);
+        tts.setSpeechRate(rate);
         int rc;
         try{
-            rc=tts.speak(line,TextToSpeech.QUEUE_FLUSH,params(owner),utterance);
+            rc=tts.speak(line,TextToSpeech.QUEUE_FLUSH,bundle,utterance);
         }catch(Exception e){rc=-1;}
         if(rc<0){
             // Guaranteed fallback to default system vi-VN voice when selected voice fails.
             try{
                 tts.setLanguage(Locale.forLanguageTag("vi-VN"));
                 tts.setPitch(1.0f);
+                tts.setSpeechRate(baseRate);
                 return tts.speak(line,TextToSpeech.QUEUE_FLUSH,params(owner),utterance);
             }catch(Exception ignored){return -1;}
         }

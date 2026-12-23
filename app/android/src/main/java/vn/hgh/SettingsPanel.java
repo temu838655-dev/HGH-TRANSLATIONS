@@ -401,8 +401,8 @@ final class SettingsPanel {
         slider("Âm lượng giọng đọc","voiceVolume",0,100,100,"%");
         toggle("Tự đọc nhanh khi câu dồn lại","accelerate",false);
         toggle("Bỏ câu cũ, đọc câu mới ngay","interruptSpeech",true);
-        toggle("Đổi ngữ điệu theo dấu câu","emotion",false);
-        help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Giọng hệ thống đổi cao độ khi gặp dấu hỏi hoặc chấm than.");
+        toggle("Đọc theo cảm xúc nhân vật (tự nhận diện)","emotion",true);
+        help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Khi bật cảm xúc, ứng dụng tự nhận diện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn và đổi cao độ, tốc độ, âm lượng; nếu dùng VieNeu sẽ gửi thêm gợi ý cảm xúc.");
         card("BỘ MÁY GIỌNG ĐỌC ƯU TIÊN");
         String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt","VieNeu v3 Nano/Turbo","Giọng hệ thống (vi-VN)"};
         int curEngine=OfflineSpeech.selectedEngine(owner);

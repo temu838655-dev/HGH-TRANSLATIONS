@@ -79,6 +79,10 @@ final class WebVoice {
         }
         String voice=CharacterSpeech.remoteVoice(context,text,original,index);
         float speed=rate();
+        boolean autoEmotion=SettingsPanel.prefs(context).getBoolean("emotion",true);
+        EmotionTone tone=autoEmotion?EmotionTone.detect(text,original):EmotionTone.NEUTRAL;
+        float remoteRate=EmotionTone.clamp(speed*tone.rateMul,0.65f,2.0f);
+        String emotionCode=tone.code;
         Runnable fallback=()->{
             if(ticket!=utterance||closed)return;
             utterance++;
@@ -91,9 +95,9 @@ final class WebVoice {
             if(ticket!=utterance)return;
             try{
                 String phrase=CharacterSpeech.words(text);
-                String key=voice+"\n"+speed+"\n"+phrase;
+                String key=voice+"\n"+emotionCode+"\n"+remoteRate+"\n"+phrase;
                 byte[] cached=clips.get(key);
-                byte[] wav=cached!=null?cached:ViNeu.render(context,phrase,voice,speed);
+                byte[] wav=cached!=null?cached:ViNeu.render(context,phrase,voice,remoteRate,emotionCode);
                 if(ticket!=utterance)return;
                 if(cached==null)clips.put(key,wav);
                 ui.post(()->play(wav,ticket,fallback));
@@ -103,8 +107,7 @@ final class WebVoice {
 
     private void local(String text,String original){
         if(!ready||closed)return;
-        tts.setSpeechRate(rate());
-        CharacterSpeech.speak(context,tts,text,original,"web");
+        CharacterSpeech.speak(context,tts,text,original,"web",rate());
     }
 
     private void play(byte[] wav,int ticket,Runnable fallback){

@@ -25,15 +25,19 @@ import AVFoundation
         return URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
     }()
 
-    func render(_ line:String, index:Int, override:String?, speed:Double) async -> AVAudioPlayer? {
+    func render(_ line:String, index:Int, override:String?, speed:Double, emotion:String = "neutral") async -> AVAudioPlayer? {
         guard enabled, let url = endpoint, index > 0, Self.names.indices.contains(index),
               let preset = Self.names[index].components(separatedBy:" · ").last else { return nil }
         var request = URLRequest(url:url,timeoutInterval:0.8)
         request.httpMethod = "POST"
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         if !token.isEmpty { request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
-        let payload:[String:Any] = ["model":"vieneu-v3-turbo","input":line,"voice":override ?? preset,
+        var payload:[String:Any] = ["model":"vieneu-v3-turbo","input":line,"voice":override ?? preset,
                                     "speed":min(2,max(0.5,speed)),"response_format":"wav"]
+        if !emotion.isEmpty && emotion != "neutral" {
+            payload["emotion"] = emotion
+            payload["style"] = emotion
+        }
         do {
             try Task.checkCancellation()
             request.httpBody = try JSONSerialization.data(withJSONObject:payload)

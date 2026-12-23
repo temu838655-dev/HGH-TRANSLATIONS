@@ -57,6 +57,9 @@ final class ViNeu {
         return new String(c.doFinal(Base64.decode(p.getString("data",""),Base64.NO_WRAP)),StandardCharsets.UTF_8);
     }
     static byte[] render(Context context,String line,String voice,float speed)throws Exception{
+        return render(context,line,voice,speed,"neutral");
+    }
+    static byte[] render(Context context,String line,String voice,float speed,String emotion)throws Exception{
         String url=url(context);
         if(!url.startsWith("https://")||line.length()>1000)throw new IOException();
         String token=key(context,url);
@@ -69,6 +72,9 @@ final class ViNeu {
             if(!token.isEmpty())conn.setRequestProperty("Authorization","Bearer "+token);
             JSONObject data=new JSONObject().put("model","vieneu-v3-turbo").put("voice",voice)
                     .put("input",line).put("speed",speed).put("response_format","wav");
+            if(emotion!=null&&!emotion.isEmpty()&&!"neutral".equals(emotion)){
+                data.put("emotion",emotion).put("style",emotion);
+            }
             try(OutputStream out=conn.getOutputStream()){out.write(bytes(data.toString()));}
             if(conn.getResponseCode()!=200)throw new IOException();
             ByteArrayOutputStream audio=new ByteArrayOutputStream();
