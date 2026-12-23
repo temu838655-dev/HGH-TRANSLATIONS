@@ -55,82 +55,308 @@ final class TvSender {
         url="http://"+address.getAddress().getHostAddress()+":"+server.getLocalPort();
     }
 
-    private static android.widget.Spinner choice(Activity owner,LinearLayout group,String title,String[] items){
-        TextView heading=new TextView(owner);
-        heading.setText(title);
-        heading.setTextColor(0xffffd48e);
-        heading.setTextSize(17);
-        group.addView(heading);
-        android.widget.Spinner picker=new android.widget.Spinner(owner);
-        picker.setAdapter(new android.widget.ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,items));
-        picker.setMinimumHeight((int)(48*owner.getResources().getDisplayMetrics().density));
-        group.addView(picker);
-        return picker;
+    private static final int TV_BG=0xff141419, TV_CARD=0xff1c1c23, TV_BORDER=0x26ffffff,
+            TV_GOLD=0xffd9b675, TV_GOLD_LIGHT=0xffe8cb93, TV_GOLD_DEEP=0xffc29b58,
+            TV_INK=0xff16120b, TV_TEXT=0xfff4f2ed, TV_SUB=0xff9b9a9f, TV_OK=0xff34c77b;
+
+    private static android.graphics.drawable.GradientDrawable cardBg(Activity owner,int color,int stroke,float radiusDp){
+        float d=owner.getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(radiusDp*d);
+        bg.setStroke(Math.max(1,Math.round(0.75f*d)),stroke);
+        return bg;
     }
+    private static android.graphics.drawable.GradientDrawable goldBg(Activity owner,float radiusDp){
+        float d=owner.getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{TV_GOLD_LIGHT,TV_GOLD,TV_GOLD_DEEP});
+        bg.setCornerRadius(radiusDp*d);
+        return bg;
+    }
+    private static int px(Activity owner,float dp){return Math.round(dp*owner.getResources().getDisplayMetrics().density);}
+    private static android.widget.LinearLayout numberedStep(Activity owner,String num,String text){
+        LinearLayout row=new LinearLayout(owner);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.TOP);
+        row.setPadding(0,px(owner,6),0,px(owner,6));
+        TextView badge=new TextView(owner);
+        badge.setText(num);
+        badge.setTextSize(12);
+        badge.setTextColor(TV_INK);
+        badge.setTypeface(null,android.graphics.Typeface.BOLD);
+        badge.setGravity(android.view.Gravity.CENTER);
+        badge.setBackground(goldBg(owner,12));
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(px(owner,24),px(owner,24));
+        bp.rightMargin=px(owner,10);bp.topMargin=px(owner,1);
+        row.addView(badge,bp);
+        TextView body=new TextView(owner);
+        body.setText(text);
+        body.setTextSize(14);
+        body.setTextColor(TV_TEXT);
+        body.setLineSpacing(px(owner,2),1f);
+        row.addView(body,new LinearLayout.LayoutParams(0,-2,1));
+        return row;
+    }
+    private static Button primaryBtn(Activity owner,LinearLayout group,String label){
+        Button b=new Button(owner);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setTextSize(15);
+        b.setTextColor(TV_INK);
+        b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        b.setBackground(goldBg(owner,12));
+        b.setMinimumHeight(px(owner,48));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=px(owner,10);
+        group.addView(b,lp);
+        return b;
+    }
+    private static Button secondaryBtn(Activity owner,LinearLayout group,String label){
+        Button b=new Button(owner);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setTextSize(14);
+        b.setTextColor(TV_TEXT);
+        b.setBackground(cardBg(owner,TV_CARD,TV_BORDER,12));
+        b.setMinimumHeight(px(owner,44));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=px(owner,8);
+        group.addView(b,lp);
+        return b;
+    }
+
     static void settings(Activity owner,LinearLayout container){
-        TextView state=new TextView(owner);state.setTextSize(17);state.setTextColor(0xff96eaff);
-        container.addView(state);
-        LinearLayout tabs=new LinearLayout(owner);container.addView(tabs);
-        LinearLayout[] pages=new LinearLayout[3];Button[] labels=new Button[3];
+        SharedPreferences prefs=SettingsPanel.prefs(owner);
+        // 0 = Google TV / Android TV, 1 = LG webOS, 2 = Samsung Tizen
+        final int[] selectedBrand={Math.max(0,Math.min(2,prefs.getInt("tvBrand",0)))};
+        final int[] currentStep={running==null?0:2};
+
+        LinearLayout stateCard=new LinearLayout(owner);
+        stateCard.setOrientation(LinearLayout.VERTICAL);
+        stateCard.setPadding(px(owner,14),px(owner,12),px(owner,14),px(owner,12));
+        stateCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
+        TextView stateTitle=new TextView(owner);
+        stateTitle.setText("Trạng thái");stateTitle.setTextColor(TV_GOLD);stateTitle.setTextSize(13);
+        stateCard.addView(stateTitle);
+        TextView state=new TextView(owner);state.setTextSize(15);state.setTextColor(TV_SUB);
+        state.setPadding(0,px(owner,4),0,0);
+        stateCard.addView(state);
+        container.addView(stateCard,new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout tabs=new LinearLayout(owner);
+        LinearLayout.LayoutParams tabLp=new LinearLayout.LayoutParams(-1,-2);
+        tabLp.topMargin=px(owner,12);tabLp.bottomMargin=px(owner,12);
+        container.addView(tabs,tabLp);
+
+        LinearLayout[] pages=new LinearLayout[3];
+        LinearLayout[] stepTabs=new LinearLayout[3];
+        TextView[] stepBadges=new TextView[3];
+        TextView[] stepLabels=new TextView[3];
         String[] titles={"Hãng TV","Cài app","Kết nối"};
         for(int i=0;i<3;i++){
-            pages[i]=new LinearLayout(owner);pages[i].setOrientation(LinearLayout.VERTICAL);container.addView(pages[i]);
-            labels[i]=new Button(owner);labels[i].setAllCaps(false);labels[i].setText(titles[i]);labels[i].setTextSize(13);
-            tabs.addView(labels[i],new LinearLayout.LayoutParams(0,-2,1));
+            pages[i]=new LinearLayout(owner);
+            pages[i].setOrientation(LinearLayout.VERTICAL);
+            container.addView(pages[i]);
+
+            LinearLayout cell=new LinearLayout(owner);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(android.view.Gravity.CENTER);
+            cell.setPadding(px(owner,6),px(owner,8),px(owner,6),px(owner,8));
+            TextView badge=new TextView(owner);
+            badge.setText(String.valueOf(i+1));
+            badge.setTextSize(12);badge.setGravity(android.view.Gravity.CENTER);
+            badge.setTypeface(null,android.graphics.Typeface.BOLD);
+            cell.addView(badge,new LinearLayout.LayoutParams(px(owner,24),px(owner,24)));
+            TextView name=new TextView(owner);
+            name.setText(titles[i]);name.setTextSize(12);name.setGravity(android.view.Gravity.CENTER);
+            LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(-2,-2);nl.topMargin=px(owner,4);
+            cell.addView(name,nl);
+            LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(0,-2,1);
+            if(i>0)cl.leftMargin=px(owner,6);
+            tabs.addView(cell,cl);
+            stepTabs[i]=cell;stepBadges[i]=badge;stepLabels[i]=name;
         }
-        class Steps {
-            void show(int step){
-                for(int i=0;i<3;i++){
-                    pages[i].setVisibility(step==i?View.VISIBLE:View.GONE);
-                    labels[i].setTextColor(step==i?0xffffd581:0xffc4d3eb);
+
+        // Step 1: Visual brand cards (Google TV, TV LG, TV Samsung)
+        LinearLayout brandBox=new LinearLayout(owner);
+        brandBox.setOrientation(LinearLayout.VERTICAL);
+        brandBox.setPadding(px(owner,14),px(owner,14),px(owner,14),px(owner,14));
+        brandBox.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
+        TextView brandPrompt=new TextView(owner);
+        brandPrompt.setText("TV nhà bạn hãng gì?");brandPrompt.setTextColor(TV_TEXT);
+        brandPrompt.setTextSize(16);brandPrompt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        brandBox.addView(brandPrompt);
+        LinearLayout brandRow=new LinearLayout(owner);
+        LinearLayout.LayoutParams brLp=new LinearLayout.LayoutParams(-1,-2);brLp.topMargin=px(owner,12);
+        brandBox.addView(brandRow,brLp);
+
+        String[][] brands={{"Google TV","Sony, TCL,\nXiaomi…"},{"TV LG","webOS"},{"TV Samsung","Tizen"}};
+        LinearLayout[] brandCards=new LinearLayout[3];
+        TextView[] brandTitles=new TextView[3];
+        TextView[] brandSubs=new TextView[3];
+        for(int i=0;i<3;i++){
+            LinearLayout card=new LinearLayout(owner);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(android.view.Gravity.CENTER);
+            card.setPadding(px(owner,8),px(owner,14),px(owner,8),px(owner,14));
+            card.setMinimumHeight(px(owner,96));
+            TextView bt=new TextView(owner);
+            bt.setText(brands[i][0]);bt.setTextSize(14);bt.setGravity(android.view.Gravity.CENTER);
+            bt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+            card.addView(bt);
+            TextView bs=new TextView(owner);
+            bs.setText(brands[i][1]);bs.setTextSize(11);bs.setGravity(android.view.Gravity.CENTER);
+            LinearLayout.LayoutParams bsl=new LinearLayout.LayoutParams(-2,-2);bsl.topMargin=px(owner,4);
+            card.addView(bs,bsl);
+            LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(0,-1,1);
+            if(i>0)cl.leftMargin=px(owner,8);
+            brandRow.addView(card,cl);
+            brandCards[i]=card;brandTitles[i]=bt;brandSubs[i]=bs;
+        }
+        TextView wifiNote=new TextView(owner);
+        wifiNote.setText("TV và điện thoại dùng chung một mạng Wi-Fi.");
+        wifiNote.setTextColor(TV_SUB);wifiNote.setTextSize(12);
+        wifiNote.setPadding(0,px(owner,12),0,0);
+        brandBox.addView(wifiNote);
+        pages[0].addView(brandBox);
+
+        // Step 2: Brand-specific app install guide (numbered steps)
+        LinearLayout installCard=new LinearLayout(owner);
+        installCard.setOrientation(LinearLayout.VERTICAL);
+        installCard.setPadding(px(owner,14),px(owner,14),px(owner,14),px(owner,14));
+        installCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
+        pages[1].addView(installCard);
+
+        Runnable renderBrand=()->{
+            int b=selectedBrand[0];
+            for(int i=0;i<3;i++){
+                boolean active=i==b;
+                brandCards[i].setBackground(active?goldBg(owner,12):cardBg(owner,TV_CARD,TV_BORDER,12));
+                brandTitles[i].setTextColor(active?TV_INK:TV_TEXT);
+                brandSubs[i].setTextColor(active?0xff3a2a12:TV_SUB);
+            }
+            installCard.removeAllViews();
+            TextView heading=new TextView(owner);
+            heading.setText("Cài app HGH TV ("+brands[b][0]+")");
+            heading.setTextColor(TV_TEXT);heading.setTextSize(16);
+            heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+            heading.setPadding(0,0,0,px(owner,8));
+            installCard.addView(heading);
+            if(b==0){
+                installCard.addView(numberedStep(owner,"1","Trên TV Android / Google TV 9 trở lên, bật quyền cài đặt từ nguồn không xác định hoặc ADB qua Wi-Fi."));
+                installCard.addView(numberedStep(owner,"2","Cài APK HGH TV (module app/tv-android) lên TV."));
+                installCard.addView(numberedStep(owner,"3","Mở app HGH TV và cấp quyền Hiển thị trên ứng dụng khác."));
+            }else if(b==1){
+                installCard.addView(numberedStep(owner,"1","Trên TV LG, mở LG Content Store, tìm và cài app Developer Mode."));
+                installCard.addView(numberedStep(owner,"2","Đăng nhập LG Developer (webostv.developer.lge.com), bật Dev Mode Status. TV sẽ khởi động lại."));
+                installCard.addView(numberedStep(owner,"3","Mở lại Developer Mode, bật Key Server và ghi lại Passphrase 6 ký tự cùng IP TV."));
+                installCard.addView(numberedStep(owner,"4","Dùng webOS CLI trên máy tính cài gói IPK HGH TV lên TV rồi mở ứng dụng."));
+            }else{
+                LinkAddress phoneWifi=wifi(owner.getApplicationContext());
+                String phoneIp=phoneWifi!=null?phoneWifi.getAddress().getHostAddress():"(chưa kết nối Wi-Fi)";
+                installCard.addView(numberedStep(owner,"1","Trên TV Samsung, mở Ứng dụng (Apps), bấm nút 123 trên điều khiển và nhập 1 2 3 4 5."));
+                installCard.addView(numberedStep(owner,"2","Bật Developer Mode. Nhập Host PC IP là IP máy chạy Tizen Studio (IP điện thoại hiện tại: "+phoneIp+")."));
+                installCard.addView(numberedStep(owner,"3","Rút dây nguồn TV khoảng 30 giây rồi cắm lại để kích hoạt Developer Mode."));
+                installCard.addView(numberedStep(owner,"4","Cài gói WGT HGH TV đã ký bằng Tizen Studio / Device Manager rồi mở ứng dụng."));
+            }
+            TextView once=new TextView(owner);
+            once.setText("Chỉ cần cài một lần. Đã cài rồi thì bấm Tiếp tục.");
+            once.setTextColor(TV_SUB);once.setTextSize(12);once.setPadding(0,px(owner,10),0,0);
+            installCard.addView(once);
+        };
+
+        Runnable[] showStepRef={null};
+        showStepRef[0]=()->{
+            int step=currentStep[0];
+            for(int i=0;i<3;i++){
+                pages[i].setVisibility(i==step?View.VISIBLE:View.GONE);
+                stepTabs[i].setBackground(i==step?cardBg(owner,TV_CARD,TV_BORDER,12):null);
+                if(i<step){
+                    stepBadges[i].setText("✓");
+                    stepBadges[i].setBackground(cardBg(owner,TV_OK,TV_OK,12));
+                    stepBadges[i].setTextColor(0xff061a0e);
+                    stepLabels[i].setTextColor(TV_SUB);
+                }else if(i==step){
+                    stepBadges[i].setText(String.valueOf(i+1));
+                    stepBadges[i].setBackground(goldBg(owner,12));
+                    stepBadges[i].setTextColor(TV_INK);
+                    stepLabels[i].setTextColor(TV_TEXT);
+                }else{
+                    stepBadges[i].setText(String.valueOf(i+1));
+                    stepBadges[i].setBackground(cardBg(owner,TV_BG,TV_BORDER,12));
+                    stepBadges[i].setTextColor(TV_SUB);
+                    stepLabels[i].setTextColor(TV_SUB);
                 }
             }
-        }
-        Steps stepsUI=new Steps();
-        for(int i=0;i<3;i++){int n=i;labels[i].setOnClickListener(v->stepsUI.show(n));}
-        stepsUI.show(running==null?0:2);
-        LinearLayout group=pages[0];
-        SharedPreferences prefs=SettingsPanel.prefs(owner);
-        android.widget.Spinner brand=choice(owner,group,"1 · Chọn TV",new String[]{"Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"});
-        android.widget.Spinner mode=choice(owner,group,"2 · Cách hiển thị",new String[]{"Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"});
-        String[] steps={"Mở Apps, bật Developer Mode theo model. Nhập Host PC IP của máy chạy Tizen Studio, khởi động lại nếu cần. Lấy IP TV, kết nối Device Manager, cài WGT HGH đã ký cho TV rồi mở ứng dụng.","Bật Developer Mode và Key Server nếu cần. Dùng IP TV và passphrase với webOS CLI trên máy tính, kiểm tra phiên bản webOS, cài IPK HGH tương thích rồi mở ứng dụng.","Trên Android TV 9 trở lên, cài APK HGH TV từ máy tính đã được TV cho phép qua ADB. Mở ứng dụng và cấp quyền hiển thị trên ứng dụng khác nếu có.","Mở trình duyệt hỗ trợ Fetch trên TV.","Dùng đầu nhận tương thích giao thức HGH hoặc chọn trình duyệt."};
-        TextView guide=new TextView(owner);
-        guide.setTextColor(0xfffaf7f2);
-        guide.setTextSize(16);
-        guide.setPadding(0,16,0,18);
-        brand.setSelection(prefs.getInt("tvBrand",0));mode.setSelection(prefs.getInt("tvMethod",0));
-        button(owner,group,"Tiếp tục").setOnClickListener(v->stepsUI.show(1));
-        pages[1].addView(guide);
-        button(owner,pages[1],"Quay lại").setOnClickListener(v->stepsUI.show(0));
-        button(owner,pages[1],"Tiếp tục ghép TV").setOnClickListener(v->stepsUI.show(2));
-        group=pages[2];
-        android.widget.AdapterView.OnItemSelectedListener update=new android.widget.AdapterView.OnItemSelectedListener(){
-            public void onNothingSelected(android.widget.AdapterView<?> view){}
-            public void onItemSelected(android.widget.AdapterView<?> view,View child,int index,long id){
-                int method=mode.getSelectedItemPosition();
-                if(method<0||brand.getSelectedItemPosition()<0)return;
-                prefs.edit().putInt("tvBrand",brand.getSelectedItemPosition()).putInt("tvMethod",method).apply();
-                guide.setText(method==2&&brand.getSelectedItemPosition()==0?"Tizen · Cài WGT đã ký theo hướng dẫn ứng dụng. Nếu TV liệt kê cổng HDMI, chọn cổng có tín hiệu trước khi ghép. TVWindow cần hỗ trợ BEHIND. Chưa xác minh trên TV thật.":method==2?"Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.":"3 · "+(method==0?"Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI.":steps[Math.max(0,brand.getSelectedItemPosition())])+"\n\n4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.");
-            }
         };
-        mode.setOnItemSelectedListener(update);
-        brand.setOnItemSelectedListener(update);
-        TvDiscovery.attach(owner,group);
-        TextView info=new TextView(owner);
-        info.setText("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ, mã phiên và phụ đề được truyền qua HTTP không mã hóa. Dừng chia sẻ sau khi chơi.");
-        info.setTextColor(0xffdfd5c6);
-        info.setTextSize(15);
-        group.addView(info);
+
+        for(int i=0;i<3;i++){
+            final int n=i;
+            stepTabs[i].setOnClickListener(v->{currentStep[0]=n;showStepRef[0].run();});
+            brandCards[i].setOnClickListener(v->{
+                selectedBrand[0]=n;
+                prefs.edit().putInt("tvBrand",n).putInt("tvMethod",1).apply();
+                renderBrand.run();
+            });
+        }
+        primaryBtn(owner,pages[0],"Tiếp tục").setOnClickListener(v->{currentStep[0]=1;showStepRef[0].run();});
+        primaryBtn(owner,pages[1],"Đã cài xong, tiếp tục").setOnClickListener(v->{currentStep[0]=2;showStepRef[0].run();});
+        secondaryBtn(owner,pages[1],"‹ Quay lại").setOnClickListener(v->{currentStep[0]=0;showStepRef[0].run();});
+
+        renderBrand.run();
+        showStepRef[0].run();
+
+        // Step 3: Connect & pair (App trên TV, HDMI warning, SSDP discovery, 8-digit pairing)
+        LinearLayout connectCard=new LinearLayout(owner);
+        connectCard.setOrientation(LinearLayout.VERTICAL);
+        connectCard.setPadding(px(owner,14),px(owner,14),px(owner,14),px(owner,14));
+        connectCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
+        pages[2].addView(connectCard);
+
+        TextView connectTitle=new TextView(owner);
+        connectTitle.setText("Kết nối TV");connectTitle.setTextColor(TV_TEXT);connectTitle.setTextSize(16);
+        connectTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        connectTitle.setPadding(0,0,0,px(owner,6));
+        connectCard.addView(connectTitle);
+        connectCard.addView(numberedStep(owner,"1","Bật TV và máy chơi game cùng Wi-Fi riêng với điện thoại."));
+        connectCard.addView(numberedStep(owner,"2","Bấm Mở địa chỉ ghép nối bên dưới, sau đó nhập địa chỉ hiển thị vào app HGH TV trên TV."));
+        connectCard.addView(numberedStep(owner,"3","Đối chiếu mã 8 số hiện trên TV rồi bấm Mã trùng khớp · Kết nối."));
+
+        TextView warn=new TextView(owner);
+        warn.setText("⚠  Đừng đổi cổng HDMI bằng điều khiển TV khi dùng chế độ phủ HDMI: app sẽ bị ẩn và mất phụ đề.");
+        warn.setTextColor(TV_GOLD);warn.setTextSize(12);
+        warn.setPadding(0,px(owner,8),0,px(owner,8));
+        connectCard.addView(warn);
+
         TextView status=new TextView(owner);
-        status.setTextSize(17);
-        status.setTextColor(0xffffd48e);
+        status.setTextSize(14);
+        status.setTextColor(TV_GOLD);
         status.setTextIsSelectable(true);
-        status.setPadding(0,24,0,24);
-        group.addView(status);
-        Button start=button(owner,group,"Mở địa chỉ ghép qua HTTP");
-        Button approve=button(owner,group,"Mã trùng khớp · Kết nối");
-        Button test=button(owner,group,"Gửi phụ đề thử");
-        Button stop=button(owner,group,"Ngắt kết nối và dừng chia sẻ");
+        status.setPadding(0,px(owner,8),0,px(owner,8));
+        connectCard.addView(status);
+
+        Button start=primaryBtn(owner,connectCard,"Mở địa chỉ ghép nối");
+        Button approve=primaryBtn(owner,connectCard,"Mã trùng khớp · Kết nối");
+        Button test=secondaryBtn(owner,connectCard,"Gửi phụ đề thử");
+        Button stop=secondaryBtn(owner,connectCard,"Ngắt kết nối và dừng chia sẻ");
+
+        LinearLayout scanCard=new LinearLayout(owner);
+        scanCard.setOrientation(LinearLayout.VERTICAL);
+        scanCard.setPadding(px(owner,14),px(owner,12),px(owner,14),px(owner,12));
+        scanCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
+        LinearLayout.LayoutParams scLp=new LinearLayout.LayoutParams(-1,-2);scLp.topMargin=px(owner,10);
+        pages[2].addView(scanCard,scLp);
+        TvDiscovery.attach(owner,scanCard);
+
+        TextView info=new TextView(owner);
+        info.setText("Chỉ dùng Wi-Fi riêng đáng tin cậy. Phụ đề truyền qua HTTP nội bộ không mã hóa. Dừng chia sẻ sau khi chơi.");
+        info.setTextColor(TV_SUB);info.setTextSize(12);info.setPadding(px(owner,4),px(owner,10),px(owner,4),0);
+        pages[2].addView(info);
+
+        secondaryBtn(owner,pages[2],"‹ Quay lại").setOnClickListener(v->{currentStep[0]=1;showStepRef[0].run();});
+
         class Panel implements Runnable,View.OnAttachStateChangeListener {
             String shown;
             public void run(){
@@ -140,7 +366,7 @@ final class TvSender {
                 shown=null;
                 boolean paired=false;
                 if(tv!=null){
-                    message="Nhập trên TV cùng Wi-Fi\n"+tv.url+"\n\n";
+                    message="Nhập trên app HGH TV (cùng Wi-Fi):\n"+tv.url+"\n\n";
                     synchronized(tv.session){
                         tv.session.expire(SystemClock.elapsedRealtime());
                         paired=tv.session.approved;
@@ -151,7 +377,8 @@ final class TvSender {
                         else message+="Đang chờ yêu cầu từ TV…";
                     }
                 }
-                state.setText(paired?"Đã ghép TV":tv==null?"Chưa kết nối TV":"Chờ ghép TV");
+                state.setText(paired?"Đã kết nối TV":tv==null?"Chưa kết nối":"Chờ ghép TV");
+                state.setTextColor(paired?TV_OK:tv==null?TV_SUB:TV_GOLD);
                 if(!status.getText().toString().equals(message))status.setText(message);
                 start.setVisibility(tv==null&&!starting?View.VISIBLE:View.GONE);
                 approve.setVisibility(shown!=null?View.VISIBLE:View.GONE);
@@ -184,16 +411,9 @@ final class TvSender {
         panel.run();
     }
 
-    private static Button button(Activity owner,LinearLayout group,String label){
-        Button button=new Button(owner);
-        button.setAllCaps(false);
-        button.setText(label);
-        group.addView(button);
-        return button;
-    }
-
     private static LinkAddress wifi(Context app){
         ConnectivityManager cm=app.getSystemService(ConnectivityManager.class);
+        if(cm==null)return null;
         Network network=cm.getActiveNetwork();
         if(network==null)return null;
         NetworkCapabilities caps=cm.getNetworkCapabilities(network);

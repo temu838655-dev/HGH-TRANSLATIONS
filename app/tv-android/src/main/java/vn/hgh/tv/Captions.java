@@ -31,7 +31,7 @@ public class Captions extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if ("stop".equals(intent.getAction())) {
+        if (intent == null || "stop".equals(intent.getAction())) {
             status = "Đã dừng";
             stopSelf();
             return START_NOT_STICKY;
@@ -50,13 +50,19 @@ public class Captions extends Service {
             return START_NOT_STICKY;
         }
         base = intent.getStringExtra("url");
+        if (base == null || HttpUrl.parse(base+"tv/pair") == null) {
+            fail("Địa chỉ kết nối không hợp lệ");
+            return START_NOT_STICKY;
+        }
         status = "Đang kết nối…";
         request("pair",null);
         return START_NOT_STICKY;
     }
 
     private void request(String path, String key) {
-        HttpUrl.Builder url = HttpUrl.get(base+"tv/"+path).newBuilder();
+        HttpUrl parsed = base == null ? null : HttpUrl.parse(base+"tv/"+path);
+        if (parsed == null) { fail("Địa chỉ kết nối không hợp lệ"); return; }
+        HttpUrl.Builder url = parsed.newBuilder();
         if (key!=null) url.addQueryParameter("session",key);
         if (path.equals("caption") && ackSupported && lastSeq!=null)
             url.addQueryParameter("ack",Long.toString(lastSeq));
@@ -68,8 +74,9 @@ public class Captions extends Service {
         network.execute(() -> {
             String payload = null;
             try (Response response = call.execute()) {
-                if (!disconnect && response.code()==200 && !response.body().source().request(65537)) {
-                    payload = response.body().string();
+                ResponseBody body = response.body();
+                if (!disconnect && response.code()==200 && body!=null && !body.source().request(65537)) {
+                    payload = body.string();
                 }
             } catch (java.io.IOException ignored) {}
             if (disconnect) return;
