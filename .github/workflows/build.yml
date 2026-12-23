@@ -181,7 +181,8 @@ jobs:
           name: HGH-iPhone-unsigned
           path: app/ios/device/Build/Products/Release-iphoneos/HGH.app
           if-no-files-found: error
-      - run: |
+      - if: runner.arch == 'ARM64'
+        run: |
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,a in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in a if "iPhone" in d["name"]))')
           xcrun simctl boot "$id" || true
           python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=780,check=True)' "$id"
@@ -191,12 +192,14 @@ jobs:
           xcrun simctl io "$id" screenshot preview.png
           echo "SIM_ID=$id" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
+        if: runner.arch == 'ARM64'
         with:
           name: HGH-Simulator
           path: |
             app/ios/preview.png
             app/ios/out/Build/Products/Debug-iphonesimulator/HGH.app
-      - run: xcodebuild test -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+      - if: runner.arch == 'ARM64'
+        run: xcodebuild test -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
 
       - if: always() && env.SIM_ID != ''
         name: Collect game catalog previews
