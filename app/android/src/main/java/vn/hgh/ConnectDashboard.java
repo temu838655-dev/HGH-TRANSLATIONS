@@ -142,12 +142,19 @@ public final class ConnectDashboard extends Activity {
   Window window=dialog.getWindow();if(window!=null)window.setLayout(-1,-2);
  }
  private void showPlaySheet(){
-  LinearLayout content=column();content.setPadding(dp(18),dp(20),dp(18),dp(22));
-  add(content,text("Chơi trên điện thoại",20,WHITE,true),0);
+  LinearLayout content=column();content.setPadding(dp(16),dp(16),dp(16),dp(22));
+  LinearLayout head=row();
+  TextView title=text("Chơi trên điện thoại",21,WHITE,true);
+  head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  TextView close=text("×",22,MUTED,false);close.setGravity(Gravity.CENTER);
+  close.setBackground(panel(false,true,18));close.setOnClickListener(v->{if(activeDialog!=null)activeDialog.dismiss();});
+  head.addView(close,new LinearLayout.LayoutParams(dp(36),dp(36)));
+  add(content,head,0);
+
   LinearLayout location=section("Bạn chơi ở đâu?");
   choose(location,"Trong nhà","Cùng Wi-Fi với máy chơi game","home");
-  choose(location,"Ở xa, tự động","Dùng các địa chỉ từ xa đã cấu hình","auto");
-  choose(location,"Ở xa, tự nhập địa chỉ","IP / tên miền hoặc VPN riêng","manual");
+  choose(location,"Ở xa, tự động","Đăng nhập PSN hoặc dùng đường truyền đã cấu hình","auto");
+  choose(location,"Ở xa, tự nhập địa chỉ","IP hoặc tên miền của nhà, cần mở cổng router","manual");
   if(!pref.getString("connect.location","home").equals("home")){
    EditText wan=new EditText(this);wan.setHint("WAN / DDNS");wan.setSingleLine();
    wan.setText(pref.getString("connect.wan",""));add(location,wan,8);
@@ -156,9 +163,105 @@ public final class ConnectDashboard extends Activity {
    wan.addTextChangedListener(new SimpleWatcher(s->pref.edit().putString("connect.wan",s).apply()));
    vpn.addTextChangedListener(new SimpleWatcher(s->pref.edit().putString("connect.vpn",s).apply()));
   }
+  View div=new View(this);div.setBackgroundColor(0x22ffffff);
+  LinearLayout.LayoutParams dvp=new LinearLayout.LayoutParams(-1,Math.max(1,dp(.75f)));dvp.topMargin=dp(10);
+  location.addView(div,dvp);
+  LinearLayout playerRow=row();playerRow.setPadding(dp(2),dp(10),dp(2),dp(2));
+  TextView pLabel=text("Người chơi",14,MUTED,false);
+  playerRow.addView(pLabel,new LinearLayout.LayoutParams(0,-2,1));
+  int curPlayer=Math.max(1,Math.min(4,pref.getInt("connect.player",1)));
+  TextView pValue=text("Người chơi "+curPlayer+"  ▾",14,GOLD_LIGHT,true);
+  pValue.setPadding(dp(10),dp(6),dp(10),dp(6));
+  pValue.setOnClickListener(v->{
+   String[] items={"Người chơi 1","Người chơi 2","Người chơi 3","Người chơi 4"};
+   new AlertDialog.Builder(this).setTitle("Chọn người chơi").setItems(items,(d,i)->{
+    pref.edit().putInt("connect.player",i+1).apply();
+    pValue.setText("Người chơi "+(i+1)+"  ▾");
+   }).show();
+  });
+  playerRow.addView(pValue);
+  TextView pAdd=text("+",18,INK,true);pAdd.setGravity(Gravity.CENTER);
+  pAdd.setBackground(panel(true,false,16));
+  pAdd.setOnClickListener(v->{
+   int next=Math.min(4,pref.getInt("connect.player",1)+1);
+   if(next==pref.getInt("connect.player",1))next=1;
+   pref.edit().putInt("connect.player",next).apply();
+   pValue.setText("Người chơi "+next+"  ▾");
+   Toast.makeText(this,"Đã chuyển sang Người chơi "+next,Toast.LENGTH_SHORT).show();
+  });
+  LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(dp(30),dp(30));ap.leftMargin=dp(8);
+  playerRow.addView(pAdd,ap);
+  location.addView(playerRow);
   add(content,location,14);
-  TextView advanced=action("Hình và tay cầm  ›",()->showAdvanced());
-  add(content,advanced,12);
+
+  LinearLayout detailWrap=column();
+  final boolean[] expanded={true};
+  LinearLayout headerRow=row();headerRow.setBackground(panel(false,true,14));
+  headerRow.setPadding(dp(14),dp(12),dp(14),dp(12));
+  TextView accTitle=text("Hình và tay cầm",14,WHITE,true);
+  headerRow.addView(accTitle,new LinearLayout.LayoutParams(0,-2,1));
+  String[] resNames={"Tự động","540p","720p","1080p"};
+  String[] netNames={"Tự động","3 Mbps","6 Mbps","10 Mbps","15 Mbps"};
+  int qIdx=Math.min(3,Math.max(0,pref.getInt("connect.quality",0)));
+  int bIdx=Math.min(4,Math.max(0,pref.getInt("connect.bitrate",0)));
+  TextView accSummary=text(resNames[qIdx]+" · mạng "+netNames[bIdx].toLowerCase()+"  ⌃",12,MUTED,false);
+  headerRow.addView(accSummary);
+  headerRow.setOnClickListener(v->{
+   expanded[0]=!expanded[0];
+   detailWrap.setVisibility(expanded[0]?View.VISIBLE:View.GONE);
+   accSummary.setText(resNames[Math.min(3,Math.max(0,pref.getInt("connect.quality",0)))]+" · mạng "+netNames[Math.min(4,Math.max(0,pref.getInt("connect.bitrate",0)))].toLowerCase()+(expanded[0]?"  ⌃":"  ⌄"));
+  });
+  add(content,headerRow,12);
+
+  // Sub-card: Hình
+  LinearLayout picture=section("Hình");
+  option(picture,"Độ phân giải","connect.quality",resNames);
+  option(picture,"Tốc độ hình","connect.fps",new String[]{"Mặc định · 30 FPS","30 FPS","60 FPS"});
+  option(picture,"Tốc độ mạng","connect.bitrate",new String[]{"Tự động","Thấp · 3 Mbps","Vừa · 6 Mbps","Cao · 10 Mbps","Rất cao · 15 Mbps"});
+  option(picture,"Độ sáng","connect.brightness",new String[]{"Gốc","Sáng nhẹ","Sáng hơn","Dịu mắt"});
+  option(picture,"Làm nét hình","connect.sharpen",new String[]{"Tắt","Nhẹ","Mạnh"});
+  Switch hw=new Switch(this);hw.setText("Giải mã phần cứng");hw.setTextColor(WHITE);hw.setTextSize(14);
+  hw.setMinHeight(dp(46));hw.setChecked(pref.getBoolean("connect.hwDecode",true));
+  hw.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.hwDecode",on).apply());
+  add(picture,hw,6);
+  add(picture,text("Hình vỡ, giật: giảm Tốc độ mạng. Sai màu, đứng hình: tắt Giải mã phần cứng.",12,MUTED,false),6);
+  add(detailWrap,picture,10);
+
+  // Sub-card: Tay cầm
+  LinearLayout pad=section("Tay cầm");
+  option(pad,"Độ rung","connect.vibration",new String[]{"Tắt","Nhẹ","Thường","Mạnh"});
+  add(pad,action("Gán phím  ·  Mặc định  ›",()->{
+   if(activeDialog!=null)activeDialog.dismiss();
+   startPlay();
+   Toast.makeText(this,"Mở mục Tay cầm · Đổi nút và vùng chết trước khi chơi",Toast.LENGTH_LONG).show();
+  }),8);
+  add(pad,action("Bố cục nút ảo  ·  Mặc định  ›",()->{
+   if(activeDialog!=null)activeDialog.dismiss();
+   startPlay();
+   Toast.makeText(this,"Mở mục Tay cầm để kéo chỉnh bố cục nút ảo",Toast.LENGTH_LONG).show();
+  }),8);
+  option(pad,"Cỡ nút ảo","connect.padSize",new String[]{"Nhỏ","Vừa","Lớn"});
+  LinearLayout alphaRow=row();
+  TextView alphaLbl=text("Độ rõ nút ảo",14,WHITE,false);
+  int curAlpha=pref.getInt("connect.padAlpha",55);
+  TextView alphaVal=text(curAlpha+"%",13,GOLD_LIGHT,true);
+  alphaRow.addView(alphaLbl,new LinearLayout.LayoutParams(0,-2,1));
+  alphaRow.addView(alphaVal);
+  add(pad,alphaRow,10);
+  SeekBar alphaBar=new SeekBar(this);alphaBar.setMax(90);alphaBar.setProgress(Math.max(0,Math.min(90,curAlpha-10)));
+  alphaBar.setProgressTintList(ColorStateList.valueOf(GOLD_LIGHT));
+  alphaBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar b,int val,boolean user){
+    int pct=val+10;alphaVal.setText(pct+"%");
+    if(user)pref.edit().putInt("connect.padAlpha",pct).apply();
+   }
+   public void onStartTrackingTouch(SeekBar b){}
+   public void onStopTrackingTouch(SeekBar b){}
+  });
+  add(pad,alphaBar,4);
+  add(detailWrap,pad,10);
+
+  add(content,detailWrap,0);
   add(content,goldButton("Chơi",()->{
    if(activeDialog!=null)activeDialog.dismiss();
    SharedPreferences ps=getSharedPreferences("ps",0);
@@ -170,22 +273,6 @@ public final class ConnectDashboard extends Activity {
    }
    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("connectDashboard",true).putExtra("autoStart",true));
   }),16);
-  showDialog(content);
- }
- private void showAdvanced(){
-  LinearLayout content=column();content.setPadding(dp(18),dp(18),dp(18),dp(18));
-  add(content,text("Hình và tay cầm",20,WHITE,true),0);
-  LinearLayout picture=section("Hình");
-  option(picture,"Độ phân giải","connect.quality",new String[]{"Mặc định · 720p","540p","720p","1080p"});
-  option(picture,"Tốc độ hình","connect.fps",new String[]{"Mặc định · 30 FPS","30 FPS","60 FPS"});
-  add(content,picture,12);
-  LinearLayout pad=section("Tay cầm");
-  add(pad,action("Gán phím trong màn hình chơi",()->{
-   if(activeDialog!=null)activeDialog.dismiss();
-   startPlay();
-   Toast.makeText(this,"Mở mục Tay cầm · Đổi nút và vùng chết trước khi bắt đầu chơi",Toast.LENGTH_LONG).show();
-  }),8);
-  add(content,pad,12);
   showDialog(content);
  }
  private static final class SimpleWatcher implements android.text.TextWatcher{

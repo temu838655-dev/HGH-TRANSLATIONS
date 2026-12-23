@@ -14,6 +14,14 @@ struct ConnectDashboard: View {
     @AppStorage("hgh.connect.location") private var location = "home"
     @AppStorage("hgh.connect.quality") private var quality = 0
     @AppStorage("hgh.connect.fps") private var fps = 0
+    @AppStorage("hgh.connect.player") private var playerSlot = 1
+    @AppStorage("hgh.connect.bitrate") private var bitrate = 0
+    @AppStorage("hgh.connect.brightness") private var brightness = 0
+    @AppStorage("hgh.connect.sharpen") private var sharpen = 0
+    @AppStorage("hgh.connect.hwDecode") private var hwDecode = true
+    @AppStorage("hgh.connect.vibration") private var vibration = 2
+    @AppStorage("hgh.connect.padSize") private var padSize = 1
+    @AppStorage("hgh.connect.padAlpha") private var padAlpha = 55.0
     @Binding var ip: String
     @State private var paired = [String]()
     @State private var panel: Panel?
@@ -21,7 +29,7 @@ struct ConnectDashboard: View {
     @State private var phoneNow = false
     @State private var play = false
     @State private var xbox = false
-    @State private var advanced = false
+    @State private var advanced = true
     @AppStorage("hgh.connect.wan") private var wan = ""
     @AppStorage("hgh.connect.vpn") private var vpn = ""
     @State private var translateNow = false
@@ -211,18 +219,23 @@ struct ConnectDashboard: View {
             }
     }
     private var phoneSheet: some View {
-        VStack(alignment:.leading,spacing:16) {
+        let resLabel = quality == 0 ? "Tự động" : "\(quality)p"
+        let netLabel = bitrate == 0 ? "tự động" : "\(bitrate) Mbps"
+        return VStack(alignment:.leading,spacing:14) {
             HStack {
-                Text("Chơi trên điện thoại").font(.largeTitle.bold())
+                Text("Chơi trên điện thoại").font(.title2.bold()).foregroundStyle(.white)
                 Spacer()
-                Button { panel = nil } label: { Image(systemName:"xmark.circle.fill").font(.title).foregroundStyle(.gray) }
+                Button { panel = nil } label: {
+                    Image(systemName:"xmark").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
+                        .frame(width:36,height:36).background { glassSurface(18, lit: true) }
+                }
             }
             surface {
-                VStack(alignment:.leading,spacing:12) {
-                    Label("Bạn chơi ở đâu?",systemImage:"house").font(.headline).foregroundStyle(gold)
+                VStack(alignment:.leading,spacing:10) {
+                    Label("Bạn chơi ở đâu?",systemImage:"house").font(.headline).foregroundStyle(goldLight)
                     choice("Trong nhà","Cùng Wi-Fi với máy chơi game","house.fill","home")
-                    choice("Ở xa, tự động","Ưu tiên đường truyền đã cấu hình","network","auto")
-                    choice("Ở xa, tự nhập địa chỉ","IP công khai hoặc tên miền của bạn","globe","manual")
+                    choice("Ở xa, tự động","Đăng nhập PSN hoặc đường truyền đã cấu hình","network","auto")
+                    choice("Ở xa, tự nhập địa chỉ","IP hoặc tên miền của nhà, cần mở cổng router","globe","manual")
                     if location != "home" {
                         TextField("WAN / DDNS",text:$wan)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -230,49 +243,157 @@ struct ConnectDashboard: View {
                         TextField("Địa chỉ VPN riêng (nếu có)",text:$vpn)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .textFieldStyle(.roundedBorder)
-                        Text("Chế độ từ xa chỉ hoạt động khi đường truyền, NAT/VPN và Remote Play đã được cấu hình.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Divider().overlay(Color.white.opacity(0.12))
+                    HStack {
+                        Label("Người chơi",systemImage:"person.fill").font(.subheadline).foregroundStyle(.white.opacity(0.72))
+                        Spacer()
+                        Picker("Người chơi",selection:$playerSlot) {
+                            ForEach(1...4, id: \.self) { n in Text("Người chơi \(n)").tag(n) }
+                        }.tint(goldLight)
+                        Button {
+                            playerSlot = playerSlot >= 4 ? 1 : playerSlot + 1
+                        } label: {
+                            Image(systemName:"plus").font(.caption.weight(.bold)).foregroundStyle(ink)
+                                .frame(width:28,height:28).background(goldFill,in:Circle())
+                        }
                     }
                 }
             }
             DisclosureGroup(isExpanded:$advanced) {
-                surface {
-                    VStack(alignment:.leading,spacing:14) {
-                        Label("Hình",systemImage:"tv").font(.title3.bold())
-                        Picker("Độ phân giải",selection:$quality) {
-                            Text("Mặc định").tag(0)
-                            Text("540p").tag(540)
-                            Text("720p").tag(720)
-                            Text("1080p").tag(1080)
-                        }
-                        Picker("Tốc độ hình",selection:$fps) {
-                            Text("Mặc định").tag(0)
-                            Text("30 FPS").tag(30)
-                            Text("60 FPS").tag(60)
-                        }
-                        Divider()
-                        Label("Tay cầm",systemImage:"gamecontroller").font(.title3.bold())
-                        NavigationLink("Gán phím và bố cục nút ảo") {
-                            PadSettings(game:game)
-                                .navigationTitle("Tay cầm")
+                VStack(spacing:12) {
+                    surface {
+                        VStack(alignment:.leading,spacing:10) {
+                            Label("Hình",systemImage:"tv").font(.headline).foregroundStyle(goldLight)
+                            HStack {
+                                Text("Độ phân giải").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Độ phân giải",selection:$quality) {
+                                    Text("Tự động").tag(0)
+                                    Text("540p").tag(540)
+                                    Text("720p").tag(720)
+                                    Text("1080p").tag(1080)
+                                }.tint(goldLight)
+                            }
+                            HStack {
+                                Text("Tốc độ hình").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Tốc độ hình",selection:$fps) {
+                                    Text("Mặc định").tag(0)
+                                    Text("30 FPS").tag(30)
+                                    Text("60 FPS").tag(60)
+                                }.tint(goldLight)
+                            }
+                            HStack {
+                                Text("Tốc độ mạng").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Tốc độ mạng",selection:$bitrate) {
+                                    Text("Tự động").tag(0)
+                                    Text("3 Mbps").tag(3)
+                                    Text("6 Mbps").tag(6)
+                                    Text("10 Mbps").tag(10)
+                                    Text("15 Mbps").tag(15)
+                                }.tint(goldLight)
+                            }
+                            HStack {
+                                Text("Độ sáng").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Độ sáng",selection:$brightness) {
+                                    Text("Gốc").tag(0)
+                                    Text("Sáng nhẹ").tag(1)
+                                    Text("Sáng hơn").tag(2)
+                                    Text("Dịu mắt").tag(3)
+                                }.tint(goldLight)
+                            }
+                            HStack {
+                                Text("Làm nét hình").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Làm nét hình",selection:$sharpen) {
+                                    Text("Tắt").tag(0)
+                                    Text("Nhẹ").tag(1)
+                                    Text("Mạnh").tag(2)
+                                }.tint(goldLight)
+                            }
+                            Toggle("Giải mã phần cứng",isOn:$hwDecode).tint(gold)
+                            Text("Hình vỡ, giật: giảm Tốc độ mạng. Sai màu, đứng hình: tắt Giải mã phần cứng.")
+                                .font(.caption).foregroundStyle(.white.opacity(0.6))
                         }
                     }
-                }
+                    surface {
+                        VStack(alignment:.leading,spacing:10) {
+                            Label("Tay cầm",systemImage:"gamecontroller").font(.headline).foregroundStyle(goldLight)
+                            HStack {
+                                Text("Độ rung").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Độ rung",selection:$vibration) {
+                                    Text("Tắt").tag(0)
+                                    Text("Nhẹ").tag(1)
+                                    Text("Thường").tag(2)
+                                    Text("Mạnh").tag(3)
+                                }.tint(goldLight)
+                            }
+                            NavigationLink {
+                                PadSettings(game:game).navigationTitle("Gán phím")
+                            } label: {
+                                HStack {
+                                    Text("Gán phím").foregroundStyle(.white)
+                                    Spacer()
+                                    Text("Mặc định").foregroundStyle(.white.opacity(0.6))
+                                    Image(systemName:"chevron.right").font(.caption).foregroundStyle(.white.opacity(0.5))
+                                }
+                            }
+                            NavigationLink {
+                                PadSettings(game:game).navigationTitle("Bố cục nút ảo")
+                            } label: {
+                                HStack {
+                                    Text("Bố cục nút ảo").foregroundStyle(.white)
+                                    Spacer()
+                                    Text("Mặc định").foregroundStyle(.white.opacity(0.6))
+                                    Image(systemName:"chevron.right").font(.caption).foregroundStyle(.white.opacity(0.5))
+                                }
+                            }
+                            HStack {
+                                Text("Cỡ nút ảo").foregroundStyle(.white)
+                                Spacer()
+                                Picker("Cỡ nút ảo",selection:$padSize) {
+                                    Text("Nhỏ").tag(0)
+                                    Text("Vừa").tag(1)
+                                    Text("Lớn").tag(2)
+                                }.tint(goldLight)
+                            }
+                            VStack(alignment:.leading,spacing:4) {
+                                HStack {
+                                    Text("Độ rõ nút ảo").foregroundStyle(.white)
+                                    Spacer()
+                                    Text("\(Int(padAlpha.rounded()))%").foregroundStyle(goldLight)
+                                }
+                                Slider(value:$padAlpha,in:10...100,step:5).tint(goldLight)
+                            }
+                        }
+                    }
+                }.padding(.top,8)
             } label: {
                 HStack {
-                    Label("Hình và tay cầm",systemImage:"slider.horizontal.3")
+                    Label("Hình và tay cầm",systemImage:"slider.horizontal.3").foregroundStyle(.white)
                     Spacer()
-                    Text(quality == 0 ? "720p" : "\(quality)p").foregroundStyle(.secondary)
-                }.padding(12).background(Color(white:0.15),in:RoundedRectangle(cornerRadius:17))
+                    Text("\(resLabel) · mạng \(netLabel)").font(.caption).foregroundStyle(.white.opacity(0.62))
+                }.padding(13).background { glassSurface(14, lit: true) }
             }
             Button {
                 startAfterSheet = true
                 panel = nil
             } label: {
                 Label("Chơi",systemImage:"gamecontroller.fill")
-                    .font(.title2.bold()).foregroundStyle(.black)
-                    .frame(maxWidth:.infinity,minHeight:56)
-                    .background(LinearGradient(colors:[Color(red:1,green:0.88,blue:0.63),Color(red:0.97,green:0.62,blue:0.34)],startPoint:.leading,endPoint:.trailing),in:Capsule())
+                    .font(.headline.bold()).foregroundStyle(ink)
+                    .frame(maxWidth:.infinity,minHeight:52)
+                    .background {
+                        ZStack(alignment:.top) {
+                            Capsule().fill(goldFill)
+                            Capsule().fill(LinearGradient(colors:[Color.white.opacity(0.28),.clear],startPoint:.top,endPoint:.center))
+                        }
+                    }
+                    .overlay(Capsule().strokeBorder(goldRim,lineWidth:1))
+                    .shadow(color:gold.opacity(0.36),radius:14,x:0,y:7)
             }.buttonStyle(.plain)
         }
     }
