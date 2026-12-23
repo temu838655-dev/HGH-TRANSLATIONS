@@ -120,7 +120,9 @@ final class GamePicker {
         controls.addView(query,new LinearLayout.LayoutParams(0,-2,1));
         offline=action("Tìm trên máy");
         offline.setOnClickListener(v->local());
-        controls.addView(offline);
+        LinearLayout.LayoutParams offLp=new LinearLayout.LayoutParams(-2,-2);
+        offLp.leftMargin=dp(8);
+        controls.addView(offline,offLp);
         body.addView(controls);
         LinearLayout navigation=new LinearLayout(owner);
         previous=action("‹ Trước");

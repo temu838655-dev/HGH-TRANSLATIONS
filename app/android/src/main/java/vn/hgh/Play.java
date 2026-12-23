@@ -82,8 +82,7 @@ public class Play extends Activity {
         bg.setColor(0xff1c1c23);bg.setCornerRadius(12*d);bg.setStroke(Math.max(1,Math.round(.75f*d)),0x26ffffff);
         Button v=new Button(this);v.setText(label);v.setAllCaps(false);
         v.setTextColor(0xfff4f2ed);v.setTextSize(14);v.setBackground(bg);v.setMinimumHeight(Math.round(46*d));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=Math.round(8*d);
-        v.setLayoutParams(lp);return v;
+        return v;
     }
     static void safeArea(View view){
         if(android.os.Build.VERSION.SDK_INT>=35){
@@ -729,7 +728,7 @@ public class Play extends Activity {
         tv.addView(tvPreview,tvplp);
 
         LinearLayout testRow=new LinearLayout(this);testRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView showTest=tool("▶  Hiển thị thử",v->{
+        TextView showTest=tool("▶  Hiển thị thử trên TV",v->{
             if(TvSender.paired())TvSender.send(this,"HGH Translator · Lucia: Đi thôi, sắp trễ rồi!");
             else Toast.makeText(this,"Ghép TV trước khi gửi thử",Toast.LENGTH_SHORT).show();
         });

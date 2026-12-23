@@ -24,6 +24,12 @@ public class SmokeTest {
     }
     org.junit.Assert.fail("Expected portrait="+portrait);
  }
+ private void openToolbarIfCollapsed(){
+    try{
+        onView(withContentDescription("Mở thanh công cụ")).check(matches(isDisplayed())).perform(click());
+        try{Thread.sleep(250);}catch(InterruptedException ignored){}
+    }catch(Throwable ignored){}
+ }
  @Test public void translationToolsWithoutPairedHost(){
     start.getScenario().onActivity(home->home.startActivity(new android.content.Intent(home,Play.class)
         .putExtra("translate",true).putExtra("host","")));
@@ -31,8 +37,8 @@ public class SmokeTest {
         onView(withText(endsWith("\n"+title))).check(matches(isDisplayed()));
     onView(withText(endsWith("\nKhung"))).perform(click());
     onView(withText("Hiển thị trên TV")).perform(click());
-    onView(withText("Hiển thị thử trên TV")).check(matches(isDisplayed()));
-    onView(withText("Xong")).perform(click());
+    onView(withText(containsString("Hiển thị thử trên TV"))).perform(scrollTo()).check(matches(isDisplayed()));
+    onView(withText(containsString("Xong"))).perform(scrollTo(),click());
     onView(withText(endsWith("\nTắt màn"))).perform(click());
     onView(withContentDescription("Chạm để bật màn hình")).perform(click());
     onView(withText(endsWith("\nChữ"))).perform(click());
@@ -63,10 +69,12 @@ public class SmokeTest {
     onView(withTagValue(is((Object)"captions"))).check(matches(withText(containsString("Nam"))));
     awaitLayout(false);
     for(String action:new String[]{"Hủy","Xong"}){
+        openToolbarIfCollapsed();
         onView(withContentDescription("Phụ đề và vùng dịch")).perform(click());
         onView(withText("Chỉnh vùng quét")).perform(click());
         onView(withText(action)).perform(click());
     }
+    openToolbarIfCollapsed();
     onView(withContentDescription("rotateGameplay")).perform(click());
     awaitLayout(true);
     // The decor can resize before WindowManager updates the visible display frame.
