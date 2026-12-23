@@ -107,8 +107,9 @@ final class Gemini {
     }
     static String translate(Context context,String line,String game,String style,java.util.List<String> recent,String destination)throws Exception{
         String title=SettingsPanel.prefs(context).getString("title."+game,game);
-        byte[] data=payload(line,title,style,SettingsPanel.prefs(context).getString("prompt."+game,""),recent,destination).toString().getBytes(StandardCharsets.UTF_8);
-        return generate(context,data,10000);
+        java.util.List<String> brief=recent!=null&&recent.size()>2?recent.subList(recent.size()-2,recent.size()):recent;
+        byte[] data=payload(line,title,style,SettingsPanel.prefs(context).getString("prompt."+game,""),brief,destination).toString().getBytes(StandardCharsets.UTF_8);
+        return generate(context,data,4500);
     }
     static JSONArray characters(Context context,String title,String platform)throws Exception{
         String prompt="Chỉ liệt kê tên nhân vật chính có lời thoại được xác nhận trong đúng trò chơi và phiên bản này. "
@@ -139,20 +140,36 @@ final class Gemini {
         String model=SettingsPanel.prefs(context).getString("geminiModel","").trim();
         return model.isEmpty()?DEFAULT_MODEL:model;
     }
+    private static byte[] withThinkingConfig(String model,byte[] data){
+        try{
+            JSONObject obj=new JSONObject(new String(data,StandardCharsets.UTF_8));
+            JSONObject cfg=obj.optJSONObject("generationConfig");
+            if(cfg==null)return data;
+            if(model.startsWith("gemini-3")){
+                cfg.put("thinkingConfig",new JSONObject().put("thinkingLevel","MINIMAL"));
+            }else if(model.startsWith("gemini-2.5")){
+                cfg.put("thinkingConfig",new JSONObject().put("thinkingBudget",0));
+            }
+            return obj.toString().getBytes(StandardCharsets.UTF_8);
+        }catch(Exception ignored){
+            return data;
+        }
+    }
     private static String generate(Context context,byte[] data,int readTimeout)throws Exception{
         String primary=selectedModel(context);
         if(!primary.matches("gemini-[a-zA-Z0-9._-]+"))throw new IOException("Chọn model Gemini trong Cách dịch");
         java.util.ArrayList<String> candidates=new java.util.ArrayList<>();
         candidates.add(primary);
         for(String fb:FALLBACK_MODELS)if(!candidates.contains(fb))candidates.add(fb);
-        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+5000L;
+        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+2500L;
         Exception last=null;
         for(String model:candidates){
+            byte[] body=withThinkingConfig(model,data);
             try{
                 return GeminiKeys.get(context).execute(credential->{
                     int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
-                    if(remaining<500)throw new java.net.SocketTimeoutException();
-                    return send(model,data,credential,Math.min(5000,remaining),Math.min(readTimeout,remaining));
+                    if(remaining<400)throw new java.net.SocketTimeoutException();
+                    return send(model,body,credential,Math.min(2500,remaining),Math.min(readTimeout,remaining));
                 });
             }catch(GeminiKeys.Refusal refusal){
                 throw refusal;

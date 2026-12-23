@@ -80,7 +80,7 @@ abstract class WebSource {
         private final Runnable tick=new Runnable(){
             @Override public void run(){
                 if(!running)return;
-                ui.postDelayed(this,400);
+                ui.postDelayed(this,200);
                 if(!seen&&!hinted&&SystemClock.elapsedRealtime()-startedAt>8000){
                     hinted=true;
                     sink.status("Chưa thấy phụ đề. Bật CC trên YouTube hoặc chọn video có phụ đề.");

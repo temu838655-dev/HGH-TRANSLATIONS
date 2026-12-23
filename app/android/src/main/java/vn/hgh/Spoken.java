@@ -18,7 +18,9 @@ final class Spoken {
     private final int contextSize;
     final String destination;
     private LiveText target;
-    private boolean sending,closed;
+    private final java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private int active;
+    private boolean closed;
     int seq;
 
     Spoken(Play owner,String game,boolean openAI){
@@ -36,30 +38,29 @@ final class Spoken {
         startPending();
     }
     private void startPending(){
-        if(sending||closed||pending==null)return;
+        if(active>=2||closed||pending==null)return;
         String line=pending;
         final String game=this.game,style=this.style;
         int current=seq;
         pending=null;
-        sending=true;
-        java.util.List<String> history=new java.util.ArrayList<>(recent);
+        java.util.List<String> history=new java.util.ArrayList<>(recent.subList(Math.max(0,recent.size()-2),recent.size()));
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         java.util.List<String> key=new java.util.ArrayList<>(history);
         key.add(game);key.add(style);key.add(prefs.getString("prompt."+game,""));
         key.add(openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
         String cached=cache.get(key);
         if(cached!=null){
-            sending=false;
             display(cached);
             return;
         }
-        new Thread(()->{
+        active++;
+        pool.execute(()->{
             String result;
             try{result=openAI?OpenAI.translate(owner.getApplicationContext(),line,game,style,history,destination):Gemini.translate(owner.getApplicationContext(),line,game,style,history,destination);}
             catch(Exception e){result=null;}
             String text=result;
             owner.runOnUiThread(()->{
-                sending=false;
+                active=Math.max(0,active-1);
                 if(closed)return;
                 if(current==seq){
                     if(text!=null){
@@ -70,7 +71,7 @@ final class Spoken {
                 }
                 startPending();
             });
-        }).start();
+        });
     }
     private void display(String text){
         if(contextSize>0){
@@ -80,7 +81,7 @@ final class Spoken {
         }
         target.display(text);
     }
-    void close(){cache.evictAll();recent.clear();closed=true;pending=null;target=null;}
+    void close(){cache.evictAll();recent.clear();closed=true;pending=null;target=null;pool.shutdownNow();}
     static MediaDataSource source(byte[] data){
             return new MediaDataSource(){
                 public long getSize(){return data.length;}

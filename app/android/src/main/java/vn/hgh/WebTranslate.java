@@ -24,12 +24,14 @@ final class WebTranslate {
     private final Context context;
     private final Output output;
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=Executors.newFixedThreadPool(2);
+    private final android.util.LruCache<String,String> cache=new android.util.LruCache<>(64);
     private String sourceLang="auto";
     private String activeModelLang="en";
     private Translator local=createLocal("en");
     private volatile boolean modelReady;
-    private boolean ai,busy,closed;
+    private boolean ai,closed;
+    private int active;
     private String pending,last;
     private int generation;
 
@@ -113,9 +115,10 @@ final class WebTranslate {
             String detected=detectLanguage(line);
             if(!detected.equals(activeModelLang))switchModel(detected);
         }
+        generation++;
         last=line;
         pending=line;
-        if(!busy)next();
+        next();
     }
 
     /** Sends the last line again, for the retry button. */
@@ -134,6 +137,7 @@ final class WebTranslate {
         closed=true;
         generation++;
         pending=null;
+        cache.evictAll();
         worker.shutdownNow();
         local.close();
     }
@@ -160,10 +164,9 @@ final class WebTranslate {
     }
 
     private void next(){
-        if(pending==null||closed)return;
+        if(pending==null||closed||active>=2)return;
         String line=pending;
         pending=null;
-        busy=true;
         int id=generation;
         SharedPreferences prefs=SettingsPanel.prefs(context);
         boolean hasGemini=Gemini.has(context);
@@ -171,26 +174,45 @@ final class WebTranslate {
         boolean hasAI=hasGemini||hasOpenAI;
         boolean preferOpenAI=prefs.getBoolean("openAI",false);
         String label=preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":"OpenAI";
+        String cacheKey=(ai||hasAI?"ai:":"ml:")+activeModelLang+":"+line;
+        String hit=cache.get(cacheKey);
+        if(hit!=null){
+            output.show(line,hit,true);
+            return;
+        }
         if(ai||(hasAI&&!modelReady)){
             String game=prefs.getString("game","default");
             String style=prefs.getString("style."+game,"natural");
+            active++;
             worker.execute(()->{
                 String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
-                ui.post(()->aiDone(id,line,translated,label));
+                ui.post(()->{
+                    active=Math.max(0,active-1);
+                    if(translated!=null)cache.put(cacheKey,translated);
+                    aiDone(id,line,translated,label);
+                });
             });
         }else{
+            active++;
             local.translate(line).addOnCompleteListener(task->{
                 if(task.isSuccessful()){
                     modelReady=true;
+                    active=Math.max(0,active-1);
+                    cache.put(cacheKey,task.getResult());
                     finish(id,line,task.getResult(),false,label);
                 }else if(hasAI){
                     String game=prefs.getString("game","default");
                     String style=prefs.getString("style."+game,"natural");
                     worker.execute(()->{
                         String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
-                        ui.post(()->finish(id,line,translated,translated==null,label));
+                        ui.post(()->{
+                            active=Math.max(0,active-1);
+                            if(translated!=null)cache.put(cacheKey,translated);
+                            finish(id,line,translated,translated==null,label);
+                        });
                     });
                 }else{
+                    active=Math.max(0,active-1);
                     finish(id,line,null,false,label);
                 }
             });
@@ -200,6 +222,7 @@ final class WebTranslate {
     private void aiDone(int id,String line,String result,String label){
         if(closed)return;
         if(result!=null){finish(id,line,result,false,label);return;}
+        if(id!=generation){next();return;}
         local.translate(line).addOnCompleteListener(task->{
             if(task.isSuccessful()){
                 modelReady=true;
@@ -209,7 +232,6 @@ final class WebTranslate {
     }
 
     private void finish(int id,String line,String result,boolean aiFailed,String label){
-        busy=false;
         if(closed)return;
         if(id==generation){
             if(result!=null){

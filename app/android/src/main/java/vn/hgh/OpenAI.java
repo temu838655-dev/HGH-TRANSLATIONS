@@ -16,15 +16,15 @@ import org.json.JSONObject;
 final class OpenAI {
     private static final String BASE="https://api.openai.com/v1/";
     private static String request(Context context,byte[] data)throws Exception{
-        long deadline=SystemClock.elapsedRealtime()+(data==null?12000:15000);
+        long deadline=SystemClock.elapsedRealtime()+(data==null?10000:5500);
         return GeminiKeys.openAI(context).execute(credential->{
             int left=(int)(deadline-SystemClock.elapsedRealtime());
-            if(left<500)throw new java.net.SocketTimeoutException();
+            if(left<400)throw new java.net.SocketTimeoutException();
             HttpsURLConnection conn=(HttpsURLConnection)new URL(BASE+(data==null?"models":"responses")).openConnection();
             try{
                 conn.setInstanceFollowRedirects(false);
                 conn.setUseCaches(false);
-                conn.setConnectTimeout(Math.min(5000,left));
+                conn.setConnectTimeout(Math.min(2500,left));
                 conn.setReadTimeout(left);
                 conn.setRequestProperty("Authorization","Bearer "+credential);
                 if(data!=null){
@@ -78,8 +78,8 @@ final class OpenAI {
         if(value.isEmpty()||value.length()>4096)throw new IOException();
         return value;
     }
-    static final String DEFAULT_MODEL="gpt-5-mini";
-    private static final String[] FALLBACK_MODELS={"gpt-5-mini","gpt-4.1-mini","gpt-4o-mini"};
+    static final String DEFAULT_MODEL="gpt-4.1-mini";
+    private static final String[] FALLBACK_MODELS={"gpt-4.1-mini","gpt-4o-mini","gpt-5-mini"};
     static String selectedModel(Context context){
         String model=SettingsPanel.prefs(context).getString("openAIModel","").trim();
         return model.isEmpty()?DEFAULT_MODEL:model;
@@ -87,7 +87,8 @@ final class OpenAI {
     static boolean has(Context context){return GeminiKeys.openAI(context).has();}
     static String translate(Context context,String line,String game,String style,List<String> history,String destination)throws Exception{
         SharedPreferences p=SettingsPanel.prefs(context);
-        JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),history,destination);
+        List<String> brief=history!=null&&history.size()>2?history.subList(history.size()-2,history.size()):history;
+        JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),brief,destination);
         String primary=selectedModel(context);
         java.util.ArrayList<String> candidates=new java.util.ArrayList<>();
         candidates.add(primary);
@@ -96,6 +97,9 @@ final class OpenAI {
         for(String model:candidates){
             try{
                 JSONObject body=payload(model,prompt);
+                if(model.startsWith("gpt-5")){
+                    body.put("reasoning",new JSONObject().put("effort","minimal"));
+                }
                 return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8))));
             }catch(GeminiKeys.Refusal refusal){
                 throw refusal;

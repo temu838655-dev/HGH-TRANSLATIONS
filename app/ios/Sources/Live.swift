@@ -280,14 +280,14 @@ import Translation
             guard id == seq, tag == epoch, !Task.isCancelled else { return }
             defer { if tag == epoch && id == seq { request = nil } }
             do {
-                let history = Array(recent.suffix(contextSize))
+                let history = Array(recent.suffix(2))
                 let model = PersonalGemini.selectedModel(openAI:openAI)
                 let key = [openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
                 let answer: String
                 if let stored = answers[key] {
                     answer = stored
                 } else {
-                    try await Task.sleep(nanoseconds: 90_000_000)
+                    try await Task.sleep(nanoseconds: 20_000_000)
                     answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI,destination:destination)
                     guard id == seq, tag == epoch, !Task.isCancelled else { return }
                     if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
