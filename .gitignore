@@ -14,3 +14,4 @@ sample.h264
 app/ios/device/
 
 app/mobile-assets/
+app/android/libs/*.aar

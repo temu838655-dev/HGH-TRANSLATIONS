@@ -10,6 +10,7 @@ dependencies {
  for (script in ['japanese','chinese','korean']) {
   implementation "com.google.mlkit:text-recognition-${script}:16.0.1"
  }
+ implementation fileTree(dir: 'libs', include: ['*.aar'])
 }
 def xboxClientId = providers.gradleProperty("XBOX_CLIENT_ID").orElse(providers.environmentVariable("XBOX_CLIENT_ID")).getOrElse("").trim()
 if (xboxClientId && !(xboxClientId ==~ /(?i)[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}/)) {

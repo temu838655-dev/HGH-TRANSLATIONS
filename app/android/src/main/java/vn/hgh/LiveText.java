@@ -155,21 +155,55 @@ final class LiveText implements Runnable {
         stopSpeech();speaking=true;
         int ticket=utterance;
         int engine=OfflineSpeech.selectedEngine(activity);
+        boolean autoEmotion=SettingsPanel.prefs(activity).getBoolean("emotion",true);
+        EmotionTone tone=autoEmotion?EmotionTone.detect(text,original):EmotionTone.NEUTRAL;
+        float remoteRate=EmotionTone.clamp(rate*tone.rateMul,0.65f,2.0f);
+        Runnable fallback=()->{
+            if(ticket!=utterance||closed)return;
+            stopSpeech();
+            speaking=true;systemLine(text,original,rate);
+        };
+        if(engine==OfflineSpeech.ENGINE_SHERPA&&SherpaRuntime.ready(activity)){
+            speech.execute(()->{
+                if(ticket!=utterance)return;
+                try{
+                    String phrase=CharacterSpeech.words(text);
+                    String cacheKey="sherpa\n"+remoteRate+"\n"+phrase;
+                    byte[] cached=clips.get(cacheKey);
+                    byte[] wav=cached!=null?cached:SherpaRuntime.synthesize(activity,phrase,remoteRate);
+                    if(ticket!=utterance)return;
+                    if(wav==null||wav.length<44){ui.post(fallback);return;}
+                    if(cached==null)clips.put(cacheKey,wav);
+                    ui.post(()->{
+                        if(ticket!=utterance||closed)return;
+                        try{
+                            player=new android.media.MediaPlayer();
+                            player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build());
+                            player.setDataSource(Spoken.source(wav));
+                            player.setOnPreparedListener(p->{
+                                if(ticket!=utterance||p!=player)return;
+                                activity.duck=true;
+                                try{CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
+                            });
+                            player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
+                            player.setOnCompletionListener(p->{if(ticket==utterance){stopSpeech();finished(utterance);}});
+                            player.prepareAsync();
+                        }catch(Exception e){fallback.run();}
+                    });
+                }catch(Exception e){ui.post(fallback);}
+            });
+            return;
+        }
         int index=activity.speaker.getSelectedItemPosition();
         if(engine!=OfflineSpeech.ENGINE_VIENEU||index<=0||ViNeu.url(activity).isEmpty()){
             systemLine(text,original,rate);
             return;
         }
         String voice=CharacterSpeech.remoteVoice(activity,text,original,index);
-        boolean autoEmotion=SettingsPanel.prefs(activity).getBoolean("emotion",true);
-        EmotionTone tone=autoEmotion?EmotionTone.detect(text,original):EmotionTone.NEUTRAL;
-        float remoteRate=EmotionTone.clamp(rate*tone.rateMul,0.65f,2.0f);
         String emotionCode=tone.code;
-        Runnable fallback=()->{
-            if(ticket!=utterance||closed)return;
-            stopSpeech();
-            speaking=true;systemLine(text,original,rate);
-        };
         ui.postDelayed(fallback,800);
         speech.execute(()->{
             if(ticket!=utterance)return;

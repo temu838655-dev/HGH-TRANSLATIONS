@@ -61,6 +61,8 @@ final class OfflineSpeech {
 
     static final String MODEL_BASE_URL =
         "https://huggingface.co/csukuangfj/vits-piper-vi_VN-vais1000-medium/resolve/main/";
+    static final String ESPEAK_ZIP_URL =
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.zip";
     static final String MODEL_NAME = "vits-piper-vi_VN-vais1000-medium (~63 MB)";
     private static final String[][] MODEL_FILES = {
         {"tokens.txt", "tokens.txt"},
@@ -70,6 +72,11 @@ final class OfflineSpeech {
 
     static File modelDir(Context context) {
         return new File(context.getFilesDir(), "sherpa-onnx");
+    }
+
+    static boolean hasEspeakData(Context context) {
+        File data = new File(modelDir(context), "espeak-ng-data");
+        return data.isDirectory() && new File(data, "phontab").isFile();
     }
 
     static boolean hasSherpaModel(Context context) {
@@ -83,6 +90,56 @@ final class OfflineSpeech {
         File dir = modelDir(context);
         File onnx = new File(dir, "model.onnx");
         return onnx.isFile() ? onnx.length() : 0L;
+    }
+
+    private static java.net.HttpURLConnection openWithRedirects(String urlStr) throws java.io.IOException {
+        int redirects = 0;
+        while (true) {
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setRequestProperty("User-Agent", "HGH");
+            int code = conn.getResponseCode();
+            if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && redirects < 6) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.isEmpty()) throw new java.io.IOException("Redirect thiếu địa chỉ");
+                urlStr = loc;
+                redirects++;
+                continue;
+            }
+            if (code < 200 || code >= 300) {
+                conn.disconnect();
+                throw new java.io.IOException("HTTP " + code);
+            }
+            return conn;
+        }
+    }
+
+    private static void unzipEspeak(File zipFile, File destDir) throws java.io.IOException {
+        String basePath = destDir.getCanonicalPath() + File.separator;
+        byte[] buf = new byte[16384];
+        try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(new java.io.FileInputStream(zipFile))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                File out = new File(destDir, entry.getName());
+                if (!out.getCanonicalPath().startsWith(basePath)) {
+                    throw new java.io.IOException("Đường dẫn nén không hợp lệ");
+                }
+                if (entry.isDirectory()) {
+                    out.mkdirs();
+                } else {
+                    File parent = out.getParentFile();
+                    if (parent != null) parent.mkdirs();
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                        int n;
+                        while ((n = zis.read(buf)) != -1) fos.write(buf, 0, n);
+                    }
+                }
+                zis.closeEntry();
+            }
+        }
     }
 
     static void downloadModel(Context context, DownloadCallback cb) {
@@ -100,30 +157,7 @@ final class OfflineSpeech {
                 cb.onProgress("Đang tải " + localName + "...");
                 java.net.HttpURLConnection conn = null;
                 try {
-                    String urlStr = MODEL_BASE_URL + remoteName;
-                    int redirects = 0;
-                    while (true) {
-                        conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
-                        conn.setInstanceFollowRedirects(true);
-                        conn.setConnectTimeout(15000);
-                        conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "HGH");
-                        int code = conn.getResponseCode();
-                        if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && redirects < 6) {
-                            String loc = conn.getHeaderField("Location");
-                            conn.disconnect();
-                            if (loc == null || loc.isEmpty()) {
-                                throw new java.io.IOException("Redirect thiếu địa chỉ cho " + localName);
-                            }
-                            urlStr = loc;
-                            redirects++;
-                            continue;
-                        }
-                        if (code < 200 || code >= 300) {
-                            throw new java.io.IOException("HTTP " + code + " khi tải " + localName);
-                        }
-                        break;
-                    }
+                    conn = openWithRedirects(MODEL_BASE_URL + remoteName);
                     long total = conn.getContentLengthLong();
                     long done = 0L;
                     int lastPct = -1;
@@ -163,7 +197,30 @@ final class OfflineSpeech {
                     if (conn != null) conn.disconnect();
                 }
             }
-            cb.onDone(true, "Đã nạp đủ model.onnx, tokens.txt & model.onnx.json (" + (modelBytes(context) / (1024 * 1024)) + " MB).");
+            if (!hasEspeakData(context)) {
+                File zipPart = new File(dir, "espeak-ng-data.zip.part");
+                java.net.HttpURLConnection conn = null;
+                try {
+                    cb.onProgress("Đang tải dữ liệu phiên âm espeak-ng-data.zip...");
+                    conn = openWithRedirects(ESPEAK_ZIP_URL);
+                    byte[] buf = new byte[32768];
+                    try (java.io.InputStream in = conn.getInputStream();
+                         java.io.FileOutputStream out = new java.io.FileOutputStream(zipPart)) {
+                        int n;
+                        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                        out.flush();
+                    }
+                    cb.onProgress("Đang giải nén espeak-ng-data...");
+                    unzipEspeak(zipPart, dir);
+                } catch (Exception e) {
+                    cb.onDone(false, "Lỗi tải/giải nén espeak-ng-data: " + e.getMessage());
+                    return;
+                } finally {
+                    if (conn != null) conn.disconnect();
+                    if (zipPart.exists()) zipPart.delete();
+                }
+            }
+            cb.onDone(true, "Đã nạp đủ model.onnx, tokens.txt, model.onnx.json & espeak-ng-data (" + (modelBytes(context) / (1024 * 1024)) + " MB).");
         }, "sherpa-model-dl").start();
     }
 
@@ -191,13 +248,19 @@ final class OfflineSpeech {
         int engine = selectedEngine(context);
         if (engine == ENGINE_VIENEU) {
             return ViNeu.url(context).isEmpty()
-                ? "VieNeu đã bật · chưa nhập URL (đang dùng dự phòng vi-VN)"
-                : "VieNeu v3 Nano/Turbo đang bật";
+                ? "VieNeu / Edge-TTS đã bật · chưa nhập URL (đang dùng dự phòng vi-VN)"
+                : "VieNeu v3 / Edge-TTS đang bật";
         }
         if (engine == ENGINE_SHERPA) {
-            return hasSherpaModel(context)
-                ? "Sherpa-ONNX: đã nạp đầy đủ (" + (modelBytes(context) / (1024 * 1024)) + " MB) · " + selectedSherpaVoice(context)
-                : "Sherpa-ONNX: chưa tải model · " + selectedSherpaVoice(context) + " (tự dùng dự phòng vi-VN)";
+            boolean hasModel = hasSherpaModel(context);
+            boolean hasNative = SherpaRuntime.isAvailable();
+            if (hasModel && hasNative) {
+                return "Sherpa-ONNX NATIVE đang chạy offline (" + (modelBytes(context) / (1024 * 1024)) + " MB) · " + selectedSherpaVoice(context);
+            }
+            if (hasModel) {
+                return "Sherpa-ONNX: đã nạp model (" + (modelBytes(context) / (1024 * 1024)) + " MB) · chờ runtime native";
+            }
+            return "Sherpa-ONNX: chưa tải model · " + selectedSherpaVoice(context) + " (tự dùng dự phòng vi-VN)";
         }
         return "Đang dùng giọng hệ thống (vi-VN)";
     }

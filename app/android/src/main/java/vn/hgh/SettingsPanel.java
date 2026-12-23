@@ -16,10 +16,12 @@ final class SettingsPanel {
     // Selections are saved by position: only append, and keep PITCH the same length.
     static final String[] VOICES={"Giọng hệ thống","Bắc · Minh Quân","Bắc · Mai Anh","Trung · Quang Sơn","Trung · Ngọc Trân","Nam · Adam","Nam · Kim Thanh",
         "Bắc · Anh Khôi","Bắc · Minh Đức","Bắc · Mạnh Dũng","Bắc · Ngọc Huyền","Bắc · Ngọc Linh","Bắc · Phạm Tuyên","Bắc · Quỳnh Anh","Bắc · Thanh Bình","Bắc · Trúc Ly","Bắc · Xuân Vĩnh","Bắc · Đoan Trang",
-        "Nam · Minh Triết","Nam · Mỹ Duyên","Nam · Thái Sơn","Nam · Thùy Dung","Nam · Thục Đoan","Nam · Đức Trí"};
+        "Nam · Minh Triết","Nam · Mỹ Duyên","Nam · Thái Sơn","Nam · Thùy Dung","Nam · Thục Đoan","Nam · Đức Trí",
+        "Edge Neural · vi-VN-HoaiMyNeural","Edge Neural · vi-VN-NamMinhNeural"};
     static final float[] PITCH={1f,.90f,1.08f,.96f,1.15f,.84f,1.03f,
         .93f,.88f,.86f,1.10f,1.06f,.91f,1.12f,.95f,1.14f,.98f,1.05f,
-        .89f,1.09f,.92f,1.07f,1.13f,.87f};
+        .89f,1.09f,.92f,1.07f,1.13f,.87f,
+        1.08f,.88f};
     private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","siblings","gritty","western","podcast","narration","news","study","humorous","custom"};
     private static final int GOLD=0xffd9b675, INK=0xff09090c, SURFACE=0xff141419, BORDER=0x26ffffff, WHITE=0xfff4f2ed, SUB=0xff9b9a9f;
     private final Activity owner;
@@ -538,7 +540,7 @@ final class SettingsPanel {
         });
         card("VINEU · TÙY CHỌN");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        help("Khi chọn giọng ViNeu, ứng dụng gửi câu tiếng Việt và tên giọng tới địa chỉ đã lưu. Chỉ dùng dịch vụ bạn tin cậy. Hỗ trợ API tương thích OpenAI trả WAV, model vieneu-v3-turbo.");
+        help("Khi chọn giọng ViNeu / Edge Neural, ứng dụng gửi câu tiếng Việt và tên giọng tới địa chỉ đã lưu. Hỗ trợ API tương thích OpenAI /v1/audio/speech trả WAV (VieNeu-TTS v3 Turbo hoặc self-host travisvn/openai-edge-tts với giọng vi-VN-HoaiMyNeural, vi-VN-NamMinhNeural). Chỉ dùng dịch vụ bạn tin cậy.");
         EditText url=new EditText(owner);url.setHint("https://…/v1/audio/speech");url.setSingleLine(true);
         url.setText(ViNeu.url(owner));group.addView(url);
         EditText code=new EditText(owner);code.setInputType(129);code.setSingleLine(true);code.setSaveEnabled(false);
@@ -566,12 +568,39 @@ final class SettingsPanel {
         action("▶   Nghe thử",()->{
             int ticket=++generation;
             if(sample!=null){sample.release();sample=null;}
+            String sampleText="Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!";
+            int engine=OfflineSpeech.selectedEngine(owner);
+            if(engine==OfflineSpeech.ENGINE_SHERPA&&SherpaRuntime.ready(owner)){
+                toast("Đang tổng hợp Sherpa-ONNX…");
+                new Thread(()->{
+                    byte[] data=SherpaRuntime.synthesize(owner,sampleText,p.getFloat("speed",1f));
+                    owner.runOnUiThread(()->{
+                        if(ticket!=generation||!sheet.isShowing())return;
+                        if(data==null||data.length<44){
+                            toast("Sherpa chưa phát được · dùng giọng hệ thống");
+                            if(preview!=null)preview.shutdown();
+                            preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
+                                if(ticket!=generation||preview==null||!sheet.isShowing())return;
+                                if(result!=0||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Thiết bị chưa có giọng Việt");return;}
+                                CharacterSpeech.speak(owner,preview,sampleText,"","preview",p.getFloat("speed",1f));
+                            }));
+                            return;
+                        }
+                        try{
+                            sample=new android.media.MediaPlayer();sample.setDataSource(Spoken.source(data));
+                            sample.setOnPreparedListener(player->{if(ticket==generation){CharacterSpeech.volume(owner,player);player.start();}});
+                            sample.prepareAsync();
+                        }catch(Exception ex){toast("Không phát được giọng mẫu Sherpa");}
+                    });
+                }).start();
+                return;
+            }
             int index=p.getInt("speaker",0);
-            if(index>0&&!ViNeu.url(owner).isEmpty()){
+            if(engine==OfflineSpeech.ENGINE_VIENEU&&index>0&&!ViNeu.url(owner).isEmpty()){
                 toast("Đang tải giọng mẫu…");
                 new Thread(()->{
                     try{
-                        byte[] data=ViNeu.render(owner,"Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!",
+                        byte[] data=ViNeu.render(owner,sampleText,
                                 VOICES[index].split(" · ")[1],p.getFloat("speed",1f));
                         owner.runOnUiThread(()->{
                             if(ticket!=generation||!sheet.isShowing())return;
@@ -585,12 +614,12 @@ final class SettingsPanel {
                 }).start();
                 return;
             }
-            if(index>0)toast("Chưa cấu hình ViNeu · dùng giọng hệ thống");
+            if(index>0&&engine==OfflineSpeech.ENGINE_VIENEU)toast("Chưa cấu hình ViNeu · dùng giọng hệ thống");
             if(preview!=null)preview.shutdown();
             preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
                 if(ticket!=generation||preview==null||!sheet.isShowing())return;
                 if(result!=0||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Thiết bị chưa có giọng Việt");return;}
-                CharacterSpeech.speak(owner,preview,"Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!","","preview",p.getFloat("speed",1f));
+                CharacterSpeech.speak(owner,preview,sampleText,"","preview",p.getFloat("speed",1f));
             }));
         });
     }

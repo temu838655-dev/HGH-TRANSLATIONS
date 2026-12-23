@@ -113,6 +113,17 @@ jobs:
           else
             echo "Microsoft application ID configured"
           fi
+      - name: Cache Sherpa-ONNX Android AAR
+        id: sherpaaar
+        uses: actions/cache@v4
+        with:
+          path: app/android/libs/sherpa-onnx.aar
+          key: sherpa-onnx-aar-2.0.3
+      - name: Download Sherpa-ONNX Android AAR
+        if: steps.sherpaaar.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p app/android/libs
+          curl -fSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar" -o app/android/libs/sherpa-onnx.aar
       - run: gradle -p app/android testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
