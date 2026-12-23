@@ -102,6 +102,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     @State private var preview = AVSpeechSynthesizer()
     @State private var player: AVAudioPlayer?
     @State private var previewing = false
+    @State private var downloadingModel = false
+    @State private var modelProgress = ""
     private let gold = Color(red:1,green:0.79,blue:0.42)
     private var saved: [String] { ["default"] + (UserDefaults.standard.stringArray(forKey:"hgh.profiles") ?? []) }
 
@@ -397,7 +399,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     Text("Bật ViNeu bên dưới để đọc bằng giọng đã chọn.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Section("AI Offline · Sherpa-ONNX & VieNeu") {
+            Section("Bộ máy giọng đọc ưu tiên") {
                 Picker("Bộ máy giọng đọc", selection: Binding(
                     get: { UserDefaults.standard.integer(forKey: OfflineSpeech.engineKey) },
                     set: { UserDefaults.standard.set($0, forKey: OfflineSpeech.engineKey) }
@@ -408,6 +410,75 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 }
                 Text(OfflineSpeech.statusSummary(engine: UserDefaults.standard.integer(forKey: OfflineSpeech.engineKey)))
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Giọng Sherpa-ONNX (3 miền Việt Nam)") {
+                Picker("Vùng miền", selection: Binding(
+                    get: { UserDefaults.standard.integer(forKey: OfflineSpeech.sherpaRegionKey) },
+                    set: { UserDefaults.standard.set($0, forKey: OfflineSpeech.sherpaRegionKey) }
+                )) {
+                    ForEach(0..<OfflineSpeech.regions.count, id: \.self) { i in
+                        Text(OfflineSpeech.regions[i]).tag(i)
+                    }
+                }.pickerStyle(.segmented)
+                let sReg = UserDefaults.standard.integer(forKey: OfflineSpeech.sherpaRegionKey)
+                let sList = OfflineSpeech.filter(OfflineSpeech.sherpaVoices, region: sReg)
+                Picker("Giọng nhân vật (Sherpa)", selection: Binding(
+                    get: {
+                        let raw = UserDefaults.standard.integer(forKey: OfflineSpeech.sherpaVoiceKey)
+                        return max(0, min(OfflineSpeech.sherpaVoices.count - 1, raw))
+                    },
+                    set: { UserDefaults.standard.set($0, forKey: OfflineSpeech.sherpaVoiceKey) }
+                )) {
+                    ForEach(sList, id: \.self) { name in
+                        if let idx = OfflineSpeech.sherpaVoices.firstIndex(of: name) {
+                            Text(name).tag(idx)
+                        }
+                    }
+                }
+                Button(downloadingModel
+                       ? "Đang tải model…"
+                       : (OfflineSpeech.hasSherpaModel ? "Tải lại model Sherpa-ONNX (~63 MB)" : "Tải model Sherpa-ONNX đầy đủ (~63 MB)")) {
+                    guard !downloadingModel else { return }
+                    downloadingModel = true
+                    modelProgress = "Đang kết nối tải vits-piper-vi_VN-vais1000-medium…"
+                    Task {
+                        let result = await OfflineSpeech.downloadModel { msg in
+                            Task { @MainActor in modelProgress = msg }
+                        }
+                        await MainActor.run {
+                            downloadingModel = false
+                            modelProgress = (result.ok ? "✓ " : "✕ ") + result.message
+                        }
+                    }
+                }.disabled(downloadingModel)
+                if !modelProgress.isEmpty {
+                    Text(modelProgress).font(.footnote).foregroundStyle(.secondary)
+                } else if OfflineSpeech.hasSherpaModel {
+                    Text("✓ Đã nạp đầy đủ (\(OfflineSpeech.modelBytes / (1024 * 1024)) MB) tại Documents/sherpa-onnx.")
+                        .font(.footnote).foregroundStyle(.green)
+                } else {
+                    Text("Gồm model.onnx (63 MB), tokens.txt & model.onnx.json chính thức từ k2-fsa. Khi bản build chưa gắn XCFramework sherpa-onnx, app tự đọc bằng giọng hệ thống vi-VN.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Section("Giọng VieNeu v3 (Tên nhân vật & 3 miền)") {
+                Picker("Vùng miền", selection: Binding(
+                    get: { UserDefaults.standard.integer(forKey: OfflineSpeech.vieneuRegionKey) },
+                    set: { UserDefaults.standard.set($0, forKey: OfflineSpeech.vieneuRegionKey) }
+                )) {
+                    ForEach(0..<OfflineSpeech.regions.count, id: \.self) { i in
+                        Text(OfflineSpeech.regions[i]).tag(i)
+                    }
+                }.pickerStyle(.segmented)
+                let vReg = UserDefaults.standard.integer(forKey: OfflineSpeech.vieneuRegionKey)
+                let vList = OfflineSpeech.filter(Array(live.names.dropFirst()), region: vReg)
+                Picker("Giọng nhân vật (VieNeu)", selection: $voice) {
+                    ForEach(vList, id: \.self) { name in
+                        if let idx = live.names.firstIndex(of: name) {
+                            Text(name).tag(idx)
+                        }
+                    }
+                }
             }
             Section {
                 Text(String(format:"Tốc độ đọc · %.1f×",speed))

@@ -403,9 +403,8 @@ final class SettingsPanel {
         toggle("Bỏ câu cũ, đọc câu mới ngay","interruptSpeech",true);
         toggle("Đổi ngữ điệu theo dấu câu","emotion",false);
         help("Khi tắt ưu tiên câu mới, Remote Play đọc hết câu đang phát và giữ tối đa hai câu chờ mới nhất. Giọng hệ thống đổi cao độ khi gặp dấu hỏi hoặc chấm than.");
-        card("AI OFFLINE · SHERPA-ONNX & VINEU");
-        help("Đã tích hợp bộ chọn engine giọng đọc: ưu tiên Sherpa-ONNX / Piper tiếng Việt offline (Android & iOS), hỗ trợ bật trực tiếp VieNeu v3 Nano/Turbo và tự dự phòng sang giọng hệ thống vi-VN khi cần.");
-        String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt (ưu tiên)","VieNeu v3 Nano/Turbo","Giọng hệ thống (vi-VN)"};
+        card("BỘ MÁY GIỌNG ĐỌC ƯU TIÊN");
+        String[] offlineLabels={"Sherpa-ONNX / Piper tiếng Việt","VieNeu v3 Nano/Turbo","Giọng hệ thống (vi-VN)"};
         int curEngine=OfflineSpeech.selectedEngine(owner);
         TextView benchStatus=label("● "+OfflineSpeech.statusSummary(owner),13,0xff34c77b);
         choose(offlineLabels,curEngine,idx->{
@@ -413,6 +412,77 @@ final class SettingsPanel {
             benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
         });
         group.addView(benchStatus);
+
+        card("GIỌNG SHERPA-ONNX (PIPER TIẾNG VIỆT · 3 MIỀN)");
+        help("Chọn vùng miền và tên nhân vật cho giọng đọc offline Sherpa-ONNX.");
+        int sherpaReg=Math.max(0,Math.min(3,p.getInt("sherpaRegion",0)));
+        String[] sherpaCurList=OfflineSpeech.filterByRegion(OfflineSpeech.SHERPA_VOICES,sherpaReg);
+        Spinner sherpaVoiceSpinner=choose(sherpaCurList,OfflineSpeech.indexOf(sherpaCurList,OfflineSpeech.selectedSherpaVoice(owner)),idx->{
+            String[] activeList=OfflineSpeech.filterByRegion(OfflineSpeech.SHERPA_VOICES,p.getInt("sherpaRegion",0));
+            if(idx>=0&&idx<activeList.length){
+                int global=OfflineSpeech.indexOf(OfflineSpeech.SHERPA_VOICES,activeList[idx]);
+                p.edit().putInt("sherpaVoice",global).apply();
+                benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
+            }
+        });
+        choose(OfflineSpeech.REGIONS,sherpaReg,reg->{
+            p.edit().putInt("sherpaRegion",reg).apply();
+            String[] list=OfflineSpeech.filterByRegion(OfflineSpeech.SHERPA_VOICES,reg);
+            sherpaVoiceSpinner.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,list));
+            sherpaVoiceSpinner.setSelection(OfflineSpeech.indexOf(list,OfflineSpeech.selectedSherpaVoice(owner)));
+        });
+        TextView modelDlStatus=label(
+            OfflineSpeech.hasSherpaModel(owner)
+                ?"✓ Đã có đầy đủ file model ("+(OfflineSpeech.modelBytes(owner)/(1024*1024))+" MB) tại filesDir/sherpa-onnx"
+                :"Chưa nạp file model đầy đủ (vits-piper-vi_VN-vais1000-medium, ~63 MB)",
+            12, OfflineSpeech.hasSherpaModel(owner)?0xff34c77b:0xffc8c0b4);
+        group.addView(modelDlStatus);
+        TextView dlBtn=label(OfflineSpeech.hasSherpaModel(owner)?"Tải lại model Sherpa-ONNX (~63 MB)":"Tải model Sherpa-ONNX đầy đủ (~63 MB)",15,GOLD);
+        dlBtn.setGravity(Gravity.CENTER_VERTICAL);dlBtn.setMinHeight(dp(48));group.addView(dlBtn);
+        dlBtn.setOnClickListener(v->{
+            dlBtn.setEnabled(false);
+            dlBtn.setAlpha(0.5f);
+            modelDlStatus.setText("Đang kết nối tải vits-piper-vi_VN-vais1000-medium...");
+            OfflineSpeech.downloadModel(owner,new OfflineSpeech.DownloadCallback(){
+                @Override public void onProgress(String msg){
+                    owner.runOnUiThread(()->{ if(sheet.isShowing()) modelDlStatus.setText(msg); });
+                }
+                @Override public void onDone(boolean ok,String msg){
+                    owner.runOnUiThread(()->{
+                        if(!sheet.isShowing())return;
+                        dlBtn.setEnabled(true);
+                        dlBtn.setAlpha(1f);
+                        dlBtn.setText(OfflineSpeech.hasSherpaModel(owner)?"Tải lại model Sherpa-ONNX (~63 MB)":"Tải model Sherpa-ONNX đầy đủ (~63 MB)");
+                        modelDlStatus.setText((ok?"✓ ":"✕ ")+msg);
+                        modelDlStatus.setTextColor(ok?0xff34c77b:0xffff6b6b);
+                        benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
+                        toast(msg);
+                    });
+                }
+            });
+        });
+        help("Gồm model.onnx (63 MB), tokens.txt & model.onnx.json chính thức từ k2-fsa. Trong lúc bản build chưa gắn runtime native sherpa-onnx.aar, app tự đọc bằng giọng hệ thống vi-VN để luôn ổn định.");
+
+        card("GIỌNG VINEU V3 (TÊN NHÂN VẬT · 3 MIỀN)");
+        help("Lọc tên nhân vật theo 3 miền Bắc / Trung / Nam cho giọng VieNeu v3 Nano/Turbo.");
+        String[] allViNeu=Arrays.copyOfRange(VOICES,1,VOICES.length);
+        int vnReg=Math.max(0,Math.min(3,p.getInt("vieneuRegion",0)));
+        String[] vnList=OfflineSpeech.filterByRegion(allViNeu,vnReg);
+        String curVnName=allViNeu[Math.max(0,Math.min(allViNeu.length-1,p.getInt("speaker",1)-1))];
+        Spinner vnVoiceSpinner=choose(vnList,OfflineSpeech.indexOf(vnList,curVnName),idx->{
+            String[] activeList=OfflineSpeech.filterByRegion(allViNeu,p.getInt("vieneuRegion",0));
+            if(idx>=0&&idx<activeList.length){
+                int global=OfflineSpeech.indexOf(allViNeu,activeList[idx])+1;
+                p.edit().putInt("speaker",global).apply();
+            }
+        });
+        choose(OfflineSpeech.REGIONS,vnReg,reg->{
+            p.edit().putInt("vieneuRegion",reg).apply();
+            String[] list=OfflineSpeech.filterByRegion(allViNeu,reg);
+            vnVoiceSpinner.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,list));
+            String current=allViNeu[Math.max(0,Math.min(allViNeu.length-1,p.getInt("speaker",1)-1))];
+            vnVoiceSpinner.setSelection(OfflineSpeech.indexOf(list,current));
+        });
         action("Đo thử độ trễ câu đầu & RAM",()->{
             Runtime rt=Runtime.getRuntime();
             long memBefore=(rt.totalMemory()-rt.freeMemory())/(1024*1024);
@@ -539,7 +609,9 @@ final class SettingsPanel {
         try{saved=new JSONObject(p.getString(key,"{}"));local=new JSONObject(p.getString(localKey,"{}"));}
         catch(Exception e){help("Không đọc được cấu hình giọng.");return;}
         EditText actor=new EditText(owner);actor.setHint("Tên nhân vật");actor.setSingleLine(true);group.addView(actor);
-        help("Giọng ViNeu trực tiếp");
+        help("Giọng Sherpa-ONNX (3 miền Việt Nam)");
+        Spinner sherpaCast=choose(OfflineSpeech.SHERPA_VOICES,OfflineSpeech.indexOf(OfflineSpeech.SHERPA_VOICES,OfflineSpeech.selectedSherpaVoice(owner)),n->{});
+        help("Giọng ViNeu v3 trực tiếp (tên nhân vật & 3 miền)");
         Spinner voices=choose(Arrays.copyOfRange(VOICES,1,VOICES.length),0,n->{});
         help("Giọng tiếng Việt trên thiết bị");
         Spinner installed=choose(new String[]{"Tự động"},0,n->{});
@@ -580,6 +652,7 @@ final class SettingsPanel {
             try{
                 saved.put(name,voices.getSelectedItem().toString().split(" · ")[1]);
                 local.put(name,new JSONObject().put("pitch",pitch.getProgress()+70)
+                    .put("sherpa",sherpaCast.getSelectedItem().toString())
                     .put("voice",installed.getSelectedItemPosition()>0?installed.getSelectedItem().toString():""));
             }catch(Exception e){return;}
             p.edit().putString(key,saved.toString()).putString(localKey,local.toString()).apply();sheet.dismiss();show(owner,"cast");
