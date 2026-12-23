@@ -221,6 +221,7 @@ final class SettingsPanel {
             list.setEnabled(false);
             new Thread(()->{
                 try{
+                    keys.clearCooldowns();
                     String[] names=openAI?OpenAI.models(owner.getApplicationContext()):Gemini.models(owner.getApplicationContext());
                     owner.runOnUiThread(()->{
                         if(!sheet.isShowing()||owner.isFinishing()||owner.isDestroyed())return;

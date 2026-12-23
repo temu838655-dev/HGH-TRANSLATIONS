@@ -127,21 +127,24 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         setup(site);
         stage.addView(site,new FrameLayout.LayoutParams(-1,-1));
 
-        captions=new CaptionView(this);
-        captions.setMaxLines(4);
-        captions.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        captions.setHint("Phụ đề đã dịch sẽ hiện ở đây");
-        captions.setHintTextColor(0xd0ecd596);
-        captions.setGravity(android.view.Gravity.CENTER);
-        captions.setPadding(dp(14),dp(10),dp(14),dp(10));
+        FrameLayout captionFrame=new FrameLayout(this);
         android.graphics.drawable.GradientDrawable capBg=new android.graphics.drawable.GradientDrawable();
         capBg.setColor(0xff232838);
         capBg.setCornerRadius(dp(14));
-        capBg.setStroke(dp(1),0x99e8c87a);
-        captions.setBackground(capBg);
+        capBg.setStroke(dp(1),0xaadcb866);
+        captionFrame.setBackground(capBg);
+        captions=new CaptionView(this);
+        captions.setFramed(true);
+        captions.setMaxLines(4);
+        captions.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        captions.setHint("Phụ đề đã dịch sẽ hiện ở đây");
+        captions.setHintTextColor(0xd8f0d998);
+        captions.setGravity(android.view.Gravity.CENTER);
+        captions.setPadding(dp(14),dp(10),dp(14),dp(10));
+        captionFrame.addView(captions,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout.LayoutParams capLp=new LinearLayout.LayoutParams(-1,dp(104));
         capLp.setMargins(dp(8),dp(6),dp(8),dp(6));
-        root.addView(captions,capLp);
+        root.addView(captionFrame,capLp);
         fit();
 
         panel=new WebPanel(this,this);
@@ -211,10 +214,11 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
     private void fit(){
         int size=Math.max(70,Math.min(160,prefs.getInt("size",100)));
         int height=Math.max(dp(84),Math.min(dp(150),dp(104)*size/100));
-        ViewGroup.LayoutParams params=captions.getLayoutParams();
+        android.view.View box=(android.view.View)captions.getParent();
+        ViewGroup.LayoutParams params=(box!=null?box:captions).getLayoutParams();
         if(params!=null&&params.height!=height){
             params.height=height;
-            captions.setLayoutParams(params);
+            (box!=null?box:captions).setLayoutParams(params);
         }
     }
 
@@ -324,6 +328,8 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
             translate.prepare(this::begin);
             return;
         }
+        GeminiKeys.get(this).clearCooldowns();
+        GeminiKeys.openAI(this).clearCooldowns();
         panel.status(live(),false);
         translate.retry();
     }

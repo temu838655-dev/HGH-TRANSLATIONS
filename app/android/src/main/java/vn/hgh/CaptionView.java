@@ -33,9 +33,14 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
     static int color(SharedPreferences prefs,String key,int fallback){
         return COLORS[index(prefs,key,fallback)];
     }
+    private boolean framed;
+    void setFramed(boolean value){framed=value;applyStyle();}
     private void applyStyle(){
-        int opacity=prefs.getInt("captionOpacity",69)*255/100;
-        setBackgroundColor((opacity<<24)|(color(prefs,"captionBackground",1)&0xffffff));
+        if(framed)setBackgroundColor(0x00000000);
+        else{
+            int opacity=prefs.getInt("captionOpacity",69)*255/100;
+            setBackgroundColor((opacity<<24)|(color(prefs,"captionBackground",1)&0xffffff));
+        }
         setTypeface(android.graphics.Typeface.create(prefs.getBoolean("handwriting",false)?"cursive":"sans-serif",
             prefs.getBoolean("captionBold",false)?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL));
         setTextSize(17*Math.max(50,Math.min(200,prefs.getInt("size",100)))/100f);

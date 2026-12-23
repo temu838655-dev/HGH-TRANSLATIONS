@@ -221,9 +221,35 @@ final class GeminiKeys {
             if(msg.contains("HTTP 400"))return "HTTP 400 yêu cầu lỗi";
             if(msg.contains("HTTP 429"))return "HTTP 429 hết hạn mức";
             if(msg.contains("HTTP 5"))return "lỗi máy chủ AI";
+            if(msg.startsWith("chưa lưu")||msg.startsWith("khóa ")||msg.startsWith("đang chờ"))return msg;
             if(msg.contains("Gemini unavailable")||msg.contains("unavailable"))return "tất cả khóa đang chờ hoặc chưa hợp lệ";
         }
         return e.getClass().getSimpleName();
+    }
+    synchronized void clearCooldowns(){
+        SharedPreferences.Editor ed=prefs.edit().remove("globalUntil");
+        for(String id:ids()){
+            long u=prefs.getLong(id+"until",0);
+            if(u!=Long.MAX_VALUE)ed.remove(id+"until");
+        }
+        ed.apply();
+    }
+    private synchronized String unavailableReason(){
+        List<String> order=ids();
+        if(order.isEmpty())return "chưa lưu khóa API";
+        long now=System.currentTimeMillis();
+        long global=prefs.getLong("globalUntil",0);
+        if(global>now)return "đang chờ giới hạn 429 (còn "+((global-now+999)/1000)+"s)";
+        long soonest=Long.MAX_VALUE;
+        boolean anyRevoked=false;
+        for(String id:order){
+            long u=prefs.getLong(id+"until",0);
+            if(u==Long.MAX_VALUE)anyRevoked=true;
+            else if(u>now&&u<soonest)soonest=u;
+        }
+        if(soonest<Long.MAX_VALUE)return "đang chờ giới hạn 429 (còn "+((soonest-now+999)/1000)+"s)";
+        if(anyRevoked)return "khóa không hợp lệ — xóa và thêm lại";
+        return "tất cả khóa đang chờ hoặc chưa hợp lệ";
     }
     interface Request {String send(String credential)throws Exception;}
     String execute(Request request)throws Exception{
@@ -253,6 +279,6 @@ final class GeminiKeys {
                 if(limit.global)throw limit;
             }
         }
-        throw new IOException("Gemini unavailable");
+        throw new IOException(unavailableReason());
     }
 }
