@@ -393,24 +393,22 @@ final class SettingsPanel {
         help("Mặc định 3 lần/giây. Thử 4, 6 hoặc 10 cho thoại nhanh. Giảm khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
     }
     private void voice(){
-        sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         card("GIỌNG ĐỌC");
         toggle("Đọc phụ đề","voice",true);
         String[] engineLabels={
             "Sherpa-ONNX offline (không cần mạng)",
-            "VieNeu / Edge Neural (qua server HTTPS)",
             "Giọng hệ thống (vi-VN trên máy)"
         };
-        int curEngine=OfflineSpeech.selectedEngine(owner);
+        int savedEngine=OfflineSpeech.selectedEngine(owner);
+        int curPos=savedEngine==OfflineSpeech.ENGINE_SYSTEM?1:0;
+        if(savedEngine==OfflineSpeech.ENGINE_VIENEU){
+            p.edit().putInt("offlineTtsEngine",OfflineSpeech.ENGINE_SHERPA).putInt("speaker",0).apply();
+        }
         TextView benchStatus=label("● "+OfflineSpeech.statusSummary(owner),13,0xff34c77b);
         Runnable[] syncVisibility=new Runnable[1];
-        choose(engineLabels,curEngine,idx->{
-            p.edit().putInt("offlineTtsEngine",idx).apply();
-            if(idx==OfflineSpeech.ENGINE_VIENEU&&p.getInt("speaker",0)<=0){
-                p.edit().putInt("speaker",1).apply();
-            }else if(idx==OfflineSpeech.ENGINE_SYSTEM){
-                p.edit().putInt("speaker",0).apply();
-            }
+        choose(engineLabels,curPos,idx->{
+            int engine=idx==1?OfflineSpeech.ENGINE_SYSTEM:OfflineSpeech.ENGINE_SHERPA;
+            p.edit().putInt("offlineTtsEngine",engine).putInt("speaker",0).apply();
             benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
             if(syncVisibility[0]!=null)syncVisibility[0].run();
         });
@@ -445,26 +443,6 @@ final class SettingsPanel {
                 }).start();
                 return;
             }
-            int index=p.getInt("speaker",0);
-            if(engine==OfflineSpeech.ENGINE_VIENEU&&index>0&&!ViNeu.url(owner).isEmpty()){
-                toast("Đang tải giọng mẫu…");
-                new Thread(()->{
-                    try{
-                        byte[] data=ViNeu.render(owner,sampleText,
-                                VOICES[index].split(" · ")[1],p.getFloat("speed",1f));
-                        owner.runOnUiThread(()->{
-                            if(ticket!=generation||!sheet.isShowing())return;
-                            try{
-                                sample=new android.media.MediaPlayer();sample.setDataSource(Spoken.source(data));
-                                sample.setOnPreparedListener(player->{if(ticket==generation){CharacterSpeech.volume(owner,player);player.start();}});
-                                sample.prepareAsync();
-                            }catch(Exception ex){toast("Không phát được giọng mẫu");}
-                        });
-                    }catch(Exception e){owner.runOnUiThread(()->{if(ticket==generation)toast("Chưa nhận được giọng mẫu ViNeu");});}
-                }).start();
-                return;
-            }
-            if(engine==OfflineSpeech.ENGINE_VIENEU)toast("Chưa cấu hình URL ViNeu / Edge Neural · dùng giọng hệ thống");
             if(preview!=null)preview.shutdown();
             preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
                 if(ticket!=generation||preview==null||!sheet.isShowing())return;
@@ -476,7 +454,7 @@ final class SettingsPanel {
         // 0. Sherpa-ONNX offline card
         card("SHERPA-ONNX OFFLINE");
         View sherpaTitle=stack.getChildAt(stack.getChildCount()-2),sherpaCard=group;
-        help("Tải 1 lần dùng offline hoàn toàn (gồm model.onnx ~63 MB, tokens.txt, model.onnx.json & espeak-ng-data). Model hiện có 1 giọng gốc; nếu lỗi, app tự chuyển về giọng hệ thống vi-VN.");
+        help("Tải 1 lần dùng offline hoàn toàn, miễn phí (gồm model.onnx ~63 MB, tokens.txt, model.onnx.json & espeak-ng-data). Nếu chưa tải hoặc gặp lỗi, app tự chuyển về giọng hệ thống vi-VN.");
         TextView modelDlStatus=label(
             OfflineSpeech.hasSherpaModel(owner)
                 ?"✓ Đã có đầy đủ file model ("+(OfflineSpeech.modelBytes(owner)/(1024*1024))+" MB) tại filesDir/sherpa-onnx"
@@ -508,62 +486,7 @@ final class SettingsPanel {
             });
         });
 
-        // 1. VieNeu / Edge Neural card
-        card("VINEU / EDGE NEURAL");
-        View vieneuTitle=stack.getChildAt(stack.getChildCount()-2),vieneuCard=group;
-        String[] allViNeu=Arrays.copyOfRange(VOICES,1,VOICES.length);
-        int vnReg=Math.max(0,Math.min(3,p.getInt("vieneuRegion",0)));
-        String[] vnList=OfflineSpeech.filterByRegion(allViNeu,vnReg);
-        String curVnName=allViNeu[Math.max(0,Math.min(allViNeu.length-1,p.getInt("speaker",1)-1))];
-        Spinner vnVoiceSpinner=choose(vnList,OfflineSpeech.indexOf(vnList,curVnName),idx->{
-            String[] activeList=OfflineSpeech.filterByRegion(allViNeu,p.getInt("vieneuRegion",0));
-            if(idx>=0&&idx<activeList.length){
-                int global=OfflineSpeech.indexOf(allViNeu,activeList[idx])+1;
-                p.edit().putInt("speaker",global).apply();
-            }
-        });
-        choose(OfflineSpeech.REGIONS,vnReg,reg->{
-            p.edit().putInt("vieneuRegion",reg).apply();
-            String[] list=OfflineSpeech.filterByRegion(allViNeu,reg);
-            vnVoiceSpinner.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,list));
-            String current=allViNeu[Math.max(0,Math.min(allViNeu.length-1,p.getInt("speaker",1)-1))];
-            vnVoiceSpinner.setSelection(OfflineSpeech.indexOf(list,current));
-        });
-        help("Chọn \"Tất cả\" để thấy cả Edge Neural (vi-VN-HoaiMyNeural, vi-VN-NamMinhNeural) lẫn VieNeu 3 miền. Hỗ trợ endpoint tương thích OpenAI /v1/audio/speech trả WAV.");
-        EditText url=new EditText(owner);url.setHint("https://…/v1/audio/speech");url.setSingleLine(true);
-        url.setText(ViNeu.url(owner));group.addView(url);
-        EditText code=new EditText(owner);code.setInputType(129);code.setSingleLine(true);code.setSaveEnabled(false);
-        code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        code.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        code.setHint("Khóa API · để trống nếu không cần");group.addView(code);
-        help("Lưu với ô khóa trống sẽ xóa khóa cũ. Khóa được mã hóa bằng Android Keystore.");
-        action("Lưu cấu hình server",()->{
-            String address=url.getText().toString().trim(),secret=code.getText().toString().trim();
-            code.getText().clear();
-            keyWorker.execute(()->{
-                try{
-                    ViNeu.save(owner,address,secret);
-                    owner.runOnUiThread(()->{
-                        benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
-                        toast("Đã lưu cấu hình server giọng đọc");
-                    });
-                }catch(Exception e){owner.runOnUiThread(()->toast("Kiểm tra URL HTTPS đầy đủ và khóa"));}
-            });
-        });
-        action("Xóa cấu hình server",()->{
-            url.setText("");code.getText().clear();
-            keyWorker.execute(()->{
-                try{
-                    ViNeu.clear(owner);
-                    owner.runOnUiThread(()->{
-                        benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
-                        toast("Đã xóa cấu hình server");
-                    });
-                }catch(Exception e){owner.runOnUiThread(()->toast("Chưa xóa được cấu hình"));}
-            });
-        });
-
-        // 2. System TTS card
+        // 1. System TTS card
         card("GIỌNG HỆ THỐNG (VI-VN)");
         View sysTitle=stack.getChildAt(stack.getChildCount()-2),sysCard=group;
         String savedLocal=p.getString("localVoice","");
@@ -588,11 +511,9 @@ final class SettingsPanel {
 
         syncVisibility[0]=()->{
             int e=OfflineSpeech.selectedEngine(owner);
-            int sVis=e==OfflineSpeech.ENGINE_SHERPA?View.VISIBLE:View.GONE;
-            int vVis=e==OfflineSpeech.ENGINE_VIENEU?View.VISIBLE:View.GONE;
+            int sVis=e==OfflineSpeech.ENGINE_SYSTEM?View.GONE:View.VISIBLE;
             int lVis=e==OfflineSpeech.ENGINE_SYSTEM?View.VISIBLE:View.GONE;
             sherpaTitle.setVisibility(sVis);sherpaCard.setVisibility(sVis);
-            vieneuTitle.setVisibility(vVis);vieneuCard.setVisibility(vVis);
             sysTitle.setVisibility(lVis);sysCard.setVisibility(lVis);
         };
         syncVisibility[0].run();
@@ -603,7 +524,7 @@ final class SettingsPanel {
         toggle("Tự đọc nhanh khi câu dồn lại","accelerate",false);
         toggle("Bỏ câu cũ, đọc câu mới ngay","interruptSpeech",true);
         toggle("Đọc theo cảm xúc nhân vật (tự nhận diện)","emotion",true);
-        help("Âm lượng trên 100% khuếch đại tối đa +6 dB khi phát WAV/VieNeu. Tự nhận diện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn.");
+        help("Âm lượng trên 100% khuếch đại tối đa +6 dB khi phát WAV/Sherpa. Tự nhận diện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn.");
         link("Giọng theo nhân vật","cast");
         action("Đo thử độ trễ câu đầu & RAM",()->{
             Runtime rt=Runtime.getRuntime();
