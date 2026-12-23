@@ -321,21 +321,94 @@ struct PlayView: View {
                                    center:.bottom,startRadius:0,endRadius:440))
     }
 
+    @State private var toolbarCollapsed = false
+    @State private var bubblePosition: CGPoint = .zero
+    @State private var bubblePlaced = false
+    @State private var bubbleDragging = false
+    @State private var collapseWork: DispatchWorkItem?
+
+    private func scheduleToolbarCollapse() {
+        collapseWork?.cancel()
+        let work = DispatchWorkItem {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                toolbarCollapsed = true
+            }
+        }
+        collapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    private func expandLandscapeToolbar() {
+        withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
+            toolbarCollapsed = false
+        }
+        scheduleToolbarCollapse()
+    }
+
     private var sideways: some View {
-        ZStack(alignment:.top) {
-            monitor(portrait:false)
-            if showPad {
-                GoldPad(player:player,portrait:false)
-                    .padding(.horizontal,6)
-                    .padding(.top,52)
-                    .padding(.bottom,5)
-                    .opacity(0.84)
+        GeometryReader { geo in
+            ZStack(alignment:.top) {
+                monitor(portrait:false)
+                if showPad {
+                    GoldPad(player:player,portrait:false)
+                        .padding(.horizontal,6)
+                        .padding(.top,52)
+                        .padding(.bottom,5)
+                        .opacity(0.84)
+                }
+                if !toolbarCollapsed {
+                    VStack(spacing:6) {
+                        tools
+                        if showPad { GoldPad(player:player,portrait:false).utilityKeys }
+                    }
+                    .padding(.top,3)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
+                    .simultaneousGesture(TapGesture().onEnded { scheduleToolbarCollapse() })
+                } else {
+                    Image("HGHMark").resizable().scaledToFill()
+                        .frame(width:44,height:44)
+                        .clipShape(Circle())
+                        .padding(3)
+                        .background(Color(red:0.04,green:0.04,blue:0.06).opacity(0.86),in:Circle())
+                        .overlay(Circle().stroke(Color(red:0.91,green:0.80,blue:0.58),lineWidth:1.5))
+                        .shadow(color:.black.opacity(0.5),radius:8,x:0,y:4)
+                        .opacity(bubbleDragging ? 0.98 : 0.48)
+                        .position(bubblePlaced ? bubblePosition : CGPoint(x: geo.size.width - 34, y: 84))
+                        .gesture(
+                            DragGesture(minimumDistance: 6)
+                                .onChanged { value in
+                                    bubbleDragging = true
+                                    bubblePlaced = true
+                                    let x = min(max(28, value.location.x), geo.size.width - 28)
+                                    let y = min(max(36, value.location.y), geo.size.height - 36)
+                                    bubblePosition = CGPoint(x: x, y: y)
+                                }
+                                .onEnded { value in
+                                    bubbleDragging = false
+                                    let snapX = value.location.x < geo.size.width / 2 ? 34 : geo.size.width - 34
+                                    let clampedY = min(max(36, value.location.y), geo.size.height - 36)
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
+                                        bubblePosition = CGPoint(x: snapX, y: clampedY)
+                                    }
+                                }
+                        )
+                        .onTapGesture { expandLandscapeToolbar() }
+                        .accessibilityLabel("Mở thanh công cụ")
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
             }
-            VStack(spacing:6) {
-                tools
-                if showPad { GoldPad(player:player,portrait:false).utilityKeys }
+            .onAppear {
+                toolbarCollapsed = false
+                if !bubblePlaced {
+                    bubblePosition = CGPoint(x: geo.size.width - 34, y: 84)
+                    bubblePlaced = true
+                }
+                scheduleToolbarCollapse()
             }
-            .padding(.top,3)
+            .onDisappear {
+                collapseWork?.cancel()
+                toolbarCollapsed = false
+            }
         }
     }
 

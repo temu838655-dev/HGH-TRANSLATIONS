@@ -99,6 +99,11 @@ public class Play extends Activity {
         final GoldPad controls=new GoldPad(Play.this);
         final SurfaceView video=new SurfaceView(Play.this);
         final LinearLayout toolbar=new LinearLayout(Play.this);
+        final FrameLayout bubble=new FrameLayout(Play.this);
+        private final android.os.Handler bubbleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+        private final Runnable collapseTask=this::collapseToolbar;
+        private boolean bubbleCollapsed;
+        private boolean wasLandscape;
         int videoWidth,videoHeight;
         GameScreen(int width,int height){
             super(Play.this);
@@ -106,7 +111,107 @@ public class Play extends Activity {
             addView(videoArea);
             addView(controls,new FrameLayout.LayoutParams(-1,-1,Gravity.BOTTOM));
             videoArea.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+            setupBubble();
             videoSize(width,height);
+        }
+        private void setupBubble(){
+            float d=getResources().getDisplayMetrics().density;
+            int size=Math.round(48*d);
+            android.graphics.drawable.GradientDrawable ring=new android.graphics.drawable.GradientDrawable();
+            ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            ring.setColor(0xd80b0b10);
+            ring.setStroke(Math.max(1,Math.round(1.5f*d)),0xffe8cb93);
+            bubble.setBackground(ring);
+            bubble.setElevation(10*d);
+            bubble.setContentDescription("Mở thanh công cụ");
+            ImageView icon=new ImageView(Play.this);
+            icon.setImageResource(R.drawable.hghmark);
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            android.graphics.drawable.GradientDrawable clip=new android.graphics.drawable.GradientDrawable();
+            clip.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            icon.setBackground(clip);
+            icon.setClipToOutline(true);
+            int pad=Math.round(4*d);
+            FrameLayout.LayoutParams ilp=new FrameLayout.LayoutParams(size-pad*2,size-pad*2,Gravity.CENTER);
+            bubble.addView(icon,ilp);
+            bubble.setVisibility(View.GONE);
+            bubble.setAlpha(0.48f);
+            bubble.setOnTouchListener(new View.OnTouchListener(){
+                float startX,startY,downX,downY;
+                boolean moved;
+                @Override public boolean onTouch(View v,MotionEvent e){
+                    switch(e.getActionMasked()){
+                        case MotionEvent.ACTION_DOWN:
+                            v.animate().cancel();
+                            v.setAlpha(0.96f);
+                            startX=v.getX();startY=v.getY();
+                            downX=e.getRawX();downY=e.getRawY();
+                            moved=false;
+                            return true;
+                        case MotionEvent.ACTION_MOVE:
+                            float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+                            if(Math.hypot(dx,dy)>8*d)moved=true;
+                            float nx=Math.max(0,Math.min(getWidth()-v.getWidth(),startX+dx));
+                            float ny=Math.max(0,Math.min(getHeight()-v.getHeight(),startY+dy));
+                            v.setX(nx);v.setY(ny);
+                            return true;
+                        case MotionEvent.ACTION_UP:
+                            if(!moved){expandToolbar();return true;}
+                            float margin=10*d;
+                            float targetX=(v.getX()+v.getWidth()/2f<getWidth()/2f)?margin:(getWidth()-v.getWidth()-margin);
+                            v.animate().x(targetX).alpha(0.48f).setDuration(220).start();
+                            return true;
+                        case MotionEvent.ACTION_CANCEL:
+                            v.animate().alpha(0.48f).setDuration(180).start();
+                            return true;
+                    }
+                    return false;
+                }
+            });
+            FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(size,size,Gravity.TOP|Gravity.END);
+            blp.rightMargin=Math.round(10*d);
+            blp.topMargin=Math.round(72*d);
+            addView(bubble,blp);
+        }
+        void scheduleCollapse(){
+            bubbleHandler.removeCallbacks(collapseTask);
+            if(!controls.portrait&&toolbar.getVisibility()==View.VISIBLE)
+                bubbleHandler.postDelayed(collapseTask,1000L);
+        }
+        private void collapseToolbar(){
+            if(controls.portrait||bubbleCollapsed)return;
+            bubbleCollapsed=true;
+            toolbar.animate().cancel();
+            toolbar.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(180)
+                .withEndAction(()->{if(bubbleCollapsed)toolbar.setVisibility(View.GONE);}).start();
+            bubble.bringToFront();
+            bubble.setVisibility(View.VISIBLE);
+            bubble.setScaleX(0.7f);bubble.setScaleY(0.7f);bubble.setAlpha(0f);
+            bubble.animate().scaleX(1f).scaleY(1f).alpha(0.48f).setDuration(220).start();
+        }
+        void expandToolbar(){
+            bubbleCollapsed=false;
+            bubbleHandler.removeCallbacks(collapseTask);
+            bubble.animate().cancel();
+            bubble.setVisibility(View.GONE);
+            toolbar.animate().cancel();
+            toolbar.setVisibility(View.VISIBLE);
+            toolbar.setAlpha(0f);toolbar.setScaleX(0.92f);toolbar.setScaleY(0.92f);
+            toolbar.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+            scheduleCollapse();
+        }
+        @Override public boolean dispatchTouchEvent(MotionEvent ev){
+            if(!controls.portrait&&!bubbleCollapsed&&toolbar.getVisibility()==View.VISIBLE){
+                int[] loc=new int[2];toolbar.getLocationOnScreen(loc);
+                float rx=ev.getRawX(),ry=ev.getRawY();
+                if(rx>=loc[0]&&rx<=loc[0]+toolbar.getWidth()&&ry>=loc[1]&&ry<=loc[1]+toolbar.getHeight())
+                    scheduleCollapse();
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+        @Override protected void onDetachedFromWindow(){
+            bubbleHandler.removeCallbacks(collapseTask);
+            super.onDetachedFromWindow();
         }
         void videoSize(int width,int height){
             if(width<=0||height<=0)return;
@@ -119,6 +224,23 @@ public class Play extends Activity {
             float density=getResources().getDisplayMetrics().density;
             boolean tall=h>w;
             controls.portrait=tall;
+            boolean isLand=!tall;
+            if(isLand!=wasLandscape){
+                wasLandscape=isLand;
+                bubbleHandler.removeCallbacks(collapseTask);
+                if(tall){
+                    bubbleCollapsed=false;
+                    bubble.setVisibility(View.GONE);
+                    toolbar.setVisibility(View.VISIBLE);
+                    toolbar.setAlpha(1f);toolbar.setScaleX(1f);toolbar.setScaleY(1f);
+                }else{
+                    bubbleCollapsed=false;
+                    bubble.setVisibility(View.GONE);
+                    toolbar.setVisibility(View.VISIBLE);
+                    toolbar.setAlpha(1f);toolbar.setScaleX(1f);toolbar.setScaleY(1f);
+                    post(this::scheduleCollapse);
+                }
+            }
             if(toolbar.getParent()!=null)toolbar.getLayoutParams().width=Math.max(1,Math.min(w,(int)(335*density)));
             int top=tall?(int)(50*density):0;
             int wanted=(int)Math.min(w*(double)videoHeight/videoWidth,h*.47);
