@@ -57,17 +57,35 @@ final class CloudVoice {
         return NAMES[selectedIndex(context)];
     }
 
+    static String languageName(Context context) {
+        String dest = SettingsPanel.destination(SettingsPanel.prefs(context));
+        if (dest == null) return "Vietnamese";
+        if (dest.contains("Nhật")) return "Japanese";
+        if (dest.contains("Hàn")) return "Korean";
+        if (dest.contains("Trung")) return "Chinese";
+        if (dest.contains("Ả Rập")) return "Arabic";
+        if (dest.contains("Thái")) return "Thai";
+        if (dest.contains("Indonesia")) return "Indonesian";
+        if (dest.contains("Hindi")) return "Hindi";
+        return "Vietnamese";
+    }
+
     static String styleInstruction(EmotionTone tone) {
-        if (tone == null || tone == EmotionTone.NEUTRAL) return "natural, clear Vietnamese dialogue";
+        return styleInstruction(tone, "Vietnamese");
+    }
+
+    static String styleInstruction(EmotionTone tone, String language) {
+        String lang = (language == null || language.isEmpty()) ? "Vietnamese" : language;
+        if (tone == null || tone == EmotionTone.NEUTRAL) return "natural, clear " + lang + " dialogue";
         switch (tone.code) {
-            case "happy": return "cheerful, warm, and lively Vietnamese dialogue";
-            case "sad": return "sad, soft, and gentle Vietnamese dialogue";
-            case "angry": return "angry, tense, and sharp Vietnamese dialogue";
-            case "fear": return "anxious, trembling, and scared Vietnamese dialogue";
-            case "surprise": return "surprised and astonished Vietnamese dialogue";
-            case "whisper": return "whispering quietly and cautiously in Vietnamese";
-            case "shout": return "shouting loudly and urgently in Vietnamese";
-            default: return "natural, expressive Vietnamese dialogue";
+            case "happy": return "cheerful, warm, and lively " + lang + " dialogue";
+            case "sad": return "sad, soft, and gentle " + lang + " dialogue";
+            case "angry": return "angry, tense, and sharp " + lang + " dialogue";
+            case "fear": return "anxious, trembling, and scared " + lang + " dialogue";
+            case "surprise": return "surprised and astonished " + lang + " dialogue";
+            case "whisper": return "whispering quietly and cautiously in " + lang;
+            case "shout": return "shouting loudly and urgently in " + lang;
+            default: return "natural, expressive " + lang + " dialogue";
         }
     }
 
@@ -102,7 +120,7 @@ final class CloudVoice {
 
         boolean autoEmotion = prefs.getBoolean("emotion", true);
         EmotionTone tone = autoEmotion ? EmotionTone.detect(text, original) : EmotionTone.NEUTRAL;
-        String style = styleInstruction(tone);
+        String style = styleInstruction(tone, languageName(context));
         int idx = selectedIndex(context);
 
         if (preferOpenAI && hasOpenAI) {

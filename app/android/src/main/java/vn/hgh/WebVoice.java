@@ -96,7 +96,7 @@ final class WebVoice {
                         if(wav==null||wav.length<44){ui.post(fallback);return;}
                     }else if(cached==null)clips.put(key,wav);
                     byte[] audio=wav;
-                    ui.post(()->play(audio,ticket,tone.volumeMul,fallback));
+                    ui.post(()->play(audio,ticket,tone.volumeMul,1f,fallback));
                 }catch(Exception e){ui.post(fallback);}
             });
             return;
@@ -112,7 +112,8 @@ final class WebVoice {
                     if(ticket!=utterance)return;
                     if(wav==null||wav.length<44){ui.post(fallback);return;}
                     if(cached==null)clips.put(key,wav);
-                    ui.post(()->play(wav,ticket,tone.volumeMul,fallback));
+                    float pitch=autoEmotion?EmotionTone.clamp(tone.pitchMul,0.7f,1.35f):1f;
+                    ui.post(()->play(wav,ticket,tone.volumeMul,pitch,fallback));
                 }catch(Exception e){ui.post(fallback);}
             });
             return;
@@ -135,7 +136,7 @@ final class WebVoice {
                 byte[] wav=cached!=null?cached:ViNeu.render(context,phrase,voice,remoteRate,emotionCode);
                 if(ticket!=utterance)return;
                 if(cached==null)clips.put(key,wav);
-                ui.post(()->play(wav,ticket,tone.volumeMul,fallback));
+                ui.post(()->play(wav,ticket,tone.volumeMul,1f,fallback));
             }catch(Exception e){ui.post(fallback);}
         });
     }
@@ -145,7 +146,7 @@ final class WebVoice {
         CharacterSpeech.speak(context,tts,text,original,"web",rate());
     }
 
-    private void play(byte[] wav,int ticket,float volumeMul,Runnable fallback){
+    private void play(byte[] wav,int ticket,float volumeMul,float pitchMul,Runnable fallback){
         if(ticket!=utterance||closed)return;
         try{
             player=new MediaPlayer();
@@ -158,7 +159,13 @@ final class WebVoice {
                 if(ticket!=utterance||p!=player)return;
                 ui.removeCallbacks(fallback);
                 quiet.on(true);
-                try{CharacterSpeech.volume(context,p,volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
+                try{
+                    if(Math.abs(pitchMul-1f)>0.02f){
+                        p.setPlaybackParams(p.getPlaybackParams().setPitch(pitchMul));
+                    }
+                    CharacterSpeech.volume(context,p,volumeMul);
+                    p.start();
+                }catch(Exception e){fallback.run();}
             });
             player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
             player.setOnCompletionListener(p->{if(ticket==utterance)stop();});

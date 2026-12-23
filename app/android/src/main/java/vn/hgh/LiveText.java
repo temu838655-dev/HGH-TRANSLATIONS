@@ -223,7 +223,13 @@ final class LiveText implements Runnable {
                             player.setOnPreparedListener(p->{
                                 if(ticket!=utterance||p!=player)return;
                                 activity.duck=true;
-                                try{CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
+                                try{
+                                    if(autoEmotion&&Math.abs(tone.pitchMul-1f)>0.02f){
+                                        p.setPlaybackParams(p.getPlaybackParams().setPitch(EmotionTone.clamp(tone.pitchMul,0.7f,1.35f)));
+                                    }
+                                    CharacterSpeech.volume(activity,p,tone.volumeMul);
+                                    p.start();
+                                }catch(Exception e){fallback.run();}
                             });
                             player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
                             player.setOnCompletionListener(p->{if(ticket==utterance){stopSpeech();finished(utterance);}});

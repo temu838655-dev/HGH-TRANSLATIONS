@@ -33,7 +33,8 @@ final class EmotionTone {
 
     private static final Pattern WHISPER_RE = Pattern.compile(
         "(\\(whisper|\\[whisper|\\*whisper|\\bwhisper\\b|\\bquietly\\b|\\bsoftly\\b|\\bshh+\\b|\\bhush\\b|"
-        + "thì thầm|khẽ nói|nói nhỏ|suỵt|suyt|lặng lẽ|đừng gây tiếng động|囁)",
+        + "thì thầm|khẽ nói|nói nhỏ|suỵt|suyt|lặng lẽ|đừng gây tiếng động|囁|"
+        + "小声|低声|耳语|嘘|속삭|조용히|쉿|กระซิบ|เบาๆ|bisik|pelan|همس|بهدوء)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern ANGRY_RE = Pattern.compile(
@@ -41,7 +42,9 @@ final class EmotionTone {
         + "\\bhate you\\b|\\bhow dare\\b|\\bunforgivable\\b|\\bkill you\\b|"
         + "tức giận|tức quá|giận dữ|phẫn nộ|chết tiệt|khốn kiếp|đồ ngu|im đi|biến đi|câm mồm|"
         + "đừng hòng|không thể tha thứ|tao sẽ giết|ta sẽ giết|ghét ngươi|khốn nạn|"
-        + "くそ|ふざけ|黙れ|許さ|🤬|😡|😠)",
+        + "くそ|ふざけ|黙れ|許さ|混蛋|该死|闭嘴|可恶|愤怒|生气|不可原谅|"
+        + "화나|짜증|닥쳐|꺼져|바보|멍청|용서 못|"
+        + "โกรธ|หุบปาก|บ้าเอ๊ย|marah|diam|brengsek|bodoh|غاضب|اخرس|لعين|🤬|😡|😠)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern FEAR_RE = Pattern.compile(
@@ -49,14 +52,16 @@ final class EmotionTone {
         + "\\bstay back\\b|\\bhelp me\\b|\\bwatch out\\b|\\blook out\\b|\\brun away\\b|"
         + "sợ hãi|sợ quá|kinh hoàng|hoảng loạn|run sợ|cứu với|cứu tôi|cứu mạng|nguy hiểm|"
         + "chạy mau|trốn mau|quái vật|chết mất|không xong rồi|đừng lại gần|cẩn thận|coi chừng|"
-        + "怖い|逃げ|助けて|😱|😨|😰)",
+        + "怖い|逃げ|助けて|害怕|救命|快跑|危险|怪物|小心|可怕|"
+        + "무서|도망|살려|위험|조심|괴물|กลัว|ช่วยด้วย|หนี|อันตราย|takut|tolong|bahaya|خائف|النجدة|خطر|😱|😨|😰)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern SURPRISE_RE = Pattern.compile(
         "(\\?+!+|!+\\?+|？！|！？|\\bwhat the\\b|\\bno way\\b|\\bunbelievable\\b|\\boh my god\\b|\\bomg\\b|"
         + "\\bare you kidding\\b|\\bimpossible\\b|\\bwait, what\\b|\\breally\\?|"
         + "trời ơi|ôi trời|không thể nào|không thể tin|thật sao|cái gì|sao cơ|hả\\?|chuyện gì vậy|"
-        + "まさか|本当|えっ|なに|😲|😮|🤯)",
+        + "まさか|本当|えっ|なに|不可能|怎么可能|真的吗|天哪|不会吧|什么|"
+        + "설마|진짜|말도 안|대박|뭐야|깜짝|ไม่จริง|จริงเหรอ|ตกใจ|tidak mungkin|benarkah|astaga|مستحيل|حقا|😲|😮|🤯)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern SHOUT_RE = Pattern.compile(
@@ -69,7 +74,8 @@ final class EmotionTone {
         + "\\bgoodbye\\b|\\bfarewell\\b|\\balone\\b|\\blonely\\b|\\bforgive me\\b|\\bheartbroken\\b|\\bmiss you\\b|"
         + "buồn|khóc|nước mắt|xin lỗi|rất tiếc|đau lòng|đau khổ|chia tay|mất rồi|"
         + "tạm biệt|cô đơn|tha lỗi|hy sinh|không còn nữa|nhớ em|nhớ anh|"
-        + "悲しい|泣|ごめん|さよなら|😢|😭|💔|😔)",
+        + "悲しい|泣|ごめん|さよなら|难过|伤心|对不起|再见|哭|眼泪|孤独|想你|"
+        + "슬퍼|울어|미안|잘 가|외로|보고 싶|เศร้า|ขอโทษ|ลาก่อน|ร้องไห้|sedih|maaf|selamat tinggal|menangis|حزين|آسف|وداعا|😢|😭|💔|😔)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern HAPPY_RE = Pattern.compile(
@@ -77,7 +83,8 @@ final class EmotionTone {
         + "\\bthank you\\b|\\blove you\\b|\\bhaha+\\b|\\bhehe+\\b|\\byay\\b|"
         + "vui vẻ|vui quá|hạnh phúc|tuyệt vời|tuyệt quá|chúc mừng|thắng rồi|làm được rồi|"
         + "cảm ơn|yêu em|yêu anh|thích quá|đáng yêu|ha ha|hì hì|hehe|"
-        + "嬉しい|やった|ありがとう|大好き|😄|😊|😁|😂|❤|🎉)",
+        + "嬉しい|やった|ありがとう|大好き|开心|高兴|太好了|恭喜|谢谢|爱你|赢了|"
+        + "기뻐|행복|고마워|사랑해|좋아|축하|이겼다|ดีใจ|ขอบคุณ|รัก|ยินดี|senang|bahagia|terima kasih|cinta|سعيد|شكرا|أحبك|😄|😊|😁|😂|❤|🎉)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static boolean isAllCapsShout(String raw) {
