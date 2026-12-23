@@ -163,6 +163,43 @@ final class LiveText implements Runnable {
             stopSpeech();
             speaking=true;systemLine(text,original,rate);
         };
+        if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(activity)||OpenAI.has(activity))){
+            speech.execute(()->{
+                if(ticket!=utterance)return;
+                try{
+                    String phrase=CharacterSpeech.words(text);
+                    String cacheKey="cloud\n"+CloudVoice.selectedIndex(activity)+"\n"+tone.code+"\n"+phrase;
+                    byte[] cached=clips.get(cacheKey);
+                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(activity,text,original);
+                    if(ticket!=utterance)return;
+                    if(wav==null||wav.length<44){
+                        if(SherpaRuntime.ready(activity))wav=SherpaRuntime.synthesize(activity,phrase,remoteRate);
+                        if(wav==null||wav.length<44){ui.post(fallback);return;}
+                    }else if(cached==null)clips.put(cacheKey,wav);
+                    byte[] audio=wav;
+                    ui.post(()->{
+                        if(ticket!=utterance||closed)return;
+                        try{
+                            player=new android.media.MediaPlayer();
+                            player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build());
+                            player.setDataSource(Spoken.source(audio));
+                            player.setOnPreparedListener(p->{
+                                if(ticket!=utterance||p!=player)return;
+                                activity.duck=true;
+                                try{CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
+                            });
+                            player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
+                            player.setOnCompletionListener(p->{if(ticket==utterance){stopSpeech();finished(utterance);}});
+                            player.prepareAsync();
+                        }catch(Exception e){fallback.run();}
+                    });
+                }catch(Exception e){ui.post(fallback);}
+            });
+            return;
+        }
         if(engine==OfflineSpeech.ENGINE_SHERPA&&SherpaRuntime.ready(activity)){
             speech.execute(()->{
                 if(ticket!=utterance)return;

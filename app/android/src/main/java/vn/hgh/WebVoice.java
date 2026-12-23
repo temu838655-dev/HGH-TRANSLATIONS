@@ -82,6 +82,25 @@ final class WebVoice {
             release();
             local(text,original);
         };
+        if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(context)||OpenAI.has(context))){
+            worker.execute(()->{
+                if(ticket!=utterance)return;
+                try{
+                    String phrase=CharacterSpeech.words(text);
+                    String key="cloud\n"+CloudVoice.selectedIndex(context)+"\n"+tone.code+"\n"+phrase;
+                    byte[] cached=clips.get(key);
+                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(context,text,original);
+                    if(ticket!=utterance)return;
+                    if(wav==null||wav.length<44){
+                        if(SherpaRuntime.ready(context))wav=SherpaRuntime.synthesize(context,phrase,remoteRate);
+                        if(wav==null||wav.length<44){ui.post(fallback);return;}
+                    }else if(cached==null)clips.put(key,wav);
+                    byte[] audio=wav;
+                    ui.post(()->play(audio,ticket,tone.volumeMul,fallback));
+                }catch(Exception e){ui.post(fallback);}
+            });
+            return;
+        }
         if(engine==OfflineSpeech.ENGINE_SHERPA&&SherpaRuntime.ready(context)){
             worker.execute(()->{
                 if(ticket!=utterance)return;

@@ -402,6 +402,12 @@ final class SettingsPanel {
         }
         RadioGroup tabs=new RadioGroup(owner);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
+        RadioButton tabAi=new RadioButton(owner);
+        tabAi.setId(View.generateViewId());
+        tabAi.setText("Giọng AI");
+        tabAi.setTextColor(WHITE);
+        tabAi.setButtonTintList(ColorStateList.valueOf(GOLD));
+        tabAi.setMinHeight(dp(48));
         RadioButton tabSherpa=new RadioButton(owner);
         tabSherpa.setId(View.generateViewId());
         tabSherpa.setText("Giọng máy");
@@ -414,14 +420,19 @@ final class SettingsPanel {
         tabBasic.setTextColor(WHITE);
         tabBasic.setButtonTintList(ColorStateList.valueOf(GOLD));
         tabBasic.setMinHeight(dp(48));
+        tabs.addView(tabAi,new LinearLayout.LayoutParams(0,-2,1));
         tabs.addView(tabSherpa,new LinearLayout.LayoutParams(0,-2,1));
         tabs.addView(tabBasic,new LinearLayout.LayoutParams(0,-2,1));
         group.addView(tabs);
-        tabs.check(savedEngine==OfflineSpeech.ENGINE_SYSTEM?tabBasic.getId():tabSherpa.getId());
+        tabs.check(savedEngine==OfflineSpeech.ENGINE_CLOUD?tabAi.getId()
+                :savedEngine==OfflineSpeech.ENGINE_SYSTEM?tabBasic.getId()
+                :tabSherpa.getId());
         TextView benchStatus=label("● "+OfflineSpeech.statusSummary(owner),13,0xff34c77b);
         Runnable[] syncVisibility=new Runnable[1];
         tabs.setOnCheckedChangeListener((g,id)->{
-            int engine=id==tabBasic.getId()?OfflineSpeech.ENGINE_SYSTEM:OfflineSpeech.ENGINE_SHERPA;
+            int engine=id==tabAi.getId()?OfflineSpeech.ENGINE_CLOUD
+                    :id==tabBasic.getId()?OfflineSpeech.ENGINE_SYSTEM
+                    :OfflineSpeech.ENGINE_SHERPA;
             p.edit().putInt("offlineTtsEngine",engine).putInt("speaker",0).apply();
             benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
             if(syncVisibility[0]!=null)syncVisibility[0].run();
@@ -432,6 +443,34 @@ final class SettingsPanel {
             if(sample!=null){sample.release();sample=null;}
             String sampleText="Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!";
             int engine=OfflineSpeech.selectedEngine(owner);
+            if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(owner)||OpenAI.has(owner))){
+                toast("Đang tạo giọng AI…");
+                new Thread(()->{
+                    byte[] data=CloudVoice.synthesize(owner,sampleText,"");
+                    owner.runOnUiThread(()->{
+                        if(ticket!=generation||!sheet.isShowing())return;
+                        if(data==null||data.length<44){
+                            toast("Giọng AI tạm nghỉ (429/lỗi) · dùng dự phòng");
+                            if(preview!=null)preview.shutdown();
+                            preview=new TextToSpeech(owner,result->owner.runOnUiThread(()->{
+                                if(ticket!=generation||preview==null||!sheet.isShowing())return;
+                                if(result!=0||preview.setLanguage(Locale.forLanguageTag("vi-VN"))<0){toast("Thiết bị chưa có giọng Việt");return;}
+                                CharacterSpeech.speak(owner,preview,sampleText,"","preview",p.getFloat("speed",1f));
+                            }));
+                            return;
+                        }
+                        try{
+                            sample=new android.media.MediaPlayer();sample.setDataSource(Spoken.source(data));
+                            sample.setOnPreparedListener(player->{if(ticket==generation){CharacterSpeech.volume(owner,player);player.start();}});
+                            sample.prepareAsync();
+                        }catch(Exception ex){toast("Không phát được giọng mẫu AI");}
+                    });
+                }).start();
+                return;
+            }
+            if(engine==OfflineSpeech.ENGINE_CLOUD){
+                toast("Chưa lưu khóa Gemini / OpenAI · dùng giọng hệ thống");
+            }
             if(engine==OfflineSpeech.ENGINE_SHERPA&&SherpaRuntime.ready(owner)){
                 toast("Đang tổng hợp Sherpa-ONNX…");
                 new Thread(()->{
@@ -464,6 +503,18 @@ final class SettingsPanel {
                 CharacterSpeech.speak(owner,preview,sampleText,"","preview",p.getFloat("speed",1f));
             }));
         });
+
+        // 3. Unified Cloud AI TTS card (Gemini + OpenAI)
+        card("GIỌNG AI · GEMINI & OPENAI");
+        View aiTitle=stack.getChildAt(stack.getChildCount()-2),aiCard=group;
+        choose(CloudVoice.NAMES,CloudVoice.selectedIndex(owner),idx->{
+            p.edit().putInt("cloudVoiceIdx",idx).apply();
+            benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
+        });
+        help("Dùng chung 1 giọng AI cho cả Gemini và OpenAI theo khóa bạn chọn trong Cách dịch:\n"
+            +"• Gemini: gemini-3.8-flash-tts → 3.8-flash-lite-tts → 3.1-flash-tts-preview → 2.5-flash-preview-tts\n"
+            +"• OpenAI: gpt-4o-mini-tts → tts-1 → tts-1-hd\n"
+            +"Tự truyền cảm xúc theo câu thoại. Khi hết hạn mức/429 sẽ tự lùi sang model tiếp theo, sang khóa hãng còn lại (nếu có), rồi về Giọng máy/Giọng cơ bản.");
 
         // 0. Sherpa-ONNX offline card
         card("SHERPA-ONNX OFFLINE");
@@ -525,8 +576,10 @@ final class SettingsPanel {
 
         syncVisibility[0]=()->{
             int e=OfflineSpeech.selectedEngine(owner);
-            int sVis=e==OfflineSpeech.ENGINE_SYSTEM?View.GONE:View.VISIBLE;
+            int aVis=e==OfflineSpeech.ENGINE_CLOUD?View.VISIBLE:View.GONE;
+            int sVis=e==OfflineSpeech.ENGINE_SHERPA?View.VISIBLE:View.GONE;
             int lVis=e==OfflineSpeech.ENGINE_SYSTEM?View.VISIBLE:View.GONE;
+            aiTitle.setVisibility(aVis);aiCard.setVisibility(aVis);
             sherpaTitle.setVisibility(sVis);sherpaCard.setVisibility(sVis);
             sysTitle.setVisibility(lVis);sysCard.setVisibility(lVis);
         };

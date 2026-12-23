@@ -17,6 +17,7 @@ final class OfflineSpeech {
     static final int ENGINE_SHERPA = 0;
     static final int ENGINE_VIENEU = 1;
     static final int ENGINE_SYSTEM = 2;
+    static final int ENGINE_CLOUD = 3;
 
     static final String[] REGIONS = {"Tất cả", "Miền Bắc", "Miền Trung", "Miền Nam"};
     static final String[] REGION_PREFIXES = {"", "Bắc · ", "Trung · ", "Nam · "};
@@ -227,7 +228,7 @@ final class OfflineSpeech {
     static int selectedEngine(Context context) {
         SharedPreferences prefs = SettingsPanel.prefs(context);
         int engine = prefs.getInt("offlineTtsEngine", ENGINE_SHERPA);
-        return Math.max(ENGINE_SHERPA, Math.min(ENGINE_SYSTEM, engine));
+        return Math.max(ENGINE_SHERPA, Math.min(ENGINE_CLOUD, engine));
     }
 
     static String selectedSherpaVoice(Context context) {
@@ -246,6 +247,9 @@ final class OfflineSpeech {
 
     static String statusSummary(Context context) {
         int engine = selectedEngine(context);
+        if (engine == ENGINE_CLOUD) {
+            return CloudVoice.summary(context);
+        }
         if (engine == ENGINE_VIENEU) {
             return ViNeu.url(context).isEmpty()
                 ? "VieNeu / Edge-TTS đã bật · chưa nhập URL (đang dùng dự phòng vi-VN)"
