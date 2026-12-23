@@ -182,7 +182,50 @@ final class SettingsPanel {
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         providerKeys(false);
         providerKeys(true);
+        extraKeyCard("DeepSeek",GeminiKeys.deepSeek(owner),"Dùng tự động khi Gemini/OpenAI lỗi hoặc 429 (model deepseek-chat).");
+        extraKeyCard("OpenRouter",GeminiKeys.openRouter(owner),"Dùng tự động khi các nhà cung cấp khác lỗi hoặc 429 (model openai/gpt-4.1-mini).");
         link("Phong cách dịch theo game","profiles");
+    }
+    private void extraKeyCard(String name,GeminiKeys keys,String note){
+        card("KHÓA "+name.toUpperCase(Locale.ROOT)+" (DỰ PHÒNG)");
+        help(note);
+        TextView state=label(keys.has()?"● Đã lưu khóa "+name+" (Android Keystore)":"○ Chưa lưu khóa "+name,13,keys.has()?0xff34c77b:SUB);
+        group.addView(state);
+        EditText input=new EditText(owner);
+        input.setHint("Khóa API "+name);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setSaveEnabled(false);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        group.addView(input);
+        action("Lưu khóa "+name,()->{
+            String key=GeminiKeys.normalize(input.getText().toString());
+            if(!GeminiKeys.validFormat(key)){input.setError("Khóa API cần 16–512 ký tự ASCII");return;}
+            input.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    keys.add(key);
+                    owner.runOnUiThread(()->{
+                        state.setText("● Đã lưu khóa "+name+" (Android Keystore)");
+                        state.setTextColor(0xff34c77b);
+                        toast("Đã lưu khóa "+name);
+                    });
+                }catch(Exception e){owner.runOnUiThread(()->toast("Không lưu được khóa "+name));}
+            });
+        });
+        action("Xóa khóa "+name,()->{
+            input.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    keys.clear();
+                    owner.runOnUiThread(()->{
+                        state.setText("○ Chưa lưu khóa "+name);
+                        state.setTextColor(SUB);
+                        toast("Đã xóa khóa "+name);
+                    });
+                }catch(Exception e){owner.runOnUiThread(()->toast("Không xóa được khóa "+name));}
+            });
+        });
     }
     private void providerKeys(boolean openAI){
         String provider=openAI?"OpenAI":"Gemini";
@@ -445,10 +488,11 @@ final class SettingsPanel {
             if(sample!=null){sample.release();sample=null;}
             String sampleText="Sẵn sàng lên đường. Hãy cùng nhau khám phá thế giới mới!";
             int engine=OfflineSpeech.selectedEngine(owner);
-            if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(owner)||OpenAI.has(owner))){
+            if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(owner)||OpenAI.has(owner)||GeminiKeys.elevenLabs(owner).has())){
                 toast("Đang tạo giọng AI…");
+                float speed=p.getFloat("speed",1f);
                 new Thread(()->{
-                    byte[] data=CloudVoice.synthesize(owner,sampleText,"");
+                    byte[] data=CloudVoice.synthesize(owner,sampleText,"",speed);
                     owner.runOnUiThread(()->{
                         if(ticket!=generation||!sheet.isShowing())return;
                         if(data==null||data.length<44){
@@ -506,17 +550,56 @@ final class SettingsPanel {
             }));
         });
 
-        // 3. Unified Cloud AI TTS card (Gemini + OpenAI)
-        card("GIỌNG AI · GEMINI & OPENAI");
+        // 3. Unified Cloud AI TTS card (Gemini + OpenAI + ElevenLabs)
+        card("GIỌNG AI · GEMINI, OPENAI & ELEVENLABS");
         View aiTitle=stack.getChildAt(stack.getChildCount()-2),aiCard=group;
         choose(CloudVoice.NAMES,CloudVoice.selectedIndex(owner),idx->{
             p.edit().putInt("cloudVoiceIdx",idx).apply();
             benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
         });
-        help("Dùng chung 1 giọng AI cho cả Gemini và OpenAI theo khóa bạn chọn trong Cách dịch:\n"
-            +"• Gemini: gemini-3.8-flash-tts → 3.8-flash-lite-tts → 3.1-flash-tts-preview → 2.5-flash-preview-tts\n"
+        help("Dùng chung 1 giọng AI cho Google (Gemini TTS), OpenAI và ElevenLabs:\n"
+            +"• Google/Gemini: gemini-3.8-flash-tts → 3.8-flash-lite-tts → 3.1-flash-tts-preview → 2.5-flash-preview-tts\n"
             +"• OpenAI: gpt-4o-mini-tts → tts-1 → tts-1-hd\n"
-            +"Tự truyền cảm xúc theo câu thoại. Khi hết hạn mức/429 sẽ tự lùi sang model tiếp theo, sang khóa hãng còn lại (nếu có), rồi về Giọng máy/Giọng cơ bản.");
+            +"• ElevenLabs: eleven_flash_v2_5 → eleven_multilingual_v2\n"
+            +"Đồng bộ tốc độ đọc và tự truyền cảm xúc. Khi 429 tự lùi model → hãng khác → Giọng máy/Giọng cơ bản.");
+        GeminiKeys elKeys=GeminiKeys.elevenLabs(owner);
+        TextView elState=label(elKeys.has()?"● Đã lưu khóa ElevenLabs (Android Keystore)":"○ ElevenLabs tùy chọn (chưa lưu khóa)",13,elKeys.has()?0xff34c77b:SUB);
+        group.addView(elState);
+        EditText elInput=new EditText(owner);
+        elInput.setHint("Khóa API ElevenLabs (tùy chọn)");
+        elInput.setSingleLine(true);
+        elInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        elInput.setSaveEnabled(false);
+        elInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        group.addView(elInput);
+        action("Lưu khóa ElevenLabs",()->{
+            String key=GeminiKeys.normalize(elInput.getText().toString());
+            if(!GeminiKeys.validFormat(key)){elInput.setError("Khóa API cần 16–512 ký tự ASCII");return;}
+            elInput.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    elKeys.add(key);
+                    owner.runOnUiThread(()->{
+                        elState.setText("● Đã lưu khóa ElevenLabs (Android Keystore)");
+                        elState.setTextColor(0xff34c77b);
+                        toast("Đã lưu khóa ElevenLabs");
+                    });
+                }catch(Exception e){owner.runOnUiThread(()->toast("Không lưu được khóa ElevenLabs"));}
+            });
+        });
+        action("Xóa khóa ElevenLabs",()->{
+            elInput.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    elKeys.clear();
+                    owner.runOnUiThread(()->{
+                        elState.setText("○ ElevenLabs tùy chọn (chưa lưu khóa)");
+                        elState.setTextColor(SUB);
+                        toast("Đã xóa khóa ElevenLabs");
+                    });
+                }catch(Exception e){owner.runOnUiThread(()->toast("Không xóa được khóa ElevenLabs"));}
+            });
+        });
 
         // 0. Sherpa-ONNX offline card
         card("SHERPA-ONNX OFFLINE");

@@ -21,7 +21,7 @@ final class LiveText implements Runnable {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final TextRecognizer reader;
     private final Translator translator;
-    private final Bitmap strip=Bitmap.createBitmap(800,148,Bitmap.Config.ARGB_8888);
+    private final Bitmap strip=Bitmap.createBitmap(800,216,Bitmap.Config.ARGB_8888);
     private Bitmap large,customBitmap;
     private RectF custom;
     RectF region(){return custom==null?RoiEditor.preset(band):new RectF(custom);}
@@ -105,7 +105,7 @@ final class LiveText implements Runnable {
     }
     void setRegion(int value){
         waiting.clear();stopSpeech();custom=null;candidate="";band=value;signature=0;previous="";lastSpokenNorm="";lastSpokenAt=0;misses=0;revision++;
-        overlay.setMaxLines(value<0?10:4);
+        overlay.setMaxLines(value<0?10:5);
         lastTranslation="";captionVersion++;overlay.setText("");
         TvSender.clearCaption();
         if(cloud!=null)cloud.submit(null,this);
@@ -174,14 +174,14 @@ final class LiveText implements Runnable {
             stopSpeech();
             speaking=true;systemLine(text,original,rate);
         };
-        if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(activity)||OpenAI.has(activity))){
+        if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(activity)||OpenAI.has(activity)||GeminiKeys.elevenLabs(activity).has())){
             speech.execute(()->{
                 if(ticket!=utterance)return;
                 try{
                     String phrase=CharacterSpeech.words(text);
-                    String cacheKey="cloud\n"+CloudVoice.selectedIndex(activity)+"\n"+tone.code+"\n"+phrase;
+                    String cacheKey="cloud\n"+CloudVoice.resolveVoiceIndex(activity,text,original)+"\n"+tone.code+"\n"+remoteRate+"\n"+phrase;
                     byte[] cached=clips.get(cacheKey);
-                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(activity,text,original);
+                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(activity,text,original,remoteRate);
                     if(ticket!=utterance)return;
                     if(wav==null||wav.length<44){
                         if(SherpaRuntime.ready(activity))wav=SherpaRuntime.synthesize(activity,phrase,remoteRate);
@@ -200,7 +200,12 @@ final class LiveText implements Runnable {
                             player.setOnPreparedListener(p->{
                                 if(ticket!=utterance||p!=player)return;
                                 activity.duck=true;
-                                try{CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();}catch(IllegalStateException e){fallback.run();}
+                                try{
+                                    if(Math.abs(remoteRate-1f)>0.02f){
+                                        p.setPlaybackParams(p.getPlaybackParams().setSpeed(EmotionTone.clamp(remoteRate,0.65f,2.0f)));
+                                    }
+                                    CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();
+                                }catch(Exception e){fallback.run();}
                             });
                             player.setOnErrorListener((p,what,extra)->{fallback.run();return true;});
                             player.setOnCompletionListener(p->{if(ticket==utterance){stopSpeech();finished(utterance);}});

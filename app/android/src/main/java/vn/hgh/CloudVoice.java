@@ -114,8 +114,12 @@ final class CloudVoice {
         return Math.abs(hash) % NAMES.length;
     }
 
-    /** Synthesizes WAV audio using configured Gemini/OpenAI keys with model & provider fallback, or null on failure. */
+    /** Synthesizes WAV/MP3 audio using configured Gemini/OpenAI/ElevenLabs keys with model & provider fallback, or null on failure. */
     static byte[] synthesize(Context context, String text, String original) {
+        return synthesize(context, text, original, 1f);
+    }
+
+    static byte[] synthesize(Context context, String text, String original, float speed) {
         if (text == null) return null;
         String clean = CharacterSpeech.words(text);
         if (clean.isEmpty() || clean.length() > 1000) return null;
@@ -124,17 +128,23 @@ final class CloudVoice {
         boolean preferOpenAI = prefs.getBoolean("openAI", false);
         boolean hasGemini = Gemini.has(context);
         boolean hasOpenAI = OpenAI.has(context);
-        if (!hasGemini && !hasOpenAI) return null;
+        boolean hasEleven = GeminiKeys.elevenLabs(context).has();
+        if (!hasGemini && !hasOpenAI && !hasEleven) return null;
 
         boolean autoEmotion = prefs.getBoolean("emotion", true);
         EmotionTone tone = autoEmotion ? EmotionTone.detect(text, original) : EmotionTone.NEUTRAL;
         String style = styleInstruction(tone, languageName(context));
         int idx = resolveVoiceIndex(context, text, original);
+        float clampedSpeed = EmotionTone.clamp(speed, 0.7f, 1.5f);
 
         if (preferOpenAI && hasOpenAI) {
-            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style);
+            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style, clampedSpeed);
             if (wav != null) return wav;
-            if (hasGemini) return tryGemini(context, clean, GEMINI_VOICES[idx], style);
+            if (hasGemini) {
+                wav = tryGemini(context, clean, GEMINI_VOICES[idx], style);
+                if (wav != null) return wav;
+            }
+            if (hasEleven) return tryElevenLabs(context, clean, ELEVEN_VOICES[idx], clampedSpeed);
             return null;
         }
         if (hasGemini) {
@@ -142,10 +152,24 @@ final class CloudVoice {
             if (wav != null) return wav;
         }
         if (hasOpenAI) {
-            return tryOpenAI(context, clean, OPENAI_VOICES[idx], style);
+            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style, clampedSpeed);
+            if (wav != null) return wav;
+        }
+        if (hasEleven) {
+            return tryElevenLabs(context, clean, ELEVEN_VOICES[idx], clampedSpeed);
         }
         return null;
     }
+
+    private static final String[] ELEVEN_VOICES = {
+        "TxGEqnHWrfWFTfGW9XjX", // Nam · Đức (Josh)
+        "pNInz6obpgDQGcFmaJgB", // Nam · Minh (Adam)
+        "ErXwobaYiN019PkySvjV", // Nam · Hoàng (Antoni)
+        "21m00Tcm4TlvDq8ikWAM", // Nữ · Mai (Rachel)
+        "EXAVITQu4vr4xnSDxMaL", // Nữ · Linh (Bella)
+        "MF3mGyEYCl7XYWbV9V6O"  // Nữ · Trang (Elli)
+    };
+    private static final String[] ELEVEN_MODELS = {"eleven_flash_v2_5", "eleven_multilingual_v2"};
 
     private static byte[] tryGemini(Context context, String text, String voice, String style) {
         long now = System.currentTimeMillis();
@@ -249,14 +273,14 @@ final class CloudVoice {
         return last;
     }
 
-    private static byte[] tryOpenAI(Context context, String text, String voice, String style) {
+    private static byte[] tryOpenAI(Context context, String text, String voice, String style, float speed) {
         long now = System.currentTimeMillis();
         for (String model : OPENAI_TTS_MODELS) {
             Long cool = MODEL_COOLDOWN.get("o:" + model);
             if (cool != null && cool > now) continue;
             try {
                 String b64 = GeminiKeys.openAI(context).execute(key -> {
-                    byte[] wav = sendOpenAI(model, key, text, voice, style);
+                    byte[] wav = sendOpenAI(model, key, text, voice, style, speed);
                     return Base64.encodeToString(wav, Base64.NO_WRAP);
                 });
                 if (b64 != null && !b64.isEmpty()) {
@@ -281,11 +305,12 @@ final class CloudVoice {
         return null;
     }
 
-    private static byte[] sendOpenAI(String model, String key, String text, String voice, String style) throws Exception {
+    private static byte[] sendOpenAI(String model, String key, String text, String voice, String style, float speed) throws Exception {
         JSONObject payload = new JSONObject()
                 .put("model", model)
                 .put("voice", voice)
                 .put("input", text)
+                .put("speed", Math.max(0.25, Math.min(4.0, speed)))
                 .put("response_format", "wav");
         if ("gpt-4o-mini-tts".equals(model) && style != null && !style.isEmpty()) {
             payload.put("instructions", style);
@@ -330,9 +355,100 @@ final class CloudVoice {
         }
     }
 
+    private static byte[] tryElevenLabs(Context context, String text, String voiceId, float speed) {
+        long now = System.currentTimeMillis();
+        for (String model : ELEVEN_MODELS) {
+            Long cool = MODEL_COOLDOWN.get("e:" + model);
+            if (cool != null && cool > now) continue;
+            try {
+                String b64 = GeminiKeys.elevenLabs(context).execute(key -> {
+                    byte[] audio = sendElevenLabs(model, key, text, voiceId, speed);
+                    return Base64.encodeToString(audio, Base64.NO_WRAP);
+                });
+                if (b64 != null && !b64.isEmpty()) {
+                    byte[] audio = Base64.decode(b64, Base64.DEFAULT);
+                    if (isAudio(audio)) {
+                        MODEL_COOLDOWN.remove("e:" + model);
+                        return audio;
+                    }
+                }
+            } catch (GeminiKeys.Refusal refusal) {
+                long until = refusal.until == Long.MAX_VALUE ? now + 300_000L : refusal.until;
+                MODEL_COOLDOWN.put("e:" + model, until);
+            } catch (IOException ex) {
+                String msg = ex.getMessage() == null ? "" : ex.getMessage();
+                if (msg.contains("HTTP 404") || msg.contains("HTTP 400")) {
+                    MODEL_COOLDOWN.put("e:" + model, now + 300_000L);
+                }
+            } catch (Exception ignored) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    private static byte[] sendElevenLabs(String model, String key, String text, String voiceId, float speed) throws Exception {
+        JSONObject settings = new JSONObject()
+                .put("stability", 0.5)
+                .put("similarity_boost", 0.75)
+                .put("speed", Math.max(0.7, Math.min(1.2, speed)));
+        JSONObject payload = new JSONObject()
+                .put("text", text)
+                .put("model_id", model)
+                .put("voice_settings", settings);
+        byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
+        String endpoint = "https://api.elevenlabs.io/v1/text-to-speech/" + voiceId + "?output_format=mp3_44100_128";
+        HttpsURLConnection conn = (HttpsURLConnection) new URL(endpoint).openConnection();
+        try {
+            conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
+            conn.setConnectTimeout(2500);
+            conn.setReadTimeout(7000);
+            conn.setDoOutput(true);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "audio/mpeg");
+            conn.setRequestProperty("xi-api-key", key);
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write(body);
+            }
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                JSONObject error = new JSONObject();
+                try (InputStream err = conn.getErrorStream()) {
+                    if (err != null) error = Gemini.body(err, 65536);
+                } catch (Exception ignored) {
+                }
+                throw GeminiKeys.failure(code, conn.getHeaderField("Retry-After"), error, System.currentTimeMillis());
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = conn.getInputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (out.size() + n > 4_000_000) throw new IOException("Audio too large");
+                    out.write(buf, 0, n);
+                }
+            }
+            byte[] audio = out.toByteArray();
+            if (!isAudio(audio)) throw new IOException("Invalid audio");
+            return audio;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     private static boolean isWav(byte[] wav) {
         return wav != null && wav.length >= 44
                 && "RIFF".equals(new String(wav, 0, 4, StandardCharsets.US_ASCII))
                 && "WAVE".equals(new String(wav, 8, 4, StandardCharsets.US_ASCII));
+    }
+
+    private static boolean isAudio(byte[] data) {
+        if (isWav(data)) return true;
+        if (data == null || data.length < 128) return false;
+        // MP3 with ID3 header or raw MPEG frame sync
+        return (data[0] == 'I' && data[1] == 'D' && data[2] == '3')
+                || ((data[0] & 0xFF) == 0xFF && (data[1] & 0xE0) == 0xE0);
     }
 }

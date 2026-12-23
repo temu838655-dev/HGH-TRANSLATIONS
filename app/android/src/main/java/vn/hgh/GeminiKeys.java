@@ -22,10 +22,22 @@ final class GeminiKeys {
     static final int MAX=8;
     private final String alias;
     private final SharedPreferences prefs;
-    private static GeminiKeys shared,openAIKeys;
+    private static GeminiKeys shared,openAIKeys,elevenKeys,deepSeekKeys,openRouterKeys;
     static synchronized GeminiKeys openAI(Context c){
         if(openAIKeys==null)openAIKeys=new GeminiKeys(c.getApplicationContext(),"hgh.openai.personal.v1");
         return openAIKeys;
+    }
+    static synchronized GeminiKeys elevenLabs(Context c){
+        if(elevenKeys==null)elevenKeys=new GeminiKeys(c.getApplicationContext(),"hgh.elevenlabs.personal.v1");
+        return elevenKeys;
+    }
+    static synchronized GeminiKeys deepSeek(Context c){
+        if(deepSeekKeys==null)deepSeekKeys=new GeminiKeys(c.getApplicationContext(),"hgh.deepseek.personal.v1");
+        return deepSeekKeys;
+    }
+    static synchronized GeminiKeys openRouter(Context c){
+        if(openRouterKeys==null)openRouterKeys=new GeminiKeys(c.getApplicationContext(),"hgh.openrouter.personal.v1");
+        return openRouterKeys;
     }
     static synchronized GeminiKeys get(Context c){
         if(shared==null)shared=new GeminiKeys(c.getApplicationContext(),"hgh.gemini.personal.v1");

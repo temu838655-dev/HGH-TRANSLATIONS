@@ -58,9 +58,19 @@ final class Spoken {
         }
         boolean canFallback=openAI?Gemini.has(ctx):OpenAI.has(ctx);
         if(canFallback){
-            return openAI
-                ?Gemini.translate(ctx,line,game,style,history,destination)
-                :OpenAI.translate(ctx,line,game,style,history,destination);
+            try{
+                return openAI
+                    ?Gemini.translate(ctx,line,game,style,history,destination)
+                    :OpenAI.translate(ctx,line,game,style,history,destination);
+            }catch(Exception ignored){}
+        }
+        if(CompatChat.hasDeepSeek(ctx)){
+            try{return CompatChat.translateDeepSeek(ctx,line,game,style,history,destination);}
+            catch(Exception ignored){}
+        }
+        if(CompatChat.hasOpenRouter(ctx)){
+            try{return CompatChat.translateOpenRouter(ctx,line,game,style,history,destination);}
+            catch(Exception ignored){}
         }
         throw first;
     }
@@ -117,8 +127,10 @@ final class Spoken {
                         cache.put(key,text);
                         TranslationCache.put(owner,game,destination,style,line,text);
                         display(text);
+                    }else{
+                        lastSubmitted="";
+                        target.local(line,current);
                     }
-                    else target.local(line,current);
                 }
                 startPending();
             });

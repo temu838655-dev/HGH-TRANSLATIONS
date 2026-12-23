@@ -91,21 +91,21 @@ final class WebVoice {
             release();
             local(text,original);
         };
-        if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(context)||OpenAI.has(context))){
+        if(engine==OfflineSpeech.ENGINE_CLOUD&&(Gemini.has(context)||OpenAI.has(context)||GeminiKeys.elevenLabs(context).has())){
             worker.execute(()->{
                 if(ticket!=utterance)return;
                 try{
                     String phrase=CharacterSpeech.words(text);
-                    String key="cloud\n"+CloudVoice.selectedIndex(context)+"\n"+tone.code+"\n"+phrase;
+                    String key="cloud\n"+CloudVoice.resolveVoiceIndex(context,text,original)+"\n"+tone.code+"\n"+remoteRate+"\n"+phrase;
                     byte[] cached=clips.get(key);
-                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(context,text,original);
+                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(context,text,original,remoteRate);
                     if(ticket!=utterance)return;
                     if(wav==null||wav.length<44){
                         if(SherpaRuntime.ready(context))wav=SherpaRuntime.synthesize(context,phrase,remoteRate);
                         if(wav==null||wav.length<44){ui.post(fallback);return;}
                     }else if(cached==null)clips.put(key,wav);
                     byte[] audio=wav;
-                    ui.post(()->play(audio,ticket,tone.volumeMul,1f,fallback));
+                    ui.post(()->play(audio,ticket,tone.volumeMul,1f,remoteRate,fallback));
                 }catch(Exception e){ui.post(fallback);}
             });
             return;
@@ -156,6 +156,10 @@ final class WebVoice {
     }
 
     private void play(byte[] wav,int ticket,float volumeMul,float pitchMul,Runnable fallback){
+        play(wav,ticket,volumeMul,pitchMul,1f,fallback);
+    }
+
+    private void play(byte[] wav,int ticket,float volumeMul,float pitchMul,float speedMul,Runnable fallback){
         if(ticket!=utterance||closed)return;
         try{
             player=new MediaPlayer();
@@ -169,8 +173,11 @@ final class WebVoice {
                 ui.removeCallbacks(fallback);
                 quiet.on(true);
                 try{
-                    if(Math.abs(pitchMul-1f)>0.02f){
-                        p.setPlaybackParams(p.getPlaybackParams().setPitch(pitchMul));
+                    if(Math.abs(pitchMul-1f)>0.02f||Math.abs(speedMul-1f)>0.02f){
+                        android.media.PlaybackParams pp=p.getPlaybackParams();
+                        if(Math.abs(pitchMul-1f)>0.02f)pp.setPitch(pitchMul);
+                        if(Math.abs(speedMul-1f)>0.02f)pp.setSpeed(EmotionTone.clamp(speedMul,0.65f,2.0f));
+                        p.setPlaybackParams(pp);
                     }
                     CharacterSpeech.volume(context,p,volumeMul);
                     p.start();
