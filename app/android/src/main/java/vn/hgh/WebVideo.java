@@ -131,8 +131,17 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         captions.setMaxLines(4);
         captions.setEllipsize(android.text.TextUtils.TruncateAt.END);
         captions.setHint("Phụ đề đã dịch sẽ hiện ở đây");
-        captions.setHintTextColor(0x88ffffff);
-        root.addView(captions,new LinearLayout.LayoutParams(-1,dp(104)));
+        captions.setHintTextColor(0xd0ecd596);
+        captions.setGravity(android.view.Gravity.CENTER);
+        captions.setPadding(dp(14),dp(10),dp(14),dp(10));
+        android.graphics.drawable.GradientDrawable capBg=new android.graphics.drawable.GradientDrawable();
+        capBg.setColor(0xff232838);
+        capBg.setCornerRadius(dp(14));
+        capBg.setStroke(dp(1),0x99e8c87a);
+        captions.setBackground(capBg);
+        LinearLayout.LayoutParams capLp=new LinearLayout.LayoutParams(-1,dp(104));
+        capLp.setMargins(dp(8),dp(6),dp(8),dp(6));
+        root.addView(captions,capLp);
         fit();
 
         panel=new WebPanel(this,this);
@@ -327,8 +336,8 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
 
     private void start(){
         if(dead||running)return;
-        if(ai&&!Gemini.has(this)){
-            panel.status("Thêm khóa Gemini hoặc chọn Dịch cơ bản trong Cách dịch.",true);
+        if(ai&&!Gemini.has(this)&&!OpenAI.has(this)){
+            panel.status("Thêm khóa Gemini/OpenAI hoặc chọn Dịch cơ bản trong Cách dịch.",true);
             return;
         }
         if(mode==WebPanel.OCR&&region==null){
@@ -364,6 +373,12 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
             if(!running||dead)return;
             hinted=true;
             panel.status(message,false);
+        }
+        @Override public void language(String code){
+            if(!running||dead||code==null||code.isEmpty())return;
+            panel.setLanguage(code);
+            hinted=false;
+            panel.status("Đã tự nhận diện ngôn ngữ: "+WebTranslate.labelFor(code),false);
         }
     };
 

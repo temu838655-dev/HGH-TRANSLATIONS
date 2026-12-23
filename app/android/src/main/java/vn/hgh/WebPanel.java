@@ -25,7 +25,7 @@ final class WebPanel extends LinearLayout {
     }
 
     static final int VOICE=0,CAPTION=1,OCR=2;
-    static final int PANEL=0xff16171d,CHIP=0xff262830,ACCENT=0xffffc86a,INK=0xff211500,MUTED=0xffa9abb8,ERROR=0xffff8a80;
+    static final int PANEL=0xff1f2330,CHIP=0xff32384c,ACCENT=0xffffd166,INK=0xff1c1200,MUTED=0xffd6dae8,ERROR=0xffff8a80;
 
     private final SharedPreferences prefs;
     private final TextView status,start,retry,region,lang,percent;
@@ -38,13 +38,16 @@ final class WebPanel extends LinearLayout {
         density=context.getResources().getDisplayMetrics().density;
         prefs=SettingsPanel.prefs(context);
         setOrientation(VERTICAL);
-        setBackgroundColor(PANEL);
+        GradientDrawable panelBg=new GradientDrawable();
+        panelBg.setColor(PANEL);
+        panelBg.setStroke(dp(1),0x55e8c87a);
+        setBackground(panelBg);
         setPadding(dp(10),dp(8),dp(10),dp(10));
 
         LinearLayout top=new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
         status=new TextView(context);
-        status.setTextSize(12);status.setTextColor(MUTED);status.setMaxLines(2);
+        status.setTextSize(12.5f);status.setTextColor(MUTED);status.setMaxLines(2);
         status.setMinHeight(dp(20));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         top.addView(status,new LayoutParams(0,-2,1));
