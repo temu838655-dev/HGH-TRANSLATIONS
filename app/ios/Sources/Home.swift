@@ -7,18 +7,19 @@ private enum DashboardPage: String, Identifiable {
     var id: String { rawValue }
 }
 
-private let sun = Color(red: 0.85, green: 0.71, blue: 0.46)
-private let sunLight = Color(red: 0.95, green: 0.87, blue: 0.71)
-private let sunDeep = Color(red: 0.66, green: 0.51, blue: 0.25)
-private let ink = Color(red: 0.082, green: 0.063, blue: 0.031)
-private let obsidian = Color(red: 0.024, green: 0.024, blue: 0.035)
-private let mutedText = Color(red: 0.63, green: 0.62, blue: 0.65)
-private let microGold = Color(red: 0.78, green: 0.67, blue: 0.46)
+private let sun = Color(red: 0.184, green: 0.486, blue: 0.965)
+private let sunLight = Color(red: 0.376, green: 0.647, blue: 0.980)
+private let sunDeep = Color(red: 0.114, green: 0.369, blue: 0.839)
+private let ink = Color.white
+private let obsidian = Color(red: 0.929, green: 0.957, blue: 0.988)
+private let primaryText = Color(red: 0.059, green: 0.090, blue: 0.165)
+private let mutedText = Color(red: 0.278, green: 0.333, blue: 0.412)
+private let microGold = Color(red: 0.145, green: 0.388, blue: 0.922)
 private let goldSurface = LinearGradient(
     colors: [sunLight, sun, sunDeep],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 private let goldRim = LinearGradient(
-    colors: [Color(red: 1.0, green: 0.96, blue: 0.88).opacity(0.75), sunLight.opacity(0.35), sunDeep.opacity(0.25), sunLight.opacity(0.5)],
+    colors: [Color.white.opacity(0.95), sunLight.opacity(0.55), Color(red: 0.749, green: 0.859, blue: 0.996).opacity(0.75), Color.white.opacity(0.85)],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 
 private struct DarkMetal: ViewModifier {
@@ -28,23 +29,49 @@ private struct DarkMetal: ViewModifier {
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fill = LinearGradient(
             colors: lit
-                ? [Color(red: 0.14, green: 0.135, blue: 0.17).opacity(0.95), Color(red: 0.086, green: 0.086, blue: 0.114).opacity(0.94), Color(red: 0.055, green: 0.055, blue: 0.075).opacity(0.96)]
-                : [Color(red: 0.115, green: 0.115, blue: 0.14).opacity(0.92), Color(red: 0.075, green: 0.075, blue: 0.098).opacity(0.91), Color(red: 0.051, green: 0.051, blue: 0.07).opacity(0.94)],
+                ? [Color.white.opacity(0.88), Color(red: 0.945, green: 0.969, blue: 1.0).opacity(0.82), Color(red: 0.902, green: 0.945, blue: 0.988).opacity(0.84)]
+                : [Color.white.opacity(0.84), Color(red: 0.961, green: 0.976, blue: 1.0).opacity(0.76), Color(red: 0.922, green: 0.957, blue: 0.992).opacity(0.80)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         let rim = LinearGradient(
             colors: lit
-                ? [sunLight.opacity(0.45), Color.white.opacity(0.16), Color.clear, sun.opacity(0.24)]
-                : [Color.white.opacity(0.26), Color.white.opacity(0.08), Color.clear, sun.opacity(0.15)],
+                ? [Color.white, Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.65), Color.white.opacity(0.55), sunLight.opacity(0.35)]
+                : [Color.white.opacity(0.95), Color(red: 0.82, green: 0.87, blue: 0.94).opacity(0.6), Color.white.opacity(0.5), Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.35)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         content
             .background {
                 ZStack(alignment: .top) {
+                    outline.fill(.ultraThinMaterial)
                     outline.fill(fill)
-                    outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.11 : 0.075), .clear], startPoint: .top, endPoint: .center))
+                    outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.55 : 0.42), .clear], startPoint: .top, endPoint: .center))
                 }
             }
-            .overlay(outline.strokeBorder(rim, lineWidth: 1))
-            .shadow(color: .black.opacity(lit ? 0.62 : 0.45), radius: lit ? 18 : 10, x: 0, y: lit ? 10 : 6)
+            .overlay(outline.strokeBorder(rim, lineWidth: 1.05))
+            .shadow(color: Color(red: 0.059, green: 0.19, blue: 0.38).opacity(lit ? 0.15 : 0.09), radius: lit ? 16 : 9, x: 0, y: lit ? 8 : 4)
+    }
+}
+
+private struct PearlAmbient: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                // Soft breathing glacial halo behind top header
+                let pulse = 0.5 + 0.5 * sin(t * 0.9)
+                let topRect = CGRect(x: size.width * 0.25, y: -40, width: size.width * 0.85, height: 280)
+                ctx.fill(Path(ellipseIn: topRect), with: .color(Color(red: 0.376, green: 0.647, blue: 0.980).opacity(0.08 + 0.06 * pulse)))
+                // Floating luminous pearl/ice motes
+                for i in 0..<22 {
+                    let seed = Double(i) * 1.73
+                    let x = ((sin(seed * 2.1 + t * 0.16) * 0.5 + 0.5) * size.width)
+                    let rawY = (seed * 73.0 - t * (10.0 + Double(i % 4) * 4.5)).truncatingRemainder(dividingBy: Double(max(1, size.height)))
+                    let y = rawY < 0 ? rawY + Double(size.height) : rawY
+                    let r = 1.6 + Double(i % 3) * 1.15
+                    let a = 0.26 + 0.36 * (0.5 + 0.5 * sin(t * 1.4 + seed))
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                             with: .color(i % 2 == 0 ? Color.white.opacity(a) : Color(red: 0.376, green: 0.647, blue: 0.980).opacity(a * 0.72)))
+                }
+            }
+        }.allowsHitTesting(false)
     }
 }
 
@@ -54,20 +81,20 @@ private struct Medallion: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         Image(systemName: symbol)
-            .font(.system(size: size * 0.46, weight: .medium))
-            .foregroundStyle(sunLight)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(sunDeep)
             .frame(width: size, height: size)
             .background(
-                LinearGradient(colors: [Color(red: 0.15, green: 0.14, blue: 0.175), Color(red: 0.082, green: 0.078, blue: 0.10)],
+                LinearGradient(colors: [Color.white.opacity(0.95), Color(red: 0.902, green: 0.945, blue: 0.992)],
                                startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: shape
             )
             .overlay(shape.strokeBorder(
-                LinearGradient(colors: [sunLight.opacity(0.42), Color.white.opacity(0.1), sunDeep.opacity(0.2)],
+                LinearGradient(colors: [Color.white, Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.6)],
                                startPoint: .topLeading, endPoint: .bottomTrailing),
                 lineWidth: 0.9
             ))
-            .shadow(color: .black.opacity(0.4), radius: 4, x: 0, y: 2)
+            .shadow(color: sun.opacity(0.18), radius: 5, x: 0, y: 2)
     }
 }
 
@@ -76,7 +103,7 @@ private struct DashboardButton: ButtonStyle {
         configuration.label
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.972 : 1)
-            .brightness(configuration.isPressed ? 0.03 : 0)
+            .brightness(configuration.isPressed ? 0.02 : 0)
             .animation(.spring(response: 0.24, dampingFraction: 0.68), value: configuration.isPressed)
     }
 }
@@ -113,7 +140,7 @@ struct Home: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(nickname.isEmpty ? "Đặt tên của bạn" : nickname).font(.headline).foregroundStyle(.white)
+                    Text(nickname.isEmpty ? "Đặt tên của bạn" : nickname).font(.headline).foregroundStyle(primaryText)
                     Button(summary + "  ›") { before = true }.font(.caption).foregroundStyle(sun)
                 }
                 Spacer()
@@ -145,7 +172,7 @@ struct Home: View {
             HStack {
                 VStack(alignment:.leading,spacing:3) {
                     Text(title).font(.caption).foregroundStyle(mutedText)
-                    Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(primaryText)
                 }
                 Spacer()
                 Text(action).font(.subheadline.weight(.semibold)).foregroundStyle(ink).padding(.horizontal,14)
@@ -231,7 +258,7 @@ struct Home: View {
                 Text("HGH Translator")
                     .font(.system(size: 21, weight: .semibold))
                     .tracking(-0.3)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(primaryText)
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Text("Tiếng Việt trong từng màn chơi").font(.caption).foregroundStyle(mutedText)
                     .lineLimit(1).minimumScaleFactor(0.75)
@@ -280,14 +307,14 @@ struct Home: View {
                 mode(true, "Thuyết minh", "waveform")
             }
             .padding(3)
-            .background(LinearGradient(colors: [Color(red: 0.03, green: 0.03, blue: 0.045), Color(red: 0.06, green: 0.06, blue: 0.085)], startPoint: .top, endPoint: .bottom),
+            .background(LinearGradient(colors: [Color(red: 0.878, green: 0.918, blue: 0.969).opacity(0.85), Color(red: 0.941, green: 0.965, blue: 0.992).opacity(0.88)], startPoint: .top, endPoint: .bottom),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.8))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.85), lineWidth: 0.9))
             Button { sheet = .scan } label: {
                 HStack(spacing: 12) {
                     Medallion(symbol: "gamecontroller", size: 38)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Text(model).font(.subheadline.weight(.semibold)).foregroundStyle(primaryText)
                         Text(connection).font(.caption).foregroundStyle(mutedText)
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
@@ -317,7 +344,7 @@ struct Home: View {
             Button { showXbox = true } label: {
                 HStack(spacing: 12) {
                     Medallion(symbol: "xbox.logo", size: 34)
-                    Text("Xbox One / Series X|S").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text("Xbox One / Series X|S").font(.subheadline.weight(.semibold)).foregroundStyle(primaryText)
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(sunLight.opacity(0.7))
                 }.padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 44)
@@ -331,7 +358,7 @@ struct Home: View {
             HStack(spacing: 13) {
                 Medallion(symbol: symbol, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(primaryText)
                     Text(subtitle).font(.caption).foregroundStyle(mutedText)
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -349,7 +376,7 @@ struct Home: View {
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
                 }.padding(.bottom, 8)
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).minimumScaleFactor(0.78)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(primaryText).minimumScaleFactor(0.78)
                 Text(detail).font(.caption).foregroundStyle(mutedText)
             }.lineLimit(1).padding(13).frame(maxWidth:.infinity, alignment:.leading)
                 .modifier(DarkMetal(radius: 16, lit: false))
@@ -404,18 +431,15 @@ struct Home: View {
                 ZStack {
                     Image("HGHBackdrop").resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .opacity(0.58)
-                        .overlay(LinearGradient(colors: [obsidian.opacity(0.82), obsidian.opacity(0.68), obsidian.opacity(0.95)],
+                        .opacity(0.96)
+                        .overlay(LinearGradient(colors: [obsidian.opacity(0.18), obsidian.opacity(0.32), obsidian.opacity(0.12)],
                                                 startPoint: .top, endPoint: .bottom))
-                    RadialGradient(colors: [sun.opacity(0.24), sun.opacity(0.06), .clear],
-                                   center: UnitPoint(x: 0.5, y: 0.08), startRadius: 10, endRadius: 340)
-                    RadialGradient(colors: [Color(red: 0.45, green: 0.39, blue: 0.62).opacity(0.16), .clear],
-                                   center: UnitPoint(x: 0.88, y: 0.55), startRadius: 10, endRadius: 300)
+                    PearlAmbient()
                 }
             }.ignoresSafeArea(edges: .bottom)
         }
         .background(obsidian.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .sheet(item: $sheet) { route in page(route).tint(sun) }
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }
         .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard(ip:$ip) }

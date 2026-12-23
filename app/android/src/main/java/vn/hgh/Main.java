@@ -21,10 +21,10 @@ public class Main extends Activity {
     static native String search(boolean v);
     static native int status(String s);
 
-    private static final int BG=0xff060609,
-            BORDER=0x26ffffff, BORDER_GOLD=0x66e6c98e,
-            GOLD=0xffd9b675, GOLD_LIGHT=0xfff3dfb6, GOLD_DEEP=0xffa98140,
-            INK=0xff151008, TEXT=0xfff7f4ee, SUB=0xffa09ea6, MICRO=0xffc7ab76;
+    private static final int BG=0xffedf4fc,
+            BORDER=0x88ffffff, BORDER_GOLD=0x8093c5fd,
+            GOLD=0xff2f7cf6, GOLD_LIGHT=0xff60a5fa, GOLD_DEEP=0xff1d5ed6,
+            INK=0xffffffff, TEXT=0xff0f172a, SUB=0xff475569, MICRO=0xff2563eb;
     private String host="";
     private TextView translate, narrate, current, engine, voice, subtitles, game;
     private SharedPreferences prefs;
@@ -48,7 +48,7 @@ public class Main extends Activity {
     }
     private TextView sectionLabel(String value){
         TextView t=label(value,10,MICRO,true);
-        t.setLetterSpacing(0.16f);
+        t.setLetterSpacing(0.14f);
         t.setPadding(dp(4),0,dp(4),0);
         return t;
     }
@@ -59,32 +59,32 @@ public class Main extends Activity {
         float r=dp(radius);
         int rim=Math.max(1,dp(1));
         GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                active?new int[]{0x99fff6e0,0x44f0d394,0x268a662b,0x55ffe5b0}
-                        :lit?new int[]{0x66f6dfb1,0x22ffffff,0x08000000,0x33d9b675}
-                        :new int[]{0x3dffffff,0x14ffffff,0x06000000,0x22d9b675});
+                active?new int[]{0xeeffffff,0xaa93c5fd,0x883b82f6,0xbbffffff}
+                        :lit?new int[]{0xffffffff,0xccbfdbfe,0x88e2e8f0,0xddffffff}
+                        :new int[]{0xf0ffffff,0xaae2e8f0,0x66cbd5e1,0xccffffff});
         outer.setCornerRadius(r);
         GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
-                        :lit?new int[]{0xf223222b,0xee16161d,0xf00e0e13}
-                        :new int[]{0xec1d1d24,0xe8131319,0xec0d0d12});
+                        :lit?new int[]{0xe6ffffff,0xd8f1f7ff,0xdbe6f1fc}
+                        :new int[]{0xdcffffff,0xcef5f9ff,0xd4ebf4fd});
         body.setCornerRadius(Math.max(0,r-rim));
         GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                active?new int[]{0x44ffffff,0x10ffffff,0x00ffffff}
-                        :new int[]{0x18ffffff,0x04ffffff,0x00ffffff});
+                active?new int[]{0x48ffffff,0x14ffffff,0x00ffffff}
+                        :new int[]{0x66ffffff,0x18ffffff,0x00ffffff});
         sheen.setCornerRadius(Math.max(0,r-rim));
         LayerDrawable layered=new LayerDrawable(new Drawable[]{outer,body,sheen});
         layered.setLayerInset(1,rim,rim,rim,rim);
         layered.setLayerInset(2,rim,rim,rim,Math.max(rim,dp(radius/2)));
-        return new RippleDrawable(ColorStateList.valueOf(active?0x2816120b:0x24e5c88c),layered,null);
+        return new RippleDrawable(ColorStateList.valueOf(active?0x33ffffff:0x222f7cf6),layered,null);
     }
     private Drawable recessed(int radius){
         float r=dp(radius);
         int rim=Math.max(1,dp(1));
         GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0x12000000,0x1effffff,0x28d9b675});
+                new int[]{0x55cbd5e1,0xccffffff,0x6693c5fd});
         outer.setCornerRadius(r);
         GradientDrawable inner=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff08080b,0xff0f0f15});
+                new int[]{0xb8e2ecf7,0xb8f1f6fc});
         inner.setCornerRadius(Math.max(0,r-rim));
         LayerDrawable d=new LayerDrawable(new Drawable[]{outer,inner});
         d.setLayerInset(1,rim,rim,rim,rim);
@@ -93,25 +93,25 @@ public class Main extends Activity {
     private FrameLayout medallion(String icon,boolean primary,int size){
         FrameLayout box=new FrameLayout(this);
         GradientDrawable rim=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                primary?new int[]{0x442a1f0f,0x1216120b}:new int[]{0x59ebd09a,0x18ffffff,0x26b38b47});
+                primary?new int[]{0x66ffffff,0x22ffffff}:new int[]{0xffffffff,0x88bfdbfe,0x66e2e8f0});
         rim.setCornerRadius(dp(11));
         GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                primary?new int[]{0x2a16120b,0x1216120b}:new int[]{0xff26242c,0xff15141a});
+                primary?new int[]{0x38ffffff,0x18ffffff}:new int[]{0xf2ffffff,0xe0e6f1fc});
         fill.setCornerRadius(dp(10));
         LayerDrawable bg=new LayerDrawable(new Drawable[]{rim,fill});
         int edge=Math.max(1,dp(1));
         bg.setLayerInset(1,edge,edge,edge,edge);
         box.setBackground(bg);
         int glyphSize=Math.max(14,size-16);
-        box.addView(new HomeGlyph(this,icon,primary?INK:GOLD_LIGHT),
+        box.addView(new HomeGlyph(this,icon,primary?INK:GOLD_DEEP),
                 new FrameLayout.LayoutParams(dp(glyphSize),dp(glyphSize),Gravity.CENTER));
         return box;
     }
-    private void elevate(View v,float dpVal,boolean gold){
+    private void elevate(View v,float dpVal,boolean accent){
         v.setElevation(dpVal*getResources().getDisplayMetrics().density);
         if(android.os.Build.VERSION.SDK_INT>=28){
-            v.setOutlineSpotShadowColor(gold?0xaaD9B675:0xd9000000);
-            v.setOutlineAmbientShadowColor(gold?0x55D9B675:0x99000000);
+            v.setOutlineSpotShadowColor(accent?0x662f7cf6:0x2e0f172a);
+            v.setOutlineAmbientShadowColor(accent?0x3360a5fa:0x1a334155);
         }
     }
     private void interact(View v,View.OnClickListener click){
@@ -159,32 +159,29 @@ public class Main extends Activity {
         prefs=SettingsPanel.prefs(this);
         host=prefs.getString("connect.host","");
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
+        if(android.os.Build.VERSION.SDK_INT>=23){
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(android.os.Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0));
+        }
         FrameLayout canvas=new FrameLayout(this);
         canvas.setBackgroundColor(BG);
         ImageView mountains=new ImageView(this);
         mountains.setImageResource(R.drawable.hghbackdrop);
         mountains.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        mountains.setAlpha(0.58f);
+        mountains.setAlpha(0.95f);
         canvas.addView(mountains);
         View shade=new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xd0060609,0xa80b0a10,0xf0060609}));canvas.addView(shade);
+                new int[]{0x44f4f8ff,0x66edf4fc,0x22e8f1fb}));canvas.addView(shade);
         View bloomTop=new View(this);
         GradientDrawable gTop=new GradientDrawable();
         gTop.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        gTop.setGradientCenter(0.5f,0.12f);
-        gTop.setGradientRadius(dp(360));
-        gTop.setColors(new int[]{0x38d9b675,0x14c29b58,0x00000000});
+        gTop.setGradientCenter(0.75f,0.10f);
+        gTop.setGradientRadius(dp(340));
+        gTop.setColors(new int[]{0x3360a5fa,0x1493c5fd,0x00ffffff});
         bloomTop.setBackground(gTop);
         canvas.addView(bloomTop);
-        View bloomMid=new View(this);
-        GradientDrawable gMid=new GradientDrawable();
-        gMid.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        gMid.setGradientCenter(0.85f,0.55f);
-        gMid.setGradientRadius(dp(300));
-        gMid.setColors(new int[]{0x227c6a9e,0x00000000});
-        bloomMid.setBackground(gMid);
-        canvas.addView(bloomMid);
+        canvas.addView(new PearlAmbient(this));
         ScrollView scroll=new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
@@ -324,12 +321,12 @@ public class Main extends Activity {
         android.app.Dialog sheet=new android.app.Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         ScrollView scroll=new ScrollView(this);LinearLayout body=stack(true);scroll.addView(body);
-        GradientDrawable sheetBg=new GradientDrawable();sheetBg.setColor(0xff101014);
+        GradientDrawable sheetBg=new GradientDrawable();sheetBg.setColor(0xf5f4f8fd);
         sheetBg.setCornerRadii(new float[]{dp(20),dp(20),dp(20),dp(20),0,0,0,0});
         sheetBg.setStroke(1,BORDER);
         body.setBackground(sheetBg);body.setPadding(dp(18),dp(8),dp(18),dp(28));
         View handle=new View(this);
-        GradientDrawable bar=new GradientDrawable();bar.setColor(0x44ffffff);bar.setCornerRadius(dp(2));
+        GradientDrawable bar=new GradientDrawable();bar.setColor(0x44334155);bar.setCornerRadius(dp(2));
         handle.setBackground(bar);
         LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(dp(36),dp(4));
         hlp.gravity=Gravity.CENTER_HORIZONTAL;hlp.topMargin=dp(4);hlp.bottomMargin=dp(12);
@@ -529,5 +526,48 @@ public class Main extends Activity {
    Toast.makeText(this,"Tay cầm · "+KeyEvent.keyCodeToString(key),Toast.LENGTH_SHORT).show();return true;
   }
   return super.onKeyDown(key,event);
+ }
+ private static final class PearlAmbient extends View {
+  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final float[] seeds=new float[22];
+  private long start=android.os.SystemClock.uptimeMillis();
+  private boolean active;
+  private final Runnable frame=new Runnable(){
+   @Override public void run(){
+    if(!active)return;
+    invalidate();
+    postDelayed(this,33);
+   }
+  };
+  PearlAmbient(android.content.Context context){
+   super(context);
+   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+   for(int i=0;i<seeds.length;i++)seeds[i]=i*1.73f;
+  }
+  @Override protected void onAttachedToWindow(){
+   super.onAttachedToWindow();active=true;start=android.os.SystemClock.uptimeMillis();post(frame);
+  }
+  @Override protected void onDetachedFromWindow(){
+   active=false;removeCallbacks(frame);super.onDetachedFromWindow();
+  }
+  @Override protected void onDraw(Canvas c){
+   int w=getWidth(),h=getHeight();
+   if(w<=0||h<=0)return;
+   float t=(android.os.SystemClock.uptimeMillis()-start)/1000f;
+   float pulse=0.5f+0.5f*(float)Math.sin(t*0.9f);
+   paint.setColor(Color.argb((int)(18+16*pulse),96,165,250));
+   c.drawOval(w*0.25f,-40f,w*1.1f,240f,paint);
+   for(int i=0;i<seeds.length;i++){
+    float s=seeds[i];
+    float x=(float)(Math.sin(s*2.1+t*0.18)*0.5+0.5)*w;
+    float y=(s*73f-t*(12f+(i%4)*4.5f))%h;
+    if(y<0)y+=h;
+    float r=1.8f+(i%3)*1.2f;
+    float alpha=0.28f+0.36f*(0.5f+0.5f*(float)Math.sin(t*1.4f+s));
+    int a=(int)(Math.max(0f,Math.min(1f,alpha))*255f);
+    paint.setColor(i%2==0?Color.argb(a,255,255,255):Color.argb((int)(a*0.72f),96,165,250));
+    c.drawCircle(x,y,r*getResources().getDisplayMetrics().density*0.7f,paint);
+   }
+  }
  }
 }
