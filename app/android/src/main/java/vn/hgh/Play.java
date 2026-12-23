@@ -464,42 +464,262 @@ public class Play extends Activity {
         menu.add("Cài đặt giọng đọc").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"voice");return true;});
         popup.show();
     }
+    private android.graphics.drawable.GradientDrawable sheetBox(int fill,int stroke,int radiusDp){
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+        d.setColor(fill);d.setCornerRadius(px(radiusDp));d.setStroke(Math.max(1,px(1)/2),stroke);return d;
+    }
+    private android.graphics.drawable.GradientDrawable goldPill(int radiusDp){
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            new int[]{0xfff3dfb6,0xffd9b675,0xffa98140});
+        d.setCornerRadius(px(radiusDp));return d;
+    }
+    private Switch goldSwitch(String title,String key,boolean def,SharedPreferences prefs){
+        Switch s=new Switch(this);s.setText(title);s.setTextColor(0xfff4f2ed);s.setTextSize(14);
+        s.setMinHeight(px(46));s.setChecked(prefs.getBoolean(key,def));
+        s.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply());
+        return s;
+    }
     private void frameMenu(View anchor){
+        SharedPreferences prefs=SettingsPanel.prefs(this);
         android.app.Dialog dialog=new android.app.Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         ScrollView scroll=new ScrollView(this);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(px(16),px(14),px(16),px(20));body.setBackground(blue());scroll.addView(body);
-        LinearLayout tabs=new LinearLayout(this);body.addView(tabs);
+        body.setPadding(px(16),px(14),px(16),px(22));
+        android.graphics.drawable.GradientDrawable sheetBg=new android.graphics.drawable.GradientDrawable();
+        sheetBg.setColor(0xf8111116);sheetBg.setCornerRadii(new float[]{px(20),px(20),px(20),px(20),0,0,0,0});
+        sheetBg.setStroke(Math.max(1,px(1)/2),0x33ffffff);
+        body.setBackground(sheetBg);scroll.addView(body);
+
+        // Header: Chỉnh khung | Đặt lại | ×
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading=new TextView(this);heading.setText("Chỉnh khung");heading.setTextSize(20);
+        heading.setTextColor(0xfff7f4ee);heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        TextView resetBtn=tool("Đặt lại",v->{
+            prefs.edit().remove("liveRegion").apply();
+            if(live!=null)live.setRegion(70);
+            Toast.makeText(this,"Đã đặt lại vùng quét mặc định",Toast.LENGTH_SHORT).show();
+        });
+        resetBtn.setTextSize(13);resetBtn.setTextColor(0xfff4f2ed);
+        resetBtn.setBackground(sheetBox(0xff23232b,0x26ffffff,16));resetBtn.setPadding(px(14),px(0),px(14),px(0));
+        resetBtn.setMinHeight(px(36));header.addView(resetBtn);
+        TextView closeBtn=tool("×",v->dialog.dismiss());closeBtn.setTextSize(20);closeBtn.setTextColor(0xffb5b3ba);
+        closeBtn.setBackground(sheetBox(0xff23232b,0x26ffffff,18));closeBtn.setMinHeight(px(36));
+        LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(px(36),px(36));clp.leftMargin=px(8);
+        header.addView(closeBtn,clp);
+        body.addView(header);
+
+        // Segmented tabs: Chỉnh khung | Hiển thị trên TV
+        LinearLayout tabs=new LinearLayout(this);tabs.setBackground(sheetBox(0xff0b0b0f,0x22ffffff,12));
+        tabs.setPadding(px(3),px(3),px(3),px(3));
+        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);tlp.topMargin=px(12);tlp.bottomMargin=px(12);
+        body.addView(tabs,tlp);
         LinearLayout scan=new LinearLayout(this);scan.setOrientation(LinearLayout.VERTICAL);
         LinearLayout tv=new LinearLayout(this);tv.setOrientation(LinearLayout.VERTICAL);tv.setVisibility(View.GONE);
         body.addView(scan);body.addView(tv);
-        addTool(tabs,"Chỉnh khung",v->{scan.setVisibility(View.VISIBLE);tv.setVisibility(View.GONE);});
-        addTool(tabs,"Hiển thị trên TV",v->{scan.setVisibility(View.GONE);tv.setVisibility(View.VISIBLE);});
-        TextView read=new TextView(this);read.setTextColor(0xffffffff);read.setTextSize(16);
-        read.setText(live!=null&&hasPicture?"Chữ đọc được trong khung\n"+live.detected():"Chưa có hình từ PlayStation. Khi có hình, kéo khung đến vùng phụ đề và kéo góc để đổi cỡ.");
-        scan.addView(read);
+
+        TextView tabScan=tool("Chỉnh khung",null),tabTv=tool("Hiển thị trên TV",null);
+        tabScan.setTextSize(13);tabTv.setTextSize(13);tabScan.setMinHeight(px(38));tabTv.setMinHeight(px(38));
+        tabs.addView(tabScan,new LinearLayout.LayoutParams(0,px(38),1));
+        tabs.addView(tabTv,new LinearLayout.LayoutParams(0,px(38),1));
+        Runnable[] showTab={null};
+        showTab[0]=()->{
+            boolean isScan=scan.getVisibility()==View.VISIBLE;
+            tabScan.setBackground(isScan?sheetBox(0xff2f2e36,0x33d9b675,9):null);
+            tabTv.setBackground(!isScan?sheetBox(0xff2f2e36,0x33d9b675,9):null);
+            tabScan.setTextColor(isScan?0xfff7f4ee:0xff9b9a9f);
+            tabTv.setTextColor(!isScan?0xfff7f4ee:0xff9b9a9f);
+        };
+        tabScan.setOnClickListener(v->{scan.setVisibility(View.VISIBLE);tv.setVisibility(View.GONE);showTab[0].run();});
+        tabTv.setOnClickListener(v->{scan.setVisibility(View.GONE);tv.setVisibility(View.VISIBLE);showTab[0].run();});
+        showTab[0].run();
+
+        // Tab 1: Chỉnh khung (photo-5)
+        LinearLayout previewBox=new LinearLayout(this);previewBox.setOrientation(LinearLayout.VERTICAL);
+        previewBox.setGravity(Gravity.CENTER);previewBox.setPadding(px(16),px(18),px(16),px(18));
+        previewBox.setBackground(sheetBox(0xff191920,0x22ffffff,14));
+        TextView previewState=new TextView(this);previewState.setGravity(Gravity.CENTER);
+        previewState.setTextColor(0xfff4f2ed);previewState.setTextSize(15);
+        previewState.setText(live!=null&&hasPicture?"Đang nhận hình từ PlayStation":"Chưa có hình từ PlayStation");
+        previewBox.addView(previewState);
+        LinearLayout frameHint=new LinearLayout(this);frameHint.setOrientation(LinearLayout.VERTICAL);
+        frameHint.setPadding(px(10),px(6),px(10),px(6));
+        frameHint.setBackground(sheetBox(0x1fd9b675,0xffd9b675,8));
+        TextView frameTag=new TextView(this);frameTag.setText("Phụ đề");frameTag.setTextSize(11);
+        frameTag.setTextColor(0xff16120b);frameTag.setBackground(goldPill(5));
+        frameTag.setPadding(px(6),px(2),px(6),px(2));
+        frameHint.addView(frameTag,new LinearLayout.LayoutParams(-2,-2));
+        TextView frameDesc=new TextView(this);frameDesc.setText("Vùng quét OCR · chừa đủ chỗ cho 2–3 dòng thoại");
+        frameDesc.setTextSize(12);frameDesc.setTextColor(0xffe8cb93);frameDesc.setPadding(0,px(4),0,0);
+        frameHint.addView(frameDesc);
+        LinearLayout.LayoutParams flp=new LinearLayout.LayoutParams(-1,-2);flp.topMargin=px(12);
+        previewBox.addView(frameHint,flp);
+        scan.addView(previewBox);
+
+        LinearLayout tipCard=new LinearLayout(this);tipCard.setOrientation(LinearLayout.VERTICAL);
+        tipCard.setPadding(px(12),px(10),px(12),px(10));
+        tipCard.setBackground(sheetBox(0x18e06c5c,0x44e06c5c,12));
+        TextView tipTitle=new TextView(this);tipTitle.setText("Tránh kéo khung to cả màn hình");
+        tipTitle.setTextColor(0xfff09a8e);tipTitle.setTextSize(13);
+        tipTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        tipCard.addView(tipTitle);
+        TextView tipBody=new TextView(this);tipBody.setText("Kéo khung vừa đủ vùng phụ đề để quét nhanh và dịch chính xác hơn.");
+        tipBody.setTextColor(0xffc7b5b3);tipBody.setTextSize(12);tipBody.setPadding(0,px(2),0,0);
+        tipCard.addView(tipBody);
+        LinearLayout.LayoutParams tiplp=new LinearLayout.LayoutParams(-1,-2);tiplp.topMargin=px(10);
+        scan.addView(tipCard,tiplp);
+
         TextView edit=tool("Kéo và thay đổi cỡ khung",v->{dialog.dismiss();editScanArea();});
-        edit.setEnabled(live!=null&&hasPicture);edit.setAlpha(edit.isEnabled()?1:.45f);scan.addView(edit);
-        scan.addView(tool("Đặt lại khung",v->{
-            SettingsPanel.prefs(this).edit().remove("liveRegion").apply();
-            if(live!=null)live.setRegion(70);dialog.dismiss();
-        }));
-        Switch letters=new Switch(this);letters.setText("Chữ hiện dần");letters.setMinHeight(px(48));
-        letters.setChecked(SettingsPanel.prefs(this).getBoolean("progressive",false));
-        letters.setOnCheckedChangeListener((v,on)->SettingsPanel.prefs(this).edit().putBoolean("progressive",on).apply());
-        scan.addView(letters);
-        scan.addView(tool("Nhận diện chữ",v->SettingsPanel.show(this,"ocr")));
-        TextView notice=new TextView(this);notice.setTextColor(0xffffffff);notice.setTextSize(16);
-        notice.setText(TvSender.paired()?"Đã ghép TV":"Chưa ghép TV. Tùy chỉnh vẫn được lưu.");
+        edit.setEnabled(live!=null&&hasPicture);edit.setAlpha(edit.isEnabled()?1:.45f);
+        edit.setBackground(sheetBox(0xff23232b,0x33d9b675,12));
+        LinearLayout.LayoutParams elp=new LinearLayout.LayoutParams(-1,px(46));elp.topMargin=px(10);
+        scan.addView(edit,elp);
+
+        LinearLayout readCard=new LinearLayout(this);readCard.setOrientation(LinearLayout.VERTICAL);
+        readCard.setPadding(px(14),px(12),px(14),px(12));
+        readCard.setBackground(sheetBox(0xff191920,0x22ffffff,14));
+        TextView readTitle=new TextView(this);readTitle.setText("Chữ đọc được trong khung");
+        readTitle.setTextColor(0xffe8cb93);readTitle.setTextSize(13);readCard.addView(readTitle);
+        TextView read=new TextView(this);read.setTextColor(0xffb5b3ba);read.setTextSize(13);
+        read.setPadding(0,px(4),0,px(6));
+        read.setText(live!=null&&hasPicture?live.detected():"Đang chờ hình từ PlayStation.");
+        readCard.addView(read);
+        readCard.addView(goldSwitch("Chữ hiện dần","progressive",false,prefs));
+        LinearLayout.LayoutParams rclp=new LinearLayout.LayoutParams(-1,-2);rclp.topMargin=px(10);
+        scan.addView(readCard,rclp);
+        scan.addView(tool("Nhận diện chữ / Tần suất quét OCR…",v->SettingsPanel.show(this,"ocr")));
+
+        // Tab 2: Hiển thị trên TV (photo-3 & photo-4)
+        TextView notice=new TextView(this);notice.setTextColor(TvSender.paired()?0xff34c77b:0xff9b9a9f);notice.setTextSize(12);
+        notice.setText(TvSender.paired()?"● Đã ghép TV":"Chưa nối TV: tùy chỉnh vẫn được lưu và áp dụng ngay khi nối.");
         tv.addView(notice);
-        tv.addView(tool("Hiển thị thử trên TV",v->{
-            if(TvSender.paired())TvSender.send(this,"HGH Translator · Xin chào, đây là phụ đề mẫu.");
+
+        LinearLayout tvPreview=new LinearLayout(this);tvPreview.setOrientation(LinearLayout.VERTICAL);
+        tvPreview.setGravity(Gravity.CENTER);tvPreview.setPadding(px(14),px(18),px(14),px(18));
+        tvPreview.setBackground(sheetBox(0xff191920,0x22ffffff,14));
+        CaptionView sample=new CaptionView(this);
+        sample.setText("Lucia: Đi thôi, sắp trễ rồi!");
+        sample.setGravity(Gravity.CENTER);
+        tvPreview.addView(sample,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams tvplp=new LinearLayout.LayoutParams(-1,-2);tvplp.topMargin=px(8);
+        tv.addView(tvPreview,tvplp);
+
+        LinearLayout testRow=new LinearLayout(this);testRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView showTest=tool("▶  Hiển thị thử",v->{
+            if(TvSender.paired())TvSender.send(this,"HGH Translator · Lucia: Đi thôi, sắp trễ rồi!");
             else Toast.makeText(this,"Ghép TV trước khi gửi thử",Toast.LENGTH_SHORT).show();
-        }));
+        });
+        showTest.setTextColor(0xff16120b);showTest.setBackground(sheetBox(0xfff4f2ed,0xffffffff,18));
+        showTest.setMinHeight(px(40));showTest.setPadding(px(16),0,px(16),0);
+        testRow.addView(showTest,new LinearLayout.LayoutParams(-2,px(40)));
+        TextView speakTest=tool("Đọc thử",v->{
+            if(live!=null)live.setVoice(true);
+            Toast.makeText(this,"Đã bật đọc phụ đề thử",Toast.LENGTH_SHORT).show();
+        });
+        speakTest.setTextColor(0xfff4f2ed);speakTest.setBackground(sheetBox(0xff23232b,0x26ffffff,18));
+        speakTest.setMinHeight(px(40));speakTest.setPadding(px(14),0,px(14),0);
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,px(40));slp.leftMargin=px(8);
+        testRow.addView(speakTest,slp);
+        LinearLayout.LayoutParams trlp=new LinearLayout.LayoutParams(-1,-2);trlp.topMargin=px(10);
+        tv.addView(testRow,trlp);
+
+        tv.addView(goldSwitch("Đè lên phụ đề gốc","tvCoverOriginal",false,prefs));
+
+        // Slider Cỡ chữ
+        LinearLayout sizeRow=new LinearLayout(this);sizeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sizeLbl=new TextView(this);sizeLbl.setText("Cỡ chữ");sizeLbl.setTextColor(0xffb5b3ba);sizeLbl.setTextSize(13);
+        TextView sizeVal=new TextView(this);int curSize=prefs.getInt("tvSize",prefs.getInt("size",100));
+        sizeVal.setText(curSize+"%");sizeVal.setTextColor(0xffe8cb93);sizeVal.setTextSize(13);
+        sizeRow.addView(sizeLbl,new LinearLayout.LayoutParams(0,-2,1));sizeRow.addView(sizeVal);
+        tv.addView(sizeRow);
+        SeekBar sizeBar=new SeekBar(this);sizeBar.setMax(150);sizeBar.setProgress(Math.max(0,Math.min(150,curSize-50)));
+        sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int val,boolean user){
+                int pct=val+50;sizeVal.setText(pct+"%");
+                if(user)prefs.edit().putInt("tvSize",pct).putInt("size",pct).apply();
+            }
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        tv.addView(sizeBar);
+
+        // Màu chữ swatches (matching CaptionView.NAMES indices)
+        TextView colorLbl=new TextView(this);colorLbl.setText("Màu chữ");colorLbl.setTextColor(0xffb5b3ba);
+        colorLbl.setTextSize(13);colorLbl.setPadding(0,px(8),0,px(6));tv.addView(colorLbl);
+        int[] swatchIdx={0,2,3,5,4,1};
+        int[] swatchHex={0xffffffff,0xffffe04a,0xffff9948,0xff80d4ff,0xff74ffcb,0xff111111};
+        LinearLayout swatches=new LinearLayout(this);swatches.setGravity(Gravity.CENTER_VERTICAL);
+        View[] dots=new View[swatchIdx.length];
+        Runnable refreshDots=()->{
+            int cur=CaptionView.index(prefs,"tvColor",CaptionView.index(prefs,"captionColor",0));
+            for(int i=0;i<swatchIdx.length;i++){
+                boolean sel=cur==swatchIdx[i];
+                dots[i].setBackground(sheetBox(swatchHex[i],sel?0xfff3dfb6:0x33ffffff,16));
+                dots[i].setScaleX(sel?1.12f:1f);dots[i].setScaleY(sel?1.12f:1f);
+            }
+        };
+        for(int i=0;i<swatchIdx.length;i++){
+            final int ci=swatchIdx[i];
+            View dot=new View(this);
+            LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(px(30),px(30));dlp.rightMargin=px(12);
+            dot.setOnClickListener(v->{prefs.edit().putInt("tvColor",ci).putInt("captionColor",ci).apply();refreshDots.run();});
+            swatches.addView(dot,dlp);dots[i]=dot;
+        }
+        refreshDots.run();tv.addView(swatches);
+
+        // Font toggle: Hiện đại | Viết tay
+        LinearLayout fonts=new LinearLayout(this);fonts.setBackground(sheetBox(0xff0b0b0f,0x22ffffff,10));
+        fonts.setPadding(px(3),px(3),px(3),px(3));
+        LinearLayout.LayoutParams fllp=new LinearLayout.LayoutParams(-1,-2);fllp.topMargin=px(12);
+        TextView modern=tool("Hiện đại",null),hand=tool("Viết tay",null);
+        modern.setTextSize(13);hand.setTextSize(13);modern.setMinHeight(px(34));hand.setMinHeight(px(34));
+        fonts.addView(modern,new LinearLayout.LayoutParams(0,px(34),1));
+        fonts.addView(hand,new LinearLayout.LayoutParams(0,px(34),1));
+        Runnable refreshFonts=()->{
+            boolean hw=prefs.getBoolean("tvHandwriting",prefs.getBoolean("handwriting",false));
+            modern.setBackground(!hw?sheetBox(0xff2f2e36,0x33d9b675,7):null);
+            hand.setBackground(hw?sheetBox(0xff2f2e36,0x33d9b675,7):null);
+            modern.setTextColor(!hw?0xfff7f4ee:0xff9b9a9f);
+            hand.setTextColor(hw?0xfff7f4ee:0xff9b9a9f);
+        };
+        modern.setOnClickListener(v->{prefs.edit().putBoolean("tvHandwriting",false).putBoolean("handwriting",false).apply();refreshFonts.run();});
+        hand.setOnClickListener(v->{prefs.edit().putBoolean("tvHandwriting",true).putBoolean("handwriting",true).apply();refreshFonts.run();});
+        refreshFonts.run();tv.addView(fonts,fllp);
+
+        tv.addView(goldSwitch("Chữ đậm","captionBold",false,prefs));
+
+        // Độ dày viền
+        LinearLayout strokeRow=new LinearLayout(this);strokeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView strokeLbl=new TextView(this);strokeLbl.setText("Độ dày viền");strokeLbl.setTextColor(0xffb5b3ba);strokeLbl.setTextSize(13);
+        TextView strokeVal=new TextView(this);int curStroke=prefs.getInt("captionStroke",1);
+        strokeVal.setText(curStroke+" dp");strokeVal.setTextColor(0xffe8cb93);strokeVal.setTextSize(13);
+        strokeRow.addView(strokeLbl,new LinearLayout.LayoutParams(0,-2,1));strokeRow.addView(strokeVal);
+        tv.addView(strokeRow);
+        SeekBar strokeBar=new SeekBar(this);strokeBar.setMax(4);strokeBar.setProgress(Math.max(0,Math.min(4,curStroke)));
+        strokeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int val,boolean user){
+                strokeVal.setText(val+" dp");
+                if(user)prefs.edit().putInt("captionStroke",val).putInt("tvStroke",val).apply();
+            }
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        tv.addView(strokeBar);
+
+        tv.addView(goldSwitch("Hiện cả câu tiếng Anh","bilingual",false,prefs));
+        tv.addView(goldSwitch("Thoại cũ (giữ câu trước ở phía trên)","historyLine",false,prefs));
         tv.addView(tool("Cỡ chữ, màu và kết nối TV",v->SettingsPanel.show(this,"tv")));
         tv.addView(tool("Chữ, viền và kiểu phụ đề",v->SettingsPanel.show(this,"captions")));
-        body.addView(tool("Xong",v->dialog.dismiss()));
+
+        TextView doneBtn=tool("✓  Xong, bắt đầu dịch",v->dialog.dismiss());
+        doneBtn.setTextColor(0xff151008);doneBtn.setTextSize(15);
+        doneBtn.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        doneBtn.setBackground(goldPill(22));
+        LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,px(48));dlp.topMargin=px(12);
+        body.addView(doneBtn,dlp);
+
         dialog.setContentView(scroll);Window window=dialog.getWindow();window.setGravity(Gravity.BOTTOM);
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
