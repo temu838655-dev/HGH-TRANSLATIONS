@@ -65,8 +65,8 @@ public class TranslationTest {
         assertTrue(session.delivery().contains("Đang chờ"));
         session.route("GET",poll+"&ack=2",70);
         assertTrue(session.delivery().contains("đã xác nhận"));
-        assertNull(session.route("GET",poll,15070));
-        assertNotNull(session.route("POST","/tv/pair",15071));
+        assertNull(session.route("GET",poll,45070));
+        assertNotNull(session.route("POST","/tv/pair",45071));
     }
     @Test public void modelListRequiresGenerationAndSafeResourceNames()throws Exception{
         org.json.JSONArray models=new org.json.JSONArray();

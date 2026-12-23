@@ -844,7 +844,7 @@ final class TvSender {
                 }
                 if(!approved)return new JSONObject().put("ready",false).toString();
                 lastPoll=now;
-                if(ack>0&&ack<=seq&&ack>acknowledged)acknowledged=ack;
+                if(ack>0&&ack<=offered&&ack>acknowledged)acknowledged=ack;
                 String reply=encoder.encode(text).put("ready",true).put("seq",seq).toString();
                 offered=text.isEmpty()?-1:seq;
                 return reply;

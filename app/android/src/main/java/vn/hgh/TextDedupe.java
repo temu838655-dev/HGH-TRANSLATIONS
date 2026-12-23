@@ -61,12 +61,44 @@ final class TextDedupe {
 
     private static final java.util.regex.Pattern HUD_PROMPT =
             java.util.regex.Pattern.compile(
-                    "^\\s*(?:\\[[a-z0-9+\\-/ ]{1,6}\\]|\\([a-z0-9+\\-/ ]{1,6}\\)|(?:press|hold|tap|nhấn|giữ)\\s+(?:\\[?[a-z0-9]{1,5}\\]?|cross|circle|square|triangle)|"
-                            + "(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift)(?:\\s*[+/]\\s*(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift|x|y|a|b))*|"
+                    "^\\s*(?:\\[[a-z0-9+\\-/ △○□×]{1,8}\\]|\\([a-z0-9+\\-/ △○□×]{1,8}\\)|[△○□×]+|"
+                            + "(?:press|hold|tap|nhấn|giữ)\\s+(?:to\\s+skip|\\[?[a-z0-9△○□×]{1,6}\\]?|cross|circle|square|triangle|any\\s+button)|"
+                            + "(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift|options|share|touchpad|select|start|menu)(?:\\s*[+/]\\s*(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift|x|y|a|b))?|"
                             + "(?:hp|mp|sp|xp|lv\\.?|fps|ping)\\s*[:=]?\\s*\\d[\\d.,/ %]*|"
+                            + "(?:open|talk|pickup|pick\\s+up|loot|skip|interact|examine|search|climb|jump|dodge|sprint|reload|save|load|mở|nói\\s+chuyện|nhặt|bỏ\\s+qua|tương\\s+tác)|"
+                            + "\\d{1,2}:\\d{2}(?::\\d{2})?|[x×]\\d{1,4}|\\d+/\\d+|"
                             + "\\d+(?:\\.\\d+)?\\s*(?:s|ms|m|km|%|/\\d+)|"
                             + "[+\\-]?\\d{1,5}\\s*(?:dmg|damage|heal|gold|xp|gp)?)\\s*$",
                     java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static boolean isGarbageOcr(String trimmed) {
+        int total = trimmed.length();
+        if (total == 0) return true;
+        int lettersOrDigits = 0;
+        int letters = 0;
+        int maxRun = 1;
+        int run = 1;
+        char prev = 0;
+        for (int i = 0; i < total; i++) {
+            char c = trimmed.charAt(i);
+            if (Character.isLetterOrDigit(c)) {
+                lettersOrDigits++;
+                if (Character.isLetter(c)) letters++;
+            }
+            if (!Character.isWhitespace(c) && c == prev) {
+                run++;
+                if (run > maxRun) maxRun = run;
+            } else {
+                run = 1;
+            }
+            prev = c;
+        }
+        if (letters == 0) return true;
+        if (maxRun >= 5 && total <= 12) return true;
+        if (total >= 3 && lettersOrDigits * 100 / total < 45) return true;
+        if (total == 1 && trimmed.charAt(0) < 128) return true;
+        return false;
+    }
 
     static boolean hasNumberedChoices(String text) {
         if (text == null || !text.contains("\n")) return false;
@@ -77,7 +109,7 @@ final class TextDedupe {
         return hits >= 2;
     }
 
-    /** Removes obvious HUD clutter (button prompts, skill cooldowns, numeric counters) while keeping dialogue and numbered choices. */
+    /** Removes obvious HUD clutter (button prompts, standalone signs, garbled OCR, skill cooldowns, numeric counters) while keeping dialogue and numbered choices. */
     static String filterHudLines(String raw) {
         if (raw == null) return "";
         StringBuilder out = new StringBuilder();
@@ -86,6 +118,7 @@ final class TextDedupe {
             if (trimmed.isEmpty()) continue;
             if (!NUMBERED_CHOICE.matcher(trimmed).matches()) {
                 if (isNoise(trimmed)) continue;
+                if (isGarbageOcr(trimmed)) continue;
                 if (HUD_PROMPT.matcher(trimmed).matches()) continue;
             }
             if (out.length() > 0) out.append('\n');

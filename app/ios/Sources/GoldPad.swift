@@ -2,7 +2,7 @@ import SwiftUI
 
 private let honey = Color(red: 1, green: 0.77, blue: 0.38)
 private let rim = LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.08), honey.opacity(0.42)], startPoint:.topLeading, endPoint:.bottomTrailing)
-private let enamel = LinearGradient(colors: [Color(white:0.17), Color(white:0.04), Color(white:0.1)], startPoint:.top, endPoint:.bottom)
+private let enamel = LinearGradient(colors: [Color(white:0.17).opacity(0.58), Color(white:0.04).opacity(0.52), Color(white:0.1).opacity(0.58)], startPoint:.top, endPoint:.bottom)
 
 private struct PadKey: View {
     let bit: Int

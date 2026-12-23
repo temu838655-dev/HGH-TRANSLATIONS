@@ -46,7 +46,7 @@ public class TextDedupeTest {
 
     @Test
     public void filtersHudJunkAndKeepsChoices() {
-        String raw = "[X]\nHP 120/150\n1. Help the villager\n2. Leave quietly\n12.5s\nL1 + R1";
+        String raw = "[X]\n△\nOpen\nHold to skip\n////a////\nHP 120/150\n1. Help the villager\n2. Leave quietly\n12.5s\nL1 + R1\nx3\n12:34";
         String cleaned = TextDedupe.filterHudLines(raw);
         assertTrue(TextDedupe.hasNumberedChoices(cleaned));
         assertTrue(cleaned.contains("1. Help the villager"));
@@ -54,5 +54,9 @@ public class TextDedupeTest {
         assertFalse(cleaned.contains("HP 120"));
         assertFalse(cleaned.contains("12.5s"));
         assertFalse(cleaned.contains("L1 + R1"));
+        assertFalse(cleaned.contains("Open"));
+        assertFalse(cleaned.contains("Hold to skip"));
+        assertFalse(cleaned.contains("////a////"));
+        assertFalse(cleaned.contains("12:34"));
     }
 }
