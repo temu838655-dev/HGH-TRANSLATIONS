@@ -67,8 +67,17 @@ final class WebVoice {
         return Math.max(.8f,Math.min(2f,value));
     }
 
+    private String lastSpokenNorm="";
+    private long lastSpokenAt;
+
     void say(String text,String original){
-        if(closed)return;
+        if(closed||text==null)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(!TextDedupe.isNoise(text)&&TextDedupe.sameSubtitle(text,lastSpokenNorm)&&now-lastSpokenAt<6000L){
+            return;
+        }
+        lastSpokenNorm=text;
+        lastSpokenAt=now;
         cancel();
         int ticket=utterance;
         int engine=OfflineSpeech.selectedEngine(context);

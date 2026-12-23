@@ -801,7 +801,7 @@ final class TvSender {
         Session(Encoder encoder){this.encoder=encoder;}
         synchronized void clear(){code=token=null;approved=false;text="";seq=0;offered=acknowledged=-1;timedOut=false;}
         synchronized void expire(long now){
-            if(approved&&now-lastPoll>=15000){clear();timedOut=true;}
+            if(approved&&now-lastPoll>=45000){clear();timedOut=true;}
             if(token!=null&&!approved&&now-issued>=180000)clear();
             if(!text.isEmpty()&&now-updated>=lifetime){text="";current="";seq++;}
             else if(!text.isEmpty()&&!current.isEmpty()&&now-updated>=3000){text=current;current="";seq++;}
@@ -844,7 +844,7 @@ final class TvSender {
                 }
                 if(!approved)return new JSONObject().put("ready",false).toString();
                 lastPoll=now;
-                if(ack>0&&ack==offered)acknowledged=ack;
+                if(ack>0&&ack<=seq&&ack>acknowledged)acknowledged=ack;
                 String reply=encoder.encode(text).put("ready",true).put("seq",seq).toString();
                 offered=text.isEmpty()?-1:seq;
                 return reply;

@@ -104,7 +104,7 @@ final class LiveText implements Runnable {
         overlay.setVisibility(visible&&!hide?View.VISIBLE:View.GONE);
     }
     void setRegion(int value){
-        waiting.clear();stopSpeech();custom=null;candidate="";band=value;signature=0;previous="";misses=0;revision++;
+        waiting.clear();stopSpeech();custom=null;candidate="";band=value;signature=0;previous="";lastSpokenNorm="";lastSpokenAt=0;misses=0;revision++;
         overlay.setMaxLines(value<0?10:4);
         lastTranslation="";captionVersion++;overlay.setText("");
         TvSender.clearCaption();
@@ -128,6 +128,8 @@ final class LiveText implements Runnable {
     }
     private final java.util.ArrayDeque<String[]> waiting=new java.util.ArrayDeque<>();
     private boolean speaking;
+    private String lastSpokenNorm="";
+    private long lastSpokenAt;
     private void finished(int ticket){
         if(closed||ticket!=utterance)return;
         speaking=false;activity.duck=false;
@@ -138,6 +140,12 @@ final class LiveText implements Runnable {
     }
     private void readAloud(String text,String original){
         if(!voiceEnabled||(cloud!=null&&!cloud.destination.equals("Tiếng Việt")))return;
+        long now=SystemClock.elapsedRealtime();
+        if(!TextDedupe.isNoise(text)&&TextDedupe.sameSubtitle(text,lastSpokenNorm)&&now-lastSpokenAt<6000L){
+            return;
+        }
+        lastSpokenNorm=text;
+        lastSpokenAt=now;
         if(speaking&&!SettingsPanel.prefs(activity).getBoolean("interruptSpeech",true)){
             while(waiting.size()>=2)waiting.removeFirst();
             waiting.addLast(new String[]{text,original});
@@ -367,7 +375,15 @@ final class LiveText implements Runnable {
             if(result!=PixelCopy.SUCCESS){overlay.setContentDescription("PixelCopy "+result);next();return;}
             long hash=17;
             for(int j=2;j<bitmap.getHeight();j+=6)for(int i=2;i<bitmap.getWidth();i+=7)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
-            if(hash==signature&&(!quick||reads!=1)){next();return;}signature=hash;
+            if(hash==signature&&(!quick||reads!=1)){
+                if((full||custom!=null)&&!lastTranslation.isEmpty()&&!SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)
+                        &&SystemClock.elapsedRealtime()-lastShown>=6000L){
+                    previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
+                    if(cloud!=null)cloud.submit(null,this);
+                }
+                next();return;
+            }
+            signature=hash;
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 if(snapshot!=revision){next();return;}
@@ -377,8 +393,11 @@ final class LiveText implements Runnable {
                     candidate="";signature=0;
                     reads=0;
                     misses++;
-                    if(misses>=2&&lastTranslation.isEmpty()&&overlay.length()==0&&SystemClock.elapsedRealtime()>=quickUntil&&cloud==null)previous="";
-                    if(misses>=2&&!SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=DialogueTiming.duration(lastTranslation,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true))&&!previous.isEmpty()){
+                    boolean isMenu=full||custom!=null;
+                    long minHold=isMenu?1200L:DialogueTiming.duration(lastTranslation,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true));
+                    int neededMisses=isMenu?1:2;
+                    if(misses>=neededMisses&&lastTranslation.isEmpty()&&overlay.length()==0&&SystemClock.elapsedRealtime()>=quickUntil&&cloud==null)previous="";
+                    if(misses>=neededMisses&&!SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=minHold&&!previous.isEmpty()){
                         previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
                         if(cloud!=null)cloud.submit(null,this);
                     }

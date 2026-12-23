@@ -474,13 +474,16 @@ public class Play extends Activity {
         String ip=host.getText().toString().trim(),name=tag();
         if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()||ip.contains(":")){status.setText("Nhập IPv4 hợp lệ");return;}
         boolean ps5=model.getSelectedItemPosition()==0;
-        java.util.List<String> hosts=new java.util.ArrayList<>();hosts.add(ip);
+        java.util.List<String> hosts=new java.util.ArrayList<>();
+        boolean away=!"home".equals(SettingsPanel.prefs(this).getString("connect.location","home"));
+        if(!away)hosts.add(ip);
         for(EditText entry:new EditText[]{wan,mesh}){
             String s=entry.getText().toString().trim();
             if(s.isEmpty()||pairing)continue;
             if(s.length()>253||!s.matches("[a-zA-Z0-9.-]+")){status.setText("Địa chỉ phải là tên miền hoặc IPv4");return;}
             hosts.add(s);
         }
+        if(away||hosts.isEmpty())hosts.add(ip);
         String route=hosts.get(attempt%hosts.size());
         if(!pairing&&provider.getSelectedItemPosition()!=0&&!gameId().matches("[a-zA-Z0-9_-]{1,64}")){
             status.setText("Mã game gồm 1–64 chữ Latin, số, dấu - hoặc _");return;
@@ -531,6 +534,9 @@ public class Play extends Activity {
                 }
                 byte[] data=storage(name,null);
                 if(data==null){finishPlay(ticket,"Hãy ghép console trước");return;}
+                if(attempt==0&&SettingsPanel.prefs(this).getBoolean("connect.autoWake",true)){
+                    try{wake(route,ps5,data);}catch(Exception ignored){}
+                }
                 runOnUiThread(()->{if(ticket==generation.get())showVideo(ticket,route,ps5,data,nextHeight,nextFps,nextRate);});
             }catch(Exception ex){finishPlay(ticket,"Kiểm tra Account ID và thông tin ghép máy");}
         });
@@ -1108,6 +1114,19 @@ public class Play extends Activity {
             if(!surface.isValid())return;
             MediaFormat fmt=MediaFormat.createVideoFormat("video/avc",h*16/9,h);
             fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,2097152);
+            fmt.setInteger(MediaFormat.KEY_PRIORITY,0);
+            runOnUiThread(()->{
+                if(generation.get()!=ticket)return;
+                SharedPreferences cp=SettingsPanel.prefs(Play.this);
+                int br=cp.getInt("connect.brightness",0);
+                boolean shadow=cp.getBoolean("connect.shadowBoost",false);
+                float target=shadow?1.0f:br==1?0.78f:br==2?0.95f:br==3?0.38f:-1f;
+                if(target>=0f&&blackout==null){
+                    WindowManager.LayoutParams lp=getWindow().getAttributes();
+                    lp.screenBrightness=target;
+                    getWindow().setAttributes(lp);
+                }
+            });
             codec=MediaCodec.createDecoderByType("video/avc");codec.configure(fmt,surface,null,0);codec.start();
             int minBuf=AudioTrack.getMinBufferSize(48000,12,2);
             track=new AudioTrack(AudioManager.STREAM_MUSIC,48000,12,2,Math.max(65536,minBuf*2),AudioTrack.MODE_STREAM);

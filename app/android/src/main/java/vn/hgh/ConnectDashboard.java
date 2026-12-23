@@ -228,11 +228,20 @@ public final class ConnectDashboard extends Activity {
   option(picture,"Tốc độ mạng","connect.bitrate",new String[]{"Tự động","Thấp · 3 Mbps","Vừa · 6 Mbps","Cao · 10 Mbps","Rất cao · 15 Mbps"});
   option(picture,"Độ sáng","connect.brightness",new String[]{"Gốc","Sáng nhẹ","Sáng hơn","Dịu mắt"});
   option(picture,"Làm nét hình","connect.sharpen",new String[]{"Tắt","Nhẹ","Mạnh"});
+  option(picture,"Hiển thị (Upscale)","connect.upscale",new String[]{"Gốc (tối đa 1080p)","2K (nâng nét)","4K (nâng nét)"});
+  Switch shadowBoost=new Switch(this);shadowBoost.setText("Tăng sáng cảnh tối (rõ góc tối)");shadowBoost.setTextColor(WHITE);shadowBoost.setTextSize(14);
+  shadowBoost.setMinHeight(dp(46));shadowBoost.setChecked(pref.getBoolean("connect.shadowBoost",false));
+  shadowBoost.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.shadowBoost",on).apply());
+  add(picture,shadowBoost,4);
+  Switch autoWake=new Switch(this);autoWake.setText("Tự đánh thức PS5/PS4 đang nghỉ");autoWake.setTextColor(WHITE);autoWake.setTextSize(14);
+  autoWake.setMinHeight(dp(46));autoWake.setChecked(pref.getBoolean("connect.autoWake",true));
+  autoWake.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.autoWake",on).apply());
+  add(picture,autoWake,4);
   Switch hw=new Switch(this);hw.setText("Giải mã phần cứng");hw.setTextColor(WHITE);hw.setTextSize(14);
   hw.setMinHeight(dp(46));hw.setChecked(pref.getBoolean("connect.hwDecode",true));
   hw.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.hwDecode",on).apply());
   add(picture,hw,6);
-  add(picture,text("Hình vỡ, giật: giảm Tốc độ mạng. Sai màu, đứng hình: tắt Giải mã phần cứng.",12,MUTED,false),6);
+  add(picture,text("Remote Play PS5 phát gốc tối đa 1080p; chọn 2K/4K giúp tối ưu hiển thị và tăng độ nét. Chơi qua 5G cần mở port router (UDP 9295–9305, 9302) hoặc dùng VPN riêng (Tailscale).",12,MUTED,false),6);
   add(detailWrap,picture,10);
 
   // Sub-card: Tay cầm
