@@ -65,45 +65,23 @@ struct Home: View {
         if engine == "gemini" { return PersonalGemini.configured ? "Gemini · Có khóa" : "Gemini · Thiếu khóa" }
         return "Dịch trên máy"
     }
-    private func shortcut(_ title:String,_ symbol:String,_ route:DashboardPage) -> some View {
-        Button { sheet = route } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.subheadline.weight(.medium)).foregroundStyle(sun)
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .modifier(DarkMetal(radius: 12, lit: false))
-        }
-    }
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image("HGHMark").resizable().scaledToFill()
-                    .frame(width: 40, height: 40)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(sun.opacity(0.38), lineWidth: 0.8))
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(nickname.isEmpty ? "Đặt tên của bạn" : nickname).font(.headline).foregroundStyle(.white)
                     Button(summary + "  ›") { before = true }.font(.caption).foregroundStyle(sun)
                 }
                 Spacer()
-                Button("Sửa tên") { draft = nickname; rename = true }.font(.subheadline).foregroundStyle(mutedText).frame(minHeight: 40)
+                Button("Sửa tên") { draft = nickname; rename = true }.font(.subheadline).foregroundStyle(mutedText).frame(minHeight: 38)
             }
             ProgressView(value: Double(2 - missing), total: 2).tint(sun)
-            Button { before = true } label: {
-                Text("Bắt đầu dịch").font(.headline).foregroundStyle(ink)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(goldSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            HStack(spacing: 10) {
-                shortcut("Phụ đề TV", "tv", .tv)
-                shortcut("Dịch video", "play.rectangle.fill", .video)
-            }
         }
-        .padding(16)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .modifier(DarkMetal(radius: 16, lit: false))
-        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { before = true }
+        .padding(.vertical, 2)
         .alert("Tên người chơi", isPresented: $rename) {
             TextField("Tên của bạn", text: $draft)
             Button("Lưu") { nickname = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(26)) }
@@ -332,7 +310,7 @@ struct Home: View {
                 header
                 hero
                 console
-                strip("Phụ đề trên TV", "Samsung · LG · Android TV · Trình duyệt", "tv", .tv)
+                strip("Phụ đề trên TV", "Google TV · LG webOS · Samsung Tizen", "tv", .tv)
                 strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
                 HStack(spacing: 10) {
                     tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)

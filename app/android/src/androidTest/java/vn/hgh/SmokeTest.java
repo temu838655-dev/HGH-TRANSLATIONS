@@ -39,7 +39,7 @@ public class SmokeTest {
     onView(withText("Vị trí phụ đề trên điện thoại")).check(matches(isDisplayed()));
  }
  @Test public void startToPairingWizard(){
-    onView(withText("Bắt đầu dịch")).perform(scrollTo(),click());
+    onView(withText(containsString("trước khi chơi"))).perform(scrollTo(),click());
     onView(withText("Trước khi chơi")).check(matches(isDisplayed()));
     onView(withText("Ghép nối")).perform(scrollTo(),click());
     onView(withText("Kết nối")).check(matches(isDisplayed()));

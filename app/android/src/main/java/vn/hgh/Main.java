@@ -158,7 +158,7 @@ public class Main extends Activity {
         add(console,card("xbox","Xbox One / Series X|S",null,false,
                 v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,8);
 
-        add(page,card("tv","Phụ đề trên TV","Samsung · LG · Android TV · Trình duyệt",false,
+        add(page,card("tv","Phụ đề trên TV","Google TV · LG webOS · Samsung Tizen",false,
                 v->SettingsPanel.show(this,"tv")),-1,-2,0,12);
         add(page,card("video","Dịch video trên web","YouTube hoặc trang khác: dịch phụ đề, thuyết minh, OCR",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,10);
@@ -194,29 +194,17 @@ public class Main extends Activity {
             if(k.startsWith("PS5:")||k.startsWith("PS4:"))n++;
         return n;
     }
-    private void shortcut(LinearLayout row,String icon,String title,Runnable click){
-        LinearLayout item=stack(false);item.setGravity(Gravity.CENTER);
-        item.setBackground(panel(false,12));item.setPadding(dp(12),dp(10),dp(12),dp(10));
-        add(item,new HomeGlyph(this,icon,GOLD),18,18,0,0);
-        add(item,label(title,13,TEXT,true),-2,-2,8,0);
-        add(row,item,0,44,0,0);
-        interact(item,v->click.run());
-    }
     private void hero(LinearLayout page){
         LinearLayout profile=stack(true);profile.setBackground(panel(false,16));
-        profile.setPadding(dp(16),dp(14),dp(16),dp(14));add(page,profile,-1,-2,0,14);
+        profile.setPadding(dp(16),dp(12),dp(16),dp(14));add(page,profile,-1,-2,0,14);
         LinearLayout top=stack(false);add(profile,top,-1,-2,0,0);
-        ImageView emblem=new ImageView(this);emblem.setImageResource(R.drawable.hghmark);
-        GradientDrawable emblemBg=new GradientDrawable();emblemBg.setCornerRadius(dp(10));emblemBg.setColor(0xff000000);
-        emblemBg.setStroke(1,BORDER_GOLD);emblem.setBackground(emblemBg);emblem.setClipToOutline(true);
-        add(top,emblem,40,40,0,0);
-        LinearLayout identity=stack(true);add(top,identity,0,-2,12,0);
+        LinearLayout identity=stack(true);add(top,identity,0,-2,0,0);
         nickname=label("",16,TEXT,true);add(identity,nickname,-1,-2,0,0);
-        remaining=label("",12,GOLD,false);add(identity,remaining,-1,-2,0,2);
+        remaining=label("",12,GOLD,false);add(identity,remaining,-1,-2,0,3);
         interact(remaining,v->before());
         TextView edit=label("Sửa tên",13,SUB,false);edit.setGravity(Gravity.CENTER);
         edit.setPadding(dp(8),0,dp(4),0);
-        add(top,edit,-2,40,0,0);
+        add(top,edit,-2,38,0,0);
         interact(edit,v->{
             EditText input=new EditText(this);input.setSingleLine();input.setText(prefs.getString("nickname",""));
             input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(26)});
@@ -227,15 +215,8 @@ public class Main extends Activity {
         setup=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         setup.setMax(2);setup.setProgressTintList(ColorStateList.valueOf(GOLD));
         setup.setProgressBackgroundTintList(ColorStateList.valueOf(0x28ffffff));
-        add(profile,setup,-1,4,0,12);
-        LinearLayout actions=stack(false);add(profile,actions,-1,-2,0,12);
-        TextView start=label("Bắt đầu dịch",15,INK,true);start.setGravity(Gravity.CENTER);
-        start.setBackground(panel(true,12));
-        add(actions,start,-1,46,0,0);interact(start,v->before());
-        LinearLayout quick=stack(false);add(profile,quick,-1,-2,0,10);
-        shortcut(quick,"tv","Phụ đề TV",()->SettingsPanel.show(this,"tv"));
-        add(quick,new Space(this),8,1,0,0);
-        shortcut(quick,"video","Dịch video",()->startActivity(new Intent(this,WebVideo.class)));
+        add(profile,setup,-1,4,0,10);
+        interact(profile,v->before());
     }
     private String method(){
         boolean ai=prefs.getBoolean("openAI",false);
