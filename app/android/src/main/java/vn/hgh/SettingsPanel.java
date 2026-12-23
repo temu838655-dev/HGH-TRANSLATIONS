@@ -395,19 +395,33 @@ final class SettingsPanel {
     private void voice(){
         card("GIỌNG ĐỌC");
         toggle("Đọc phụ đề","voice",true);
-        String[] engineLabels={
-            "Sherpa-ONNX offline (không cần mạng)",
-            "Giọng hệ thống (vi-VN trên máy)"
-        };
         int savedEngine=OfflineSpeech.selectedEngine(owner);
-        int curPos=savedEngine==OfflineSpeech.ENGINE_SYSTEM?1:0;
         if(savedEngine==OfflineSpeech.ENGINE_VIENEU){
             p.edit().putInt("offlineTtsEngine",OfflineSpeech.ENGINE_SHERPA).putInt("speaker",0).apply();
+            savedEngine=OfflineSpeech.ENGINE_SHERPA;
         }
+        RadioGroup tabs=new RadioGroup(owner);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        RadioButton tabSherpa=new RadioButton(owner);
+        tabSherpa.setId(View.generateViewId());
+        tabSherpa.setText("Giọng máy");
+        tabSherpa.setTextColor(WHITE);
+        tabSherpa.setButtonTintList(ColorStateList.valueOf(GOLD));
+        tabSherpa.setMinHeight(dp(48));
+        RadioButton tabBasic=new RadioButton(owner);
+        tabBasic.setId(View.generateViewId());
+        tabBasic.setText("Giọng cơ bản");
+        tabBasic.setTextColor(WHITE);
+        tabBasic.setButtonTintList(ColorStateList.valueOf(GOLD));
+        tabBasic.setMinHeight(dp(48));
+        tabs.addView(tabSherpa,new LinearLayout.LayoutParams(0,-2,1));
+        tabs.addView(tabBasic,new LinearLayout.LayoutParams(0,-2,1));
+        group.addView(tabs);
+        tabs.check(savedEngine==OfflineSpeech.ENGINE_SYSTEM?tabBasic.getId():tabSherpa.getId());
         TextView benchStatus=label("● "+OfflineSpeech.statusSummary(owner),13,0xff34c77b);
         Runnable[] syncVisibility=new Runnable[1];
-        choose(engineLabels,curPos,idx->{
-            int engine=idx==1?OfflineSpeech.ENGINE_SYSTEM:OfflineSpeech.ENGINE_SHERPA;
+        tabs.setOnCheckedChangeListener((g,id)->{
+            int engine=id==tabBasic.getId()?OfflineSpeech.ENGINE_SYSTEM:OfflineSpeech.ENGINE_SHERPA;
             p.edit().putInt("offlineTtsEngine",engine).putInt("speaker",0).apply();
             benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
             if(syncVisibility[0]!=null)syncVisibility[0].run();
