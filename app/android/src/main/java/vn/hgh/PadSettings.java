@@ -13,10 +13,14 @@ final class PadSettings {
     private final SharedPreferences prefs;
 
     PadSettings(Play owner) {
-        prefs=owner.getSharedPreferences("pad."+(owner.gameId().matches("[a-zA-Z0-9_-]{1,64}")?owner.gameId():"default"),0);
-        mapping=prefs.getLong("mapping",0xfedcba9876543210L);
-        chords=prefs.getBoolean("chords",false);
-        dead=prefs.getInt("dead",9);
+        this(owner, owner.gameId());
+    }
+    PadSettings(android.content.Context context, String gameId) {
+        String id = (gameId != null && gameId.matches("[a-zA-Z0-9_-]{1,64}")) ? gameId : "default";
+        prefs = context.getSharedPreferences("pad." + id, 0);
+        mapping = prefs.getLong("mapping", 0xfedcba9876543210L);
+        chords = prefs.getBoolean("chords", false);
+        dead = prefs.getInt("dead", 9);
     }
     static String devices() {
         StringBuilder list=new StringBuilder();
@@ -35,6 +39,9 @@ final class PadSettings {
         return list.length()==0?"Chưa kết nối tay cầm":list.toString();
     }
     void edit(Play owner) {
+        edit(owner, owner.gameId());
+    }
+    void edit(android.content.Context owner, String gameId) {
         ScrollView scroll=new ScrollView(owner);
         LinearLayout rows=new LinearLayout(owner);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -57,7 +64,9 @@ final class PadSettings {
             pick.setSelection((int)(mapping>>>(4*i))&15);
             row.addView(pick,new LinearLayout.LayoutParams(0,-2,1));rows.addView(row);
         }
-        new AlertDialog.Builder(owner).setTitle("Tay cầm · "+owner.gameId()).setView(scroll)
+        String label = (gameId == null || gameId.isEmpty()) ? "default" : gameId;
+        new AlertDialog.Builder(owner, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Gán phím · "+label).setView(scroll)
             .setPositiveButton("Lưu",(d,w)->{
                 long bits=0;
                 for(int i=0;i<16;i++)bits|=(long)picks[i].getSelectedItemPosition()<<(4*i);

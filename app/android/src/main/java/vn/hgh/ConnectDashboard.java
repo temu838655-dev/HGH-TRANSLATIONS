@@ -123,10 +123,18 @@ public final class ConnectDashboard extends Activity {
   });
   line.addView(spinner,new LinearLayout.LayoutParams(dp(145),dp(48)));add(box,line,5);
  }
- private void startPlay(){
-  Intent i=new Intent(this,Play.class).putExtra("host",host);
-  i.putExtra("connectDashboard",true);
-  startActivity(i);
+ private void showPadLayout(){
+  String[] layouts={"Mặc định","Gọn hai bên","Ngón cái cao"};
+  int cur=Math.max(0,Math.min(layouts.length-1,pref.getInt("connect.padLayout",0)));
+  new AlertDialog.Builder(this,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+   .setTitle("Bố cục nút ảo")
+   .setSingleChoiceItems(layouts,cur,(d,i)->{
+    pref.edit().putInt("connect.padLayout",i).apply();
+    d.dismiss();
+    Toast.makeText(this,"Đã chọn bố cục: "+layouts[i],Toast.LENGTH_SHORT).show();
+   })
+   .setNegativeButton("Đóng",null)
+   .show();
  }
  private void showMachines(){
   startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("pairWizard",true));
@@ -230,16 +238,13 @@ public final class ConnectDashboard extends Activity {
   // Sub-card: Tay cầm
   LinearLayout pad=section("Tay cầm");
   option(pad,"Độ rung","connect.vibration",new String[]{"Tắt","Nhẹ","Thường","Mạnh"});
-  add(pad,action("Gán phím  ·  Mặc định  ›",()->{
-   if(activeDialog!=null)activeDialog.dismiss();
-   startPlay();
-   Toast.makeText(this,"Mở mục Tay cầm · Đổi nút và vùng chết trước khi chơi",Toast.LENGTH_LONG).show();
+  add(pad,action("Gán phím  ·  Tùy chỉnh  ›",()->{
+   String gId=pref.getString("game","default");
+   new PadSettings(this,gId).edit(this,gId);
   }),8);
-  add(pad,action("Bố cục nút ảo  ·  Mặc định  ›",()->{
-   if(activeDialog!=null)activeDialog.dismiss();
-   startPlay();
-   Toast.makeText(this,"Mở mục Tay cầm để kéo chỉnh bố cục nút ảo",Toast.LENGTH_LONG).show();
-  }),8);
+  String[] layoutNames={"Mặc định","Gọn hai bên","Ngón cái cao"};
+  String curLayoutName=layoutNames[Math.max(0,Math.min(layoutNames.length-1,pref.getInt("connect.padLayout",0)))];
+  add(pad,action("Bố cục nút ảo  ·  "+curLayoutName+"  ›",this::showPadLayout),8);
   option(pad,"Cỡ nút ảo","connect.padSize",new String[]{"Nhỏ","Vừa","Lớn"});
   LinearLayout alphaRow=row();
   TextView alphaLbl=text("Độ rõ nút ảo",14,WHITE,false);
