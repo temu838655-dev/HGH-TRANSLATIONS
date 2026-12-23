@@ -265,7 +265,7 @@ enum PersonalGemini {
               let answer = candidate["content"] as? [String:Any],
               let parts = answer["parts"] as? [[String:Any]] else { throw URLError(.badServerResponse) }
         let reason = candidate["finishReason"] as? String ?? ""
-        if !reason.isEmpty && reason != "STOP" && reason != "MAX_TOKENS" { throw URLError(.badServerResponse) }
+        guard reason == "STOP" else { throw URLError(.badServerResponse) }
         for part in parts.reversed() {
             if (part["thought"] as? Bool) == true { continue }
             if let line = (part["text"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines), !line.isEmpty {
