@@ -321,7 +321,7 @@ enum PersonalGemini {
               let answer = candidate["content"] as? [String:Any],
               let parts = answer["parts"] as? [[String:Any]] else { throw URLError(.badServerResponse) }
         let reason = candidate["finishReason"] as? String ?? ""
-        guard reason.isEmpty || reason == "STOP" || reason == "MAX_TOKENS" else { throw URLError(.badServerResponse) }
+        guard reason == "STOP" else { throw URLError(.badServerResponse) }
         let joined = parts.compactMap { part -> String? in
             if (part["thought"] as? Bool) == true { return nil }
             let t = (part["text"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""

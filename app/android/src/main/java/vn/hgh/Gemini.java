@@ -87,7 +87,7 @@ final class Gemini {
     static String result(JSONObject response)throws Exception{
         JSONObject candidate=response.getJSONArray("candidates").getJSONObject(0);
         String reason=candidate.optString("finishReason","");
-        if(!reason.isEmpty()&&!"STOP".equals(reason)&&!"MAX_TOKENS".equals(reason))throw new IOException("Gemini finishReason="+reason);
+        if(!"STOP".equals(reason))throw new IOException("Gemini finishReason="+reason);
         JSONArray parts=candidate.getJSONObject("content").getJSONArray("parts");
         StringBuilder sb=new StringBuilder();
         for(int i=0;i<parts.length();i++){

@@ -335,11 +335,6 @@ public class Play extends Activity {
         settings.setOnClickListener(v->new PadSettings(this).edit(this));
         start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->{attempt=0;connect(false);});
         Button cancel=button("Dừng kết nối");fields.addView(cancel);cancel.setOnClickListener(v->stopPlay());
-        Button demo=button("Thử H.264 và Vietsub");fields.addView(demo);
-        demo.setOnClickListener(v->{
-            language.setSelection(5);band.setSelection(0);
-            showVideo(generation.incrementAndGet(),"",false,new byte[0],720,30,0);
-        });
         if(getIntent().getBooleanExtra("translate",false))translationUI(picker);
         if(translationBar!=null||(b==null&&getIntent().getBooleanExtra("autoStart",false))){
             String ip=host.getText().toString().trim();
