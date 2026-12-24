@@ -85,12 +85,16 @@ public class Play extends Activity {
         return v;
     }
     static void safeArea(View view){
-        if(android.os.Build.VERSION.SDK_INT>=35){
+        if(android.os.Build.VERSION.SDK_INT>=30){
             view.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 v.setPadding(edges.left,edges.top,edges.right,edges.bottom);
                 return insets;
             });
+        }else{
+            int res=view.getResources().getIdentifier("status_bar_height","dimen","android");
+            int top=res>0?view.getResources().getDimensionPixelSize(res):0;
+            view.setPadding(0,top,0,0);
         }
     }
     final class GameScreen extends FrameLayout {
@@ -347,7 +351,105 @@ public class Play extends Activity {
         }
         Button forget=button("Quên máy đã ghép");fields.addView(forget);
         forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
-        if(getIntent().getBooleanExtra("pairWizard",false))wizard(1);
+        if(getIntent().getBooleanExtra("pairWizard",false)){wizard(1);}
+        else{buildModernPanel();form.setVisibility(View.GONE);if(translationBar==null)modernPanel.setVisibility(View.VISIBLE);}
+    }
+    private ScrollView modernPanel;
+    private TextView modernStatus,modernHost;
+    private void buildModernPanel(){
+        if(modernPanel!=null)return;
+        float d=getResources().getDisplayMetrics().density;
+        modernPanel=new ScrollView(this);
+        modernPanel.setFillViewport(true);
+        modernPanel.setBackgroundColor(0xff09090c);
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(Math.round(20*d),Math.round(18*d),Math.round(20*d),Math.round(28*d));
+        modernPanel.addView(body);
+
+        TextView back=new TextView(this);
+        back.setText("‹  Quay lại");back.setTextColor(0xffd9b675);back.setTextSize(15);
+        back.setPadding(0,Math.round(4*d),Math.round(12*d),Math.round(14*d));
+        back.setOnClickListener(v->finish());
+        body.addView(back);
+
+        TextView title=new TextView(this);
+        title.setText("PlayStation Remote Play");
+        title.setTextColor(0xfff4f2ed);title.setTextSize(22);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        body.addView(title);
+
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Math.round(18*d),Math.round(16*d),Math.round(18*d),Math.round(16*d));
+        android.graphics.drawable.GradientDrawable cardBg=new android.graphics.drawable.GradientDrawable();
+        cardBg.setColor(0xff141419);cardBg.setCornerRadius(18*d);
+        cardBg.setStroke(Math.max(1,Math.round(d*.75f)),0x26d9b675);
+        card.setBackground(cardBg);
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+        cardLp.topMargin=Math.round(14*d);
+        body.addView(card,cardLp);
+
+        modernHost=new TextView(this);
+        String ipText=host.getText().toString().trim();
+        modernHost.setText(model.getSelectedItem()+" · "+(ipText.isEmpty()?"Chưa chọn máy":ipText));
+        modernHost.setTextColor(0xffd9b675);modernHost.setTextSize(14);
+        card.addView(modernHost);
+
+        modernStatus=new TextView(this);
+        modernStatus.setText(status.getText());
+        modernStatus.setTextColor(0xffe5e2dc);modernStatus.setTextSize(15);
+        modernStatus.setPadding(0,Math.round(8*d),0,0);
+        card.addView(modernStatus);
+
+        status.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){
+                if(modernStatus!=null)modernStatus.setText(s);
+                if(modernHost!=null&&host!=null&&model!=null){
+                    String ip=host.getText().toString().trim();
+                    modernHost.setText(model.getSelectedItem()+" · "+(ip.isEmpty()?"Chưa chọn máy":ip));
+                }
+            }
+        });
+
+        Button playBtn=button("Bắt đầu chơi");styleOption(playBtn,true);
+        playBtn.setOnClickListener(v->{attempt=0;connect(false);});
+        body.addView(playBtn);
+
+        Button pairBtn=button("Ghép máy mới");styleOption(pairBtn,false);
+        pairBtn.setOnClickListener(v->wizard(1));
+        body.addView(pairBtn);
+
+        Button wakeBtn=button("Đánh thức máy (Wake)");styleOption(wakeBtn,false);
+        wakeBtn.setOnClickListener(v->{
+            String ip=host.getText().toString().trim(),key=tag();
+            boolean five=model.getSelectedItemPosition()==0;
+            worker.execute(()->{
+                try{
+                    byte[] data=storage(key,null);
+                    boolean ok=data!=null&&wake(ip,five,data);
+                    runOnUiThread(()->status.setText(ok?"Đã gửi lệnh đánh thức":"Cần ghép máy và bật đánh thức từ mạng"));
+                }catch(Exception e){runOnUiThread(()->status.setText("Không gửi được lệnh"));}
+            });
+        });
+        body.addView(wakeBtn);
+
+        Button engineBtn=button("Cách dịch & khóa API");styleOption(engineBtn,false);
+        engineBtn.setOnClickListener(v->SettingsPanel.show(this,"engine"));
+        body.addView(engineBtn);
+
+        Button padBtn=button("Tay cầm ảo");styleOption(padBtn,false);
+        padBtn.setOnClickListener(v->new PadSettings(this).edit(this));
+        body.addView(padBtn);
+
+        Button forgetBtn=button("Quên máy đã ghép");styleOption(forgetBtn,false);
+        forgetBtn.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
+        body.addView(forgetBtn);
+
+        root.addView(modernPanel,new FrameLayout.LayoutParams(-1,-1));
+        modernPanel.setVisibility(View.GONE);
     }
     private int wizardPage;
     private String found="";
@@ -385,6 +487,8 @@ public class Play extends Activity {
         }).start();
     }
     private void wizard(int step){
+        if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+        form.setVisibility(View.VISIBLE);
         wizardPage=step;fields.removeAllViews();form.scrollTo(0,0);
         root.setBackgroundColor(0xff09090c);
         int pad=Math.round(20*getResources().getDisplayMetrics().density);
@@ -880,7 +984,7 @@ public class Play extends Activity {
     private void translationUI(GamePicker picker){
         currentPicker=picker;
         portrait.setChecked(true);
-        form.setVisibility(View.GONE);root.setBackgroundColor(0xff09090c);
+        form.setVisibility(View.GONE);if(modernPanel!=null)modernPanel.setVisibility(View.GONE);root.setBackgroundColor(0xff09090c);
         translationBar=new LinearLayout(this);translationBar.setOrientation(LinearLayout.VERTICAL);
         root.addView(translationBar);
         LinearLayout top=new LinearLayout(this);top.setBackground(blue());top.setGravity(Gravity.CENTER_VERTICAL);
@@ -942,7 +1046,7 @@ public class Play extends Activity {
     void showVideo(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate){
         pad=new PadSettings(this);
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
-        playing=true;form.setVisibility(View.GONE);
+        playing=true;form.setVisibility(View.GONE);if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
         applyOrientation();
         screen=new GameScreen(h*16/9,h);
         SurfaceView view=screen.video;
@@ -1220,7 +1324,9 @@ public class Play extends Activity {
         if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         slx=sly=srx=sry=tl=tr=0;
-        if(screen!=null){root.removeView(screen);screen=null;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);}form.setVisibility(translationBar==null?View.VISIBLE:View.GONE);
+        if(screen!=null){root.removeView(screen);screen=null;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);}
+        form.setVisibility(View.GONE);
+        if(modernPanel!=null)modernPanel.setVisibility(translationBar==null?View.VISIBLE:View.GONE);
         provider.setEnabled(true);start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
     }
     public boolean dispatchKeyEvent(KeyEvent e){
