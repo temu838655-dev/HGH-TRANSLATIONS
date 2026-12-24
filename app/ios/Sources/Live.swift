@@ -57,10 +57,9 @@ import Translation
         contextSize = max(0, min(10, d.object(forKey:"hgh.context") as? Int ?? 4))
         personalKey = PersonalGemini.configured
         openAIKey = PersonalGemini.openAIConfigured
-        let wantOpenAI = d.bool(forKey:"hgh.openAI")
-        let wantGemini = d.bool(forKey:"hgh.gemini")
-        useOpenAI = wantOpenAI
-        sendText = wantOpenAI || wantGemini
+        let engine = d.string(forKey:"hgh.engine") ?? "local"
+        useOpenAI = engine == "openai"
+        sendText = engine == "gemini" || engine == "openai"
         if d.object(forKey:"hgh.speak") != nil { setSpeech(d.bool(forKey:"hgh.speak")) }
     }
     @Published var speak = false
@@ -112,7 +111,9 @@ import Translation
         }
         game = d.string(forKey:"hgh.game") ?? "default"
         let narrate = d.bool(forKey:"hgh.narrate")
-        sendText = d.string(forKey:"hgh.engine") == "gemini"
+        let engine = d.string(forKey:"hgh.engine") ?? "local"
+        useOpenAI = engine == "openai"
+        sendText = engine == "gemini" || engine == "openai"
         source = narrate ? "vi" : "en"
         speak = narrate || (d.object(forKey:"hgh.speak") as? Bool ?? true)
         selected = speak ? min(names.count - 1, max(0, d.integer(forKey:"hgh.voice"))) : 0
@@ -205,6 +206,7 @@ import Translation
     private var previous = ""
     private var empty = 0
     private var epoch = UUID()
+    var currentEpoch: UUID { epoch }
     private let voice = AVSpeechSynthesizer()
     private weak var view: HGHPlayback?
     func attach(_ output: HGHPlayback) {
@@ -217,7 +219,9 @@ import Translation
         let now = CACurrentMediaTime()
         guard !analyzing, now - last >= interval else { return }
         last = now
-        let aspect = CGFloat(CVPixelBufferGetWidth(image)) / CGFloat(CVPixelBufferGetHeight(image))
+        let h = CVPixelBufferGetHeight(image)
+        guard h > 0 else { return }
+        let aspect = CGFloat(CVPixelBufferGetWidth(image)) / CGFloat(h)
         if videoAspect != aspect { videoAspect = aspect }
         guard !editingScan else { return }
         analyzing = true
@@ -387,18 +391,21 @@ struct LiveOutput: View {
         .allowsHitTesting(false)
     }
     @ViewBuilder private var content: some View {
-        if live.source != "off" && live.text.isEmpty && live.pending.isEmpty {
-            Text("Đang đợi câu thoại…").font(.callout).foregroundStyle(.white).padding(5).background(.black.opacity(0.65))
-        }
         if !live.pending.isEmpty {
             if #available(iOS 18.0, *) {
                 let line = live.pending
-                Color.clear.frame(height: 1).id(line)
+                let expectedEpoch = live.currentEpoch
+                Color.clear.frame(height: 1).id("\(expectedEpoch.uuidString)-\(line)")
                     .translationTask(source: Locale.Language(identifier:live.source),target:Locale.Language(identifier:"vi")) { session in
                         do {
                             let answer = try await session.translate(line)
-                            if live.pending == line { live.publish(answer.targetText) }
-                        } catch { if live.pending == line { live.text = line } }
+                            if live.currentEpoch == expectedEpoch && live.pending == line { live.publish(answer.targetText) }
+                        } catch {
+                            if live.currentEpoch == expectedEpoch && live.pending == line {
+                                live.pending = ""
+                                live.text = line + "\nChưa tải gói dịch ngoại tuyến"
+                            }
+                        }
                     }
             } else { CaptionText(line:live.pending,scale:live.fontScale).background(.black.opacity(0.75)) }
         }

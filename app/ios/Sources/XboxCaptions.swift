@@ -50,7 +50,10 @@ import CoreVideo
     private func refresh() {
         live.source = "en"
         live.personalKey = PersonalGemini.configured
-        live.sendText = UserDefaults.standard.string(forKey: "hgh.engine") == "gemini"
+        live.openAIKey = PersonalGemini.openAIConfigured
+        let engine = UserDefaults.standard.string(forKey: "hgh.engine") ?? "local"
+        live.useOpenAI = engine == "openai"
+        live.sendText = engine == "gemini" || engine == "openai"
         applyBand()
     }
 

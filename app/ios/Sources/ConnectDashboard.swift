@@ -14,13 +14,7 @@ struct ConnectDashboard: View {
     @AppStorage("hgh.connect.location") private var location = "home"
     @AppStorage("hgh.connect.quality") private var quality = 0
     @AppStorage("hgh.connect.fps") private var fps = 0
-    @AppStorage("hgh.connect.player") private var playerSlot = 1
     @AppStorage("hgh.connect.bitrate") private var bitrate = 0
-    @AppStorage("hgh.connect.brightness") private var brightness = 0
-    @AppStorage("hgh.connect.sharpen") private var sharpen = 0
-    @AppStorage("hgh.connect.hwDecode") private var hwDecode = true
-    @AppStorage("hgh.connect.vibration") private var vibration = 2
-    @AppStorage("hgh.connect.padSize") private var padSize = 1
     @AppStorage("hgh.connect.padAlpha") private var padAlpha = 55.0
     @Binding var ip: String
     @State private var paired = [String]()
@@ -234,8 +228,7 @@ struct ConnectDashboard: View {
                 VStack(alignment:.leading,spacing:10) {
                     Label("Bạn chơi ở đâu?",systemImage:"house").font(.headline).foregroundStyle(goldLight)
                     choice("Trong nhà","Cùng Wi-Fi với máy chơi game","house.fill","home")
-                    choice("Ở xa, tự động","Đăng nhập PSN hoặc đường truyền đã cấu hình","network","auto")
-                    choice("Ở xa, tự nhập địa chỉ","IP hoặc tên miền của nhà, cần mở cổng router","globe","manual")
+                    choice("Ở xa (5G / VPN)","Dùng IP công khai, DDNS hoặc VPN riêng (Tailscale)","globe","manual")
                     if location != "home" {
                         TextField("WAN / DDNS",text:$wan)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -243,20 +236,6 @@ struct ConnectDashboard: View {
                         TextField("Địa chỉ VPN riêng (nếu có)",text:$vpn)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .textFieldStyle(.roundedBorder)
-                    }
-                    Divider().overlay(Color.white.opacity(0.12))
-                    HStack {
-                        Label("Người chơi",systemImage:"person.fill").font(.subheadline).foregroundStyle(.white.opacity(0.72))
-                        Spacer()
-                        Picker("Người chơi",selection:$playerSlot) {
-                            ForEach(1...4, id: \.self) { n in Text("Người chơi \(n)").tag(n) }
-                        }.tint(goldLight)
-                        Button {
-                            playerSlot = playerSlot >= 4 ? 1 : playerSlot + 1
-                        } label: {
-                            Image(systemName:"plus").font(.caption.weight(.bold)).foregroundStyle(ink)
-                                .frame(width:28,height:28).background(goldFill,in:Circle())
-                        }
                     }
                 }
             }
@@ -295,71 +274,22 @@ struct ConnectDashboard: View {
                                     Text("15 Mbps").tag(15)
                                 }.tint(goldLight)
                             }
-                            HStack {
-                                Text("Độ sáng").foregroundStyle(.white)
-                                Spacer()
-                                Picker("Độ sáng",selection:$brightness) {
-                                    Text("Gốc").tag(0)
-                                    Text("Sáng nhẹ").tag(1)
-                                    Text("Sáng hơn").tag(2)
-                                    Text("Dịu mắt").tag(3)
-                                }.tint(goldLight)
-                            }
-                            HStack {
-                                Text("Làm nét hình").foregroundStyle(.white)
-                                Spacer()
-                                Picker("Làm nét hình",selection:$sharpen) {
-                                    Text("Tắt").tag(0)
-                                    Text("Nhẹ").tag(1)
-                                    Text("Mạnh").tag(2)
-                                }.tint(goldLight)
-                            }
-                            Toggle("Giải mã phần cứng",isOn:$hwDecode).tint(gold)
-                            Text("Hình vỡ, giật: giảm Tốc độ mạng. Sai màu, đứng hình: tắt Giải mã phần cứng.")
+                            Text("Hình vỡ, giật: giảm Tốc độ mạng. Remote Play gốc hỗ trợ tối đa 1080p.")
                                 .font(.caption).foregroundStyle(.white.opacity(0.6))
                         }
                     }
                     surface {
                         VStack(alignment:.leading,spacing:10) {
                             Label("Tay cầm",systemImage:"gamecontroller").font(.headline).foregroundStyle(goldLight)
-                            HStack {
-                                Text("Độ rung").foregroundStyle(.white)
-                                Spacer()
-                                Picker("Độ rung",selection:$vibration) {
-                                    Text("Tắt").tag(0)
-                                    Text("Nhẹ").tag(1)
-                                    Text("Thường").tag(2)
-                                    Text("Mạnh").tag(3)
-                                }.tint(goldLight)
-                            }
                             NavigationLink {
                                 PadSettings(game:game).navigationTitle("Gán phím")
                             } label: {
                                 HStack {
                                     Text("Gán phím").foregroundStyle(.white)
                                     Spacer()
-                                    Text("Mặc định").foregroundStyle(.white.opacity(0.6))
+                                    Text("Tùy chỉnh").foregroundStyle(.white.opacity(0.6))
                                     Image(systemName:"chevron.right").font(.caption).foregroundStyle(.white.opacity(0.5))
                                 }
-                            }
-                            NavigationLink {
-                                PadSettings(game:game).navigationTitle("Bố cục nút ảo")
-                            } label: {
-                                HStack {
-                                    Text("Bố cục nút ảo").foregroundStyle(.white)
-                                    Spacer()
-                                    Text("Mặc định").foregroundStyle(.white.opacity(0.6))
-                                    Image(systemName:"chevron.right").font(.caption).foregroundStyle(.white.opacity(0.5))
-                                }
-                            }
-                            HStack {
-                                Text("Cỡ nút ảo").foregroundStyle(.white)
-                                Spacer()
-                                Picker("Cỡ nút ảo",selection:$padSize) {
-                                    Text("Nhỏ").tag(0)
-                                    Text("Vừa").tag(1)
-                                    Text("Lớn").tag(2)
-                                }.tint(goldLight)
                             }
                             VStack(alignment:.leading,spacing:4) {
                                 HStack {
@@ -367,7 +297,7 @@ struct ConnectDashboard: View {
                                     Spacer()
                                     Text("\(Int(padAlpha.rounded()))%").foregroundStyle(goldLight)
                                 }
-                                Slider(value:$padAlpha,in:10...100,step:5).tint(goldLight)
+                                Slider(value:$padAlpha,in:15...100,step:5).tint(goldLight)
                             }
                         }
                     }

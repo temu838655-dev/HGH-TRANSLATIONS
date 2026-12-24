@@ -247,7 +247,8 @@ struct PlayView: View {
     @State private var fps = { let value = UserDefaults.standard.integer(forKey:"hgh.connect.fps"); return value == 0 ? 30 : value }()
     @State private var showPad = true
     @State private var landscape = false
-    @State private var bitrate = ""
+    @AppStorage("hgh.connect.padAlpha") private var padAlpha = 55.0
+    @State private var bitrate = { let mbps = UserDefaults.standard.integer(forKey:"hgh.connect.bitrate"); return mbps > 0 ? String(mbps * 1000) : "" }()
     private static func savedRoute(_ key: String) -> String {
         let settings = UserDefaults.standard
         guard settings.string(forKey:"hgh.connect.location") != "home" else { return "" }
@@ -337,7 +338,7 @@ struct PlayView: View {
             }
         }
         collapseWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
     }
 
     private func expandLandscapeToolbar() {
@@ -356,7 +357,7 @@ struct PlayView: View {
                         .padding(.horizontal,6)
                         .padding(.top,52)
                         .padding(.bottom,5)
-                        .opacity(0.84)
+                        .opacity(max(0.15, min(1.0, padAlpha / 100.0)))
                 }
                 if !toolbarCollapsed {
                     VStack(spacing:6) {
@@ -469,8 +470,8 @@ struct PlayView: View {
                                 Slider(value:$tvScale,in:0.5...2,step:0.05)
                                 Button("Hiển thị thử") { TvSender.shared.send("HGH Translator · Xin chào, đây là phụ đề mẫu.") }
                                     .disabled(!TvSender.shared.approved)
-                                NavigationLink("Cài đặt TV") { HGHSettings(page:.tv) }
-                                NavigationLink("Kiểu phụ đề") { HGHSettings(page:.captions) }
+                                NavigationLink("Cài đặt TV") { HGHSettings(page:.tv, embedded:true) }
+                                NavigationLink("Kiểu phụ đề") { HGHSettings(page:.captions, embedded:true) }
                             }
                         } else {
                             Section("Vùng phụ đề") {
@@ -492,7 +493,7 @@ struct PlayView: View {
                                 Text(player.live.detected)
                                 Toggle("Chữ hiện dần",isOn:$progressive)
                                 Text("Chờ hai lần đọc trùng nhau trước khi dịch.").font(.footnote)
-                                NavigationLink("Nhận diện chữ") { HGHSettings(page:.recognition) }
+                                NavigationLink("Nhận diện chữ") { HGHSettings(page:.recognition, embedded:true) }
                             }
                         }
                     }.scrollContentBackground(.hidden).background(Color(red:0.03,green:0.13,blue:0.25))
@@ -672,6 +673,7 @@ private struct LiveSettings: View {
         Picker("Bộ dịch",selection:Binding<String>(
             get:{ live.sendText ? (live.useOpenAI ? "openai" : "gemini") : "local" },
             set:{ value in
+                UserDefaults.standard.set(value, forKey: "hgh.engine")
                 live.useOpenAI = value == "openai"
                 live.sendText = value != "local"
             })) {

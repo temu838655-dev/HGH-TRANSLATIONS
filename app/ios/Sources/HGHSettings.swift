@@ -65,6 +65,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
 @MainActor struct HGHSettings: View {
     let page: SettingsPage
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @StateObject private var live = Live()
     @AppStorage("hgh.narrate") private var narrate = false
@@ -108,14 +109,25 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     private var saved: [String] { ["default"] + (UserDefaults.standard.stringArray(forKey:"hgh.profiles") ?? []) }
 
     var body: some View {
-        NavigationStack {
-            screen(page)
-                .navigationTitle(page.rawValue)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Xong") { dismiss() } }
-                .navigationDestination(for:SettingsPage.self) { item in
-                    screen(item).navigationTitle(item.rawValue).navigationBarTitleDisplayMode(.inline)
+        Group {
+            if embedded {
+                screen(page)
+                    .navigationTitle(page.rawValue)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .navigationDestination(for:SettingsPage.self) { item in
+                        screen(item).navigationTitle(item.rawValue).navigationBarTitleDisplayMode(.inline)
+                    }
+            } else {
+                NavigationStack {
+                    screen(page)
+                        .navigationTitle(page.rawValue)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { Button("Xong") { dismiss() } }
+                        .navigationDestination(for:SettingsPage.self) { item in
+                            screen(item).navigationTitle(item.rawValue).navigationBarTitleDisplayMode(.inline)
+                        }
                 }
+            }
         }
         .preferredColorScheme(.dark).tint(gold)
         .onAppear { loadProfile() }

@@ -38,7 +38,6 @@ final class AppUpdater {
     private static final String PREF_SKIP_TAG = "updater.skipTag";
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L; // 6 hours
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
-    private static final Handler UI = new Handler(Looper.getMainLooper());
 
     static String currentTag() {
         String tag = BuildConfig.APP_RELEASE_TAG;
@@ -211,12 +210,14 @@ final class AppUpdater {
         lp.topMargin = pad / 2;
         box.addView(bar, lp);
 
+        final Handler ui = new Handler(Looper.getMainLooper());
         final boolean[] cancelled = {false};
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("Đang cập nhật")
                 .setView(box)
                 .setNegativeButton("Hủy", (d, w) -> {
                     cancelled[0] = true;
+                    ui.removeCallbacksAndMessages(null);
                     dm.remove(downloadId);
                 })
                 .setCancelable(false)
@@ -228,7 +229,7 @@ final class AppUpdater {
                 DownloadManager.Query q = new DownloadManager.Query().setFilterById(downloadId);
                 try (Cursor c = dm.query(q)) {
                     if (c == null || !c.moveToFirst()) {
-                        UI.postDelayed(this, 400);
+                        ui.postDelayed(this, 400);
                         return;
                     }
                     int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
@@ -263,10 +264,10 @@ final class AppUpdater {
                         return;
                     }
                 } catch (Exception ignored) {}
-                UI.postDelayed(this, 400);
+                ui.postDelayed(this, 400);
             }
         };
-        UI.postDelayed(poll, 350);
+        ui.postDelayed(poll, 350);
     }
 
     private static void postToast(Activity activity, String msg) {
