@@ -20,19 +20,20 @@ jobs:
       - name: Download CI artifacts and attach APKs to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
           set -euo pipefail
-          echo "Resolving commit for tag $TAG..."
-          SHA=$(gh api "repos/${{ github.repository }}/git/ref/tags/$TAG" --jq '.object.sha')
-          TYPE=$(gh api "repos/${{ github.repository }}/git/ref/tags/$TAG" --jq '.object.type')
+          echo "Resolving commit for tag $TAG in $GH_REPO..."
+          SHA=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
+          TYPE=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type')
           if [ "$TYPE" = "tag" ]; then
-            SHA=$(gh api "repos/${{ github.repository }}/git/tags/$SHA" --jq '.object.sha')
+            SHA=$(gh api "repos/$GH_REPO/git/tags/$SHA" --jq '.object.sha')
           fi
           echo "Tag $TAG points to commit $SHA"
-          RUN_ID=$(gh run list --workflow=build.yml --commit="$SHA" --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+          RUN_ID=$(gh run list -R "$GH_REPO" --workflow=build.yml --commit="$SHA" --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
           if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh run list --workflow=build.yml --branch=main --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
+            RUN_ID=$(gh run list -R "$GH_REPO" --workflow=build.yml --branch=main --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
           fi
           if [ -z "$RUN_ID" ]; then
             echo "::error::No successful build.yml run found to attach APKs"
@@ -40,15 +41,21 @@ jobs:
           fi
           echo "Downloading artifacts from run $RUN_ID..."
           mkdir -p /tmp/release-apks
-          gh run download "$RUN_ID" -n HGH-Android -D /tmp/release-apks/android
+          gh run download "$RUN_ID" -R "$GH_REPO" -n HGH-Android -D /tmp/release-apks/android
           ANDROID_APK=$(find /tmp/release-apks/android -name '*.apk' | head -n 1)
+          if [ -z "$ANDROID_APK" ]; then
+            echo "::error::No Android APK found in HGH-Android artifact"
+            exit 1
+          fi
           cp "$ANDROID_APK" "/tmp/release-apks/HGH-Android-${TAG}.apk"
-          gh release upload "$TAG" "/tmp/release-apks/HGH-Android-${TAG}.apk" --clobber
-          if gh run download "$RUN_ID" -n HGH-TV -D /tmp/release-apks/tv 2>/dev/null; then
+          sha256sum "/tmp/release-apks/HGH-Android-${TAG}.apk"
+          gh release upload "$TAG" -R "$GH_REPO" "/tmp/release-apks/HGH-Android-${TAG}.apk" --clobber
+          if gh run download "$RUN_ID" -R "$GH_REPO" -n HGH-TV -D /tmp/release-apks/tv 2>/dev/null; then
             TV_APK=$(find /tmp/release-apks/tv -name '*.apk' | head -n 1)
             if [ -n "$TV_APK" ]; then
               cp "$TV_APK" "/tmp/release-apks/HGH-TV-${TAG}.apk"
-              gh release upload "$TAG" "/tmp/release-apks/HGH-TV-${TAG}.apk" --clobber
+              sha256sum "/tmp/release-apks/HGH-TV-${TAG}.apk"
+              gh release upload "$TAG" -R "$GH_REPO" "/tmp/release-apks/HGH-TV-${TAG}.apk" --clobber
             fi
           fi
           echo "Successfully attached APKs to release $TAG!"

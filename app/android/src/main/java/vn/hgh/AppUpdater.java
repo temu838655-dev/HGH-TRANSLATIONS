@@ -104,12 +104,12 @@ final class AppUpdater {
                         String name = a.optString("name", "");
                         String lower = name.toLowerCase(java.util.Locale.ROOT);
                         String url = a.optString("browser_download_url", "");
-                        if (lower.endsWith(".apk") && url.startsWith("https://")) {
-                            downloadUrl = url;
-                            apkName = name.replaceAll("[^a-zA-Z0-9._-]", "_");
-                            hasApk = true;
-                            break;
-                        }
+                        if (!lower.endsWith(".apk") || !url.startsWith("https://")) continue;
+                        if (lower.contains("-tv") || lower.startsWith("hgh-tv")) continue;
+                        downloadUrl = url;
+                        apkName = name.replaceAll("[^a-zA-Z0-9._-]", "_");
+                        hasApk = true;
+                        if (lower.contains("android")) break;
                     }
                 }
 
