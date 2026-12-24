@@ -153,13 +153,13 @@ enum PersonalGemini {
                                    "style":GameProfiles.style(game), "previous":Array(recent.suffix(2))]
         let content = String(decoding: try JSONSerialization.data(withJSONObject:input), as: UTF8.self)
         if openAI { return try await openAITranslation(prompt,content:content) }
-        let config: [String:Any] = ["maxOutputTokens":512]
+        let config: [String:Any] = ["maxOutputTokens":1024]
         let body: [String:Any] = [
             "systemInstruction":["parts":[["text":prompt]]],
             "contents":[["parts":[["text":content]]]],
             "generationConfig":config
         ]
-        return try await generate(body, timeout:5.5)
+        return try await generate(body, timeout:8.0)
     }
 
     static func characterSuggestions(title:String, platform:String) async throws -> [String] {
@@ -197,21 +197,49 @@ enum PersonalGemini {
             let names = rows.compactMap { $0["id"] as? String }.filter { allowedID($0) }
             return Array(Set(names)).sorted()
         }
-        let ids = try withKeys { $0.ids }
-        guard let key = try withKeys({ $0.choose(in:ids) }) else { throw GeminiRotation.Failure.unavailable }
-        var request = URLRequest(url:URL(string:"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!,timeoutInterval:10)
-        request.setValue(key.secret,forHTTPHeaderField:"x-goog-api-key")
-        let (data,response) = try await session.data(for:request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 1048576,
-              let obj = try JSONSerialization.jsonObject(with:data) as? [String:Any],
-              let rows = obj["models"] as? [[String:Any]] else { throw URLError(.badServerResponse) }
-        return rows.compactMap { row -> String? in
-            guard let name = row["name"] as? String, name.hasPrefix("models/"),
-                  let methods = row["supportedGenerationMethods"] as? [String],
-                  methods.contains("generateContent") else { return nil }
-            let model = String(name.dropFirst(7))
-            return valid(model) ? model : nil
-        }.sorted()
+        var permitted = try withKeys { $0.ids }
+        var lastError: Error = GeminiRotation.Failure.unavailable
+        while !permitted.isEmpty {
+            guard let key = try withKeys({ $0.choose(in:permitted) }) else { break }
+            permitted.remove(key.id)
+            var request = URLRequest(url:URL(string:"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!,timeoutInterval:10)
+            request.setValue(key.secret,forHTTPHeaderField:"x-goog-api-key")
+            let (data,response) = try await session.data(for:request)
+            guard let http = response as? HTTPURLResponse, data.count <= 1048576 else {
+                lastError = URLError(.badServerResponse)
+                continue
+            }
+            if http.statusCode == 200,
+               let obj = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+               let rows = obj["models"] as? [[String:Any]] {
+                return rows.compactMap { row -> String? in
+                    guard let name = row["name"] as? String, name.hasPrefix("models/"),
+                          let methods = row["supportedGenerationMethods"] as? [String],
+                          methods.contains("generateContent") else { return nil }
+                    let model = String(name.dropFirst(7))
+                    return valid(model) ? model : nil
+                }.sorted()
+            }
+            let retry = try withKeys {
+                $0.failed(key.id,status:http.statusCode,retryAfter:http.value(forHTTPHeaderField:"Retry-After"),body:data)
+            }
+            lastError = URLError(.badServerResponse)
+            if !retry { break }
+        }
+        throw lastError
+    }
+
+    private static let modelLock = NSLock()
+    private static var unsupportedModels = Set<String>()
+
+    private static func isUnsupported(_ model: String) -> Bool {
+        modelLock.lock(); defer { modelLock.unlock() }
+        return unsupportedModels.contains(model)
+    }
+
+    private static func markUnsupported(_ model: String) {
+        modelLock.lock(); defer { modelLock.unlock() }
+        unsupportedModels.insert(model)
     }
 
     private static func valid(_ model:String) -> Bool {
@@ -224,20 +252,20 @@ enum PersonalGemini {
         for fb in geminiFallbacks where !candidates.contains(fb) { candidates.append(fb) }
         let expires = ProcessInfo.processInfo.systemUptime + timeout
         var lastError: Error = GeminiRotation.Failure.unavailable
-        for model in candidates where valid(model) {
+        for model in candidates where valid(model) && !isUnsupported(model) {
             guard let endpoint = URL(string:"https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent") else { continue }
             var tuned = body
             if var cfg = tuned["generationConfig"] as? [String:Any] {
                 if model.hasPrefix("gemini-3") {
                     cfg["thinkingConfig"] = ["thinkingLevel":"MINIMAL"]
-                } else if model.hasPrefix("gemini-2.5") {
+                } else if model.hasPrefix("gemini-2.5-flash") {
                     cfg["thinkingConfig"] = ["thinkingBudget":0]
                 }
                 tuned["generationConfig"] = cfg
             }
             let payload = try JSONSerialization.data(withJSONObject:tuned)
             var permitted = try withKeys { $0.ids }
-            var modelUnsupported = false
+            var tryNextModel = false
             while !permitted.isEmpty {
                 try Task.checkCancellation()
                 let remaining = expires - ProcessInfo.processInfo.systemUptime
@@ -255,19 +283,34 @@ enum PersonalGemini {
                     throw URLError(.badServerResponse)
                 }
                 if http.statusCode == 200 { return try parse(data) }
+                if http.statusCode == 404 {
+                    markUnsupported(model)
+                    tryNextModel = true
+                    lastError = URLError(.unsupportedURL)
+                    break
+                }
+                if http.statusCode == 429 {
+                    // Quota limits are often per-model; rotate keys first and fall back to next model if exhausted.
+                    _ = try withKeys {
+                        $0.failed(key.id,status:http.statusCode,retryAfter:http.value(forHTTPHeaderField:"Retry-After"),body:data)
+                    }
+                    tryNextModel = true
+                    lastError = GeminiRotation.Failure.unavailable
+                    continue
+                }
                 let retry = try withKeys {
                     $0.failed(key.id,status:http.statusCode,retryAfter:http.value(forHTTPHeaderField:"Retry-After"),body:data)
                 }
                 if !retry {
-                    if http.statusCode == 404 || http.statusCode == 400 {
-                        modelUnsupported = true
+                    if http.statusCode == 400 {
+                        tryNextModel = true
                         lastError = URLError(.unsupportedURL)
                         break
                     }
                     throw URLError(.badServerResponse)
                 }
             }
-            if !modelUnsupported { throw lastError }
+            if !tryNextModel { throw lastError }
         }
         throw lastError
     }
@@ -278,13 +321,13 @@ enum PersonalGemini {
               let answer = candidate["content"] as? [String:Any],
               let parts = answer["parts"] as? [[String:Any]] else { throw URLError(.badServerResponse) }
         let reason = candidate["finishReason"] as? String ?? ""
-        guard reason == "STOP" else { throw URLError(.badServerResponse) }
-        for part in parts.reversed() {
-            if (part["thought"] as? Bool) == true { continue }
-            if let line = (part["text"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines), !line.isEmpty {
-                return line
-            }
-        }
+        guard reason.isEmpty || reason == "STOP" || reason == "MAX_TOKENS" else { throw URLError(.badServerResponse) }
+        let joined = parts.compactMap { part -> String? in
+            if (part["thought"] as? Bool) == true { return nil }
+            let t = (part["text"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""
+            return t.isEmpty ? nil : t
+        }.joined(separator: "\n")
+        if !joined.isEmpty { return joined }
         throw URLError(.badServerResponse)
     }
     static func diagnoseAll(openAI:Bool) async -> [String] {

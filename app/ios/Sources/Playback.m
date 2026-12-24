@@ -145,5 +145,5 @@ static size_t nextNAL(const uint8_t *b,size_t len,size_t pos,size_t *prefix){
     if(_format){CFRelease(_format);_format=NULL;}
     _sps=nil;_pps=nil;
 }
-- (void)dealloc {if(_format)CFRelease(_format);if(_decode)CFRelease(_decode);}
+- (void)dealloc {if(_format)CFRelease(_format);if(_decode){VTDecompressionSessionInvalidate(_decode);CFRelease(_decode);}}
 @end

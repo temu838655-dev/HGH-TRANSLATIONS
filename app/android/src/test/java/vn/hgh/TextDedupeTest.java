@@ -19,6 +19,7 @@ public class TextDedupeTest {
         assertFalse(TextDedupe.sameSubtitle("Run!", "Stop!"));
         assertFalse(TextDedupe.sameSubtitle("Go left now", "Go right now"));
         assertFalse(TextDedupe.sameSubtitle("Yes", "No"));
+        assertFalse(TextDedupe.sameSubtitle("Chapter 1", "Chapter 2"));
         assertFalse(TextDedupe.sameSubtitle("Where is the key?", "I found the map!"));
     }
 

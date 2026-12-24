@@ -414,6 +414,20 @@ public class Play extends Activity {
             }
         });
 
+        // Translation provider selector (re-parented cleanly from legacy form into Sleek v3 card)
+        LinearLayout provCard=new LinearLayout(this);
+        provCard.setOrientation(LinearLayout.VERTICAL);
+        provCard.setPadding(Math.round(14*d),Math.round(12*d),Math.round(14*d),Math.round(12*d));
+        provCard.setBackground(cardBg);
+        LinearLayout.LayoutParams pvLp=new LinearLayout.LayoutParams(-1,-2);
+        pvLp.topMargin=Math.round(12*d);
+        TextView pvLbl=new TextView(this);
+        pvLbl.setText("Nguồn dịch phụ đề");pvLbl.setTextColor(0xff9b9a9f);pvLbl.setTextSize(12);
+        provCard.addView(pvLbl);
+        if(provider.getParent()!=null)((ViewGroup)provider.getParent()).removeView(provider);
+        provCard.addView(provider);
+        body.addView(provCard,pvLp);
+
         Button playBtn=button("Bắt đầu chơi");styleOption(playBtn,true);
         playBtn.setOnClickListener(v->{attempt=0;connect(false);});
         body.addView(playBtn);
@@ -443,6 +457,13 @@ public class Play extends Activity {
         Button padBtn=button("Tay cầm ảo");styleOption(padBtn,false);
         padBtn.setOnClickListener(v->new PadSettings(this).edit(this));
         body.addView(padBtn);
+
+        Button demoBtn=button("Thử H.264 và Vietsub");styleOption(demoBtn,false);
+        demoBtn.setOnClickListener(v->{
+            language.setSelection(5);band.setSelection(0);
+            showVideo(generation.incrementAndGet(),"",false,new byte[0],720,30,0);
+        });
+        body.addView(demoBtn);
 
         Button forgetBtn=button("Quên máy đã ghép");styleOption(forgetBtn,false);
         forgetBtn.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
@@ -596,9 +617,9 @@ public class Play extends Activity {
             status.setText("Chọn ngôn ngữ trước khi dịch");return;
         }
         if(!pairing&&provider.getSelectedItemPosition()!=0&&language.getSelectedItemPosition()!=5){
-            boolean openAI=provider.getSelectedItemPosition()==2;
-            GeminiKeys keys=openAI?GeminiKeys.openAI(this):GeminiKeys.get(this);
-            if(!keys.has()){
+            boolean anyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasDeepSeek(this)||CompatChat.hasOpenRouter(this);
+            if(!anyKey){
+                boolean openAI=provider.getSelectedItemPosition()==2;
                 status.setText("Mở Cách dịch để thêm khóa "+(openAI?"OpenAI":"Gemini")+" hoặc chọn dịch trên máy.");
                 return;
             }
@@ -923,7 +944,7 @@ public class Play extends Activity {
         hand.setOnClickListener(v->{prefs.edit().putBoolean("tvHandwriting",true).putBoolean("handwriting",true).apply();refreshFonts.run();});
         refreshFonts.run();tv.addView(fonts,fllp);
 
-        tv.addView(goldSwitch("Chữ đậm","captionBold",false,prefs));
+        tv.addView(goldSwitch("Chữ đậm","tvBold",true,prefs));
 
         // Độ dày viền
         LinearLayout strokeRow=new LinearLayout(this);strokeRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1067,10 +1088,9 @@ public class Play extends Activity {
             root.addView(screen,0,layout);
         }else root.addView(screen);
         int lang=language.getSelectedItemPosition();
-        boolean anyAiKey=provider.getSelectedItemPosition()!=0
-            ||Gemini.has(this)||OpenAI.has(this)
-            ||CompatChat.hasDeepSeek(this)||CompatChat.hasOpenRouter(this);
-        if(!ip.isEmpty()&&anyAiKey&&lang>0&&lang<5){
+        boolean hasAnyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasDeepSeek(this)||CompatChat.hasOpenRouter(this);
+        boolean autoFromDashboard=(getIntent().getBooleanExtra("connectDashboard",false)||getIntent().getBooleanExtra("translate",false))&&hasAnyKey;
+        if(!ip.isEmpty()&&(provider.getSelectedItemPosition()!=0||autoFromDashboard)&&lang>0&&lang<5){
             boolean preferOpenAI=provider.getSelectedItemPosition()==2||(!Gemini.has(this)&&OpenAI.has(this));
             spoken=new Spoken(this,gameId(),preferOpenAI);
         }
@@ -1152,7 +1172,8 @@ public class Play extends Activity {
 
         final TextView ccBtn=glassCircle("CC",true,btnSz,d);
         ccBtn.setContentDescription("Phụ đề và vùng dịch");
-        ccBtn.setOnClickListener(v->{
+        ccBtn.setOnClickListener(v->subtitleTools(v));
+        ccBtn.setOnLongClickListener(v->{
             ccOn[0]=!ccOn[0];
             if(live!=null)live.setVisible(ccOn[0]);
             else{
@@ -1160,8 +1181,8 @@ public class Play extends Activity {
                 if(caption!=null)caption.setVisibility(ccOn[0]?View.VISIBLE:View.INVISIBLE);
             }
             styleGlassCircle(ccBtn,ccOn[0],d);
+            return true;
         });
-        ccBtn.setOnLongClickListener(v->{subtitleTools(v);return true;});
         rightRow.addView(ccBtn,circleLp(btnSz,0,gap));
 
         final TextView soundBtn=glassCircle(voiceOn[0]?"🔊":"🔇",voiceOn[0],btnSz,d);
@@ -1326,12 +1347,12 @@ public class Play extends Activity {
         if(live==null||screen==null||editor!=null)return;
         GameScreen target=screen;
         LiveText session=live;
+        TextView caption=target.videoArea.findViewWithTag("captions");
+        if(caption==null)return;
         float oldPadAlpha=target.controls.getAlpha();
         int padVisibility=target.controls.getVisibility();
         if(padVisibility==View.VISIBLE)target.controls.setAlpha(Math.min(oldPadAlpha,0.55f));
         target.toolbar.setVisibility(View.INVISIBLE);
-        TextView caption=target.videoArea.findViewWithTag("captions");
-        if(caption==null)return;
         int oldVisibility=caption.getVisibility();
         caption.setVisibility(View.INVISIBLE);
         editor=new RoiEditor(this,session.region(),target.video,null,selection->{
@@ -1505,8 +1526,13 @@ public class Play extends Activity {
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
         slx=sly=srx=sry=tl=tr=0;
         if(screen!=null){root.removeView(screen);screen=null;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);}
-        form.setVisibility(View.GONE);
-        if(modernPanel!=null)modernPanel.setVisibility(translationBar==null?View.VISIBLE:View.GONE);
+        if(wizardPage>0){
+            form.setVisibility(View.VISIBLE);
+            if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+        }else{
+            form.setVisibility(View.GONE);
+            if(modernPanel!=null)modernPanel.setVisibility(translationBar==null?View.VISIBLE:View.GONE);
+        }
         provider.setEnabled(true);start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
     }
     public boolean dispatchKeyEvent(KeyEvent e){
@@ -1543,15 +1569,18 @@ public class Play extends Activity {
     @Override public void onPictureInPictureModeChanged(boolean inPip,android.content.res.Configuration newConfig){
         super.onPictureInPictureModeChanged(inPip,newConfig);
         if(screen!=null){
-            int vis=inPip?View.GONE:View.VISIBLE;
-            screen.controls.setVisibility(vis);
             if(inPip){
+                screen.controls.setVisibility(View.GONE);
                 screen.toolbar.setVisibility(View.GONE);
+                screen.bubble.setVisibility(View.GONE);
+            }else{
+                if(translationBar==null)screen.controls.setVisibility(View.VISIBLE);
+                screen.toolbar.setVisibility(View.VISIBLE);
                 screen.bubble.setVisibility(View.GONE);
             }
         }
     }
     public void onBackPressed(){if(blackout!=null)toggleBlackout();else if(translationBar!=null&&editor==null)finish();else if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
     protected void onStop(){super.onStop();if(android.os.Build.VERSION.SDK_INT<android.os.Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
-    protected void onDestroy(){SettingsPanel.prefs(this).unregisterOnSharedPreferenceChangeListener(livePreferences);generation.incrementAndGet();worker.shutdown();super.onDestroy();}
+    protected void onDestroy(){stopPlay();SettingsPanel.prefs(this).unregisterOnSharedPreferenceChangeListener(livePreferences);generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }

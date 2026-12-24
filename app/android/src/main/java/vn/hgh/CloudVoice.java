@@ -30,12 +30,10 @@ final class CloudVoice {
     private static final String[] GEMINI_VOICES = {"Charon", "Puck", "Orus", "Kore", "Aoede", "Leda"};
     private static final String[] OPENAI_VOICES = {"onyx", "echo", "ash", "coral", "nova", "shimmer"};
 
-    // Verified official Gemini TTS models (fallback order).
+    // Verified active official Gemini TTS models (fallback order).
     static final String[] GEMINI_TTS_MODELS = {
         "gemini-3.8-flash-tts",
-        "gemini-3.8-flash-lite-tts",
-        "gemini-3.1-flash-tts-preview",
-        "gemini-2.5-flash-preview-tts"
+        "gemini-3.8-flash-lite-tts"
     };
     // Verified official OpenAI TTS models (fallback order).
     static final String[] OPENAI_TTS_MODELS = {
@@ -94,15 +92,17 @@ final class CloudVoice {
         boolean preferOpenAI = prefs.getBoolean("openAI", false);
         boolean hasGemini = Gemini.has(context);
         boolean hasOpenAI = OpenAI.has(context);
+        boolean hasEleven = GeminiKeys.elevenLabs(context).has();
         if (preferOpenAI && hasOpenAI) return "OpenAI gpt-4o-mini-tts";
         if (hasGemini) return "Gemini 3.8 Flash TTS";
         if (hasOpenAI) return "OpenAI gpt-4o-mini-tts";
+        if (hasEleven) return "ElevenLabs";
         return "";
     }
 
     static String summary(Context context) {
         String provider = activeProviderLabel(context);
-        if (provider.isEmpty()) return "Giọng AI: chưa lưu khóa Gemini hoặc OpenAI";
+        if (provider.isEmpty()) return "Giọng AI: chưa lưu khóa Gemini, OpenAI hoặc ElevenLabs";
         return "Giọng AI: " + selectedName(context) + " · tự dùng " + provider;
     }
 
@@ -111,8 +111,11 @@ final class CloudVoice {
         if (name.isEmpty()) name = CharacterSpeech.speaker(text == null ? "" : text);
         if (name.isEmpty()) return selectedIndex(context);
         int hash = name.trim().toLowerCase(java.util.Locale.ROOT).hashCode();
-        return Math.abs(hash) % NAMES.length;
+        return Math.floorMod(hash, NAMES.length);
     }
+
+    /** Tracks whether the last synthesized clip already has speed applied server-side (OpenAI/ElevenLabs). */
+    static volatile boolean lastSpeedBakedIn;
 
     /** Synthesizes WAV/MP3 audio using configured Gemini/OpenAI/ElevenLabs keys with model & provider fallback, or null on failure. */
     static byte[] synthesize(Context context, String text, String original) {
@@ -120,6 +123,7 @@ final class CloudVoice {
     }
 
     static byte[] synthesize(Context context, String text, String original, float speed) {
+        lastSpeedBakedIn = false;
         if (text == null) return null;
         String clean = CharacterSpeech.words(text);
         if (clean.isEmpty() || clean.length() > 1000) return null;
@@ -136,27 +140,32 @@ final class CloudVoice {
         String style = styleInstruction(tone, languageName(context));
         int idx = resolveVoiceIndex(context, text, original);
         float clampedSpeed = EmotionTone.clamp(speed, 0.7f, 1.5f);
+        long deadline = android.os.SystemClock.elapsedRealtime() + 5500L;
 
         if (preferOpenAI && hasOpenAI) {
-            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style, clampedSpeed);
-            if (wav != null) return wav;
-            if (hasGemini) {
-                wav = tryGemini(context, clean, GEMINI_VOICES[idx], style);
-                if (wav != null) return wav;
+            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style, clampedSpeed, deadline);
+            if (wav != null) { lastSpeedBakedIn = true; return wav; }
+            if (hasGemini && android.os.SystemClock.elapsedRealtime() < deadline) {
+                wav = tryGemini(context, clean, GEMINI_VOICES[idx], style, deadline);
+                if (wav != null) { lastSpeedBakedIn = false; return wav; }
             }
-            if (hasEleven) return tryElevenLabs(context, clean, ELEVEN_VOICES[idx], clampedSpeed);
+            if (hasEleven && android.os.SystemClock.elapsedRealtime() < deadline) {
+                wav = tryElevenLabs(context, clean, ELEVEN_VOICES[idx], clampedSpeed);
+                if (wav != null) { lastSpeedBakedIn = true; return wav; }
+            }
             return null;
         }
         if (hasGemini) {
-            byte[] wav = tryGemini(context, clean, GEMINI_VOICES[idx], style);
-            if (wav != null) return wav;
+            byte[] wav = tryGemini(context, clean, GEMINI_VOICES[idx], style, deadline);
+            if (wav != null) { lastSpeedBakedIn = false; return wav; }
         }
-        if (hasOpenAI) {
-            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style, clampedSpeed);
-            if (wav != null) return wav;
+        if (hasOpenAI && android.os.SystemClock.elapsedRealtime() < deadline) {
+            byte[] wav = tryOpenAI(context, clean, OPENAI_VOICES[idx], style, clampedSpeed, deadline);
+            if (wav != null) { lastSpeedBakedIn = true; return wav; }
         }
-        if (hasEleven) {
-            return tryElevenLabs(context, clean, ELEVEN_VOICES[idx], clampedSpeed);
+        if (hasEleven && android.os.SystemClock.elapsedRealtime() < deadline) {
+            byte[] wav = tryElevenLabs(context, clean, ELEVEN_VOICES[idx], clampedSpeed);
+            if (wav != null) { lastSpeedBakedIn = true; return wav; }
         }
         return null;
     }
@@ -171,13 +180,15 @@ final class CloudVoice {
     };
     private static final String[] ELEVEN_MODELS = {"eleven_flash_v2_5", "eleven_multilingual_v2"};
 
-    private static byte[] tryGemini(Context context, String text, String voice, String style) {
+    private static byte[] tryGemini(Context context, String text, String voice, String style, long deadline) {
         long now = System.currentTimeMillis();
         for (String model : GEMINI_TTS_MODELS) {
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) break;
             Long cool = MODEL_COOLDOWN.get("g:" + model);
             if (cool != null && cool > now) continue;
             try {
-                String b64 = GeminiKeys.get(context).execute(key -> sendGemini(model, key, text, voice, style));
+                String b64 = GeminiKeys.get(context).executeScoped("tts:" + model,
+                        key -> sendGemini(model, key, text, voice, style));
                 if (b64 != null && !b64.isEmpty()) {
                     byte[] wav = Base64.decode(b64, Base64.DEFAULT);
                     if (isWav(wav)) {
@@ -192,6 +203,8 @@ final class CloudVoice {
                 String msg = ex.getMessage() == null ? "" : ex.getMessage();
                 if (msg.contains("HTTP 404") || msg.contains("HTTP 400")) {
                     MODEL_COOLDOWN.put("g:" + model, now + 300_000L);
+                } else {
+                    break;
                 }
             } catch (Exception ignored) {
                 break;
@@ -213,6 +226,7 @@ final class CloudVoice {
                 .put("content", new JSONArray().put(contentItem));
         JSONObject payload = new JSONObject()
                 .put("model", model)
+                .put("store", false)
                 .put("input", new JSONArray().put(inputItem))
                 .put("response_format", new JSONObject().put("type", "audio"))
                 .put("generation_config", new JSONObject()
@@ -223,11 +237,12 @@ final class CloudVoice {
         try {
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
-            conn.setConnectTimeout(2500);
-            conn.setReadTimeout(7000);
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(4500);
             conn.setDoOutput(true);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Api-Revision", "2026-05-20");
             conn.setRequestProperty("x-goog-api-key", key);
             try (OutputStream out = conn.getOutputStream()) {
                 out.write(body);
@@ -273,13 +288,14 @@ final class CloudVoice {
         return last;
     }
 
-    private static byte[] tryOpenAI(Context context, String text, String voice, String style, float speed) {
+    private static byte[] tryOpenAI(Context context, String text, String voice, String style, float speed, long deadline) {
         long now = System.currentTimeMillis();
         for (String model : OPENAI_TTS_MODELS) {
+            if (android.os.SystemClock.elapsedRealtime() >= deadline) break;
             Long cool = MODEL_COOLDOWN.get("o:" + model);
             if (cool != null && cool > now) continue;
             try {
-                String b64 = GeminiKeys.openAI(context).execute(key -> {
+                String b64 = GeminiKeys.openAI(context).executeScoped("tts:" + model, key -> {
                     byte[] wav = sendOpenAI(model, key, text, voice, style, speed);
                     return Base64.encodeToString(wav, Base64.NO_WRAP);
                 });
@@ -297,6 +313,8 @@ final class CloudVoice {
                 String msg = ex.getMessage() == null ? "" : ex.getMessage();
                 if (msg.contains("HTTP 404") || msg.contains("HTTP 400")) {
                     MODEL_COOLDOWN.put("o:" + model, now + 300_000L);
+                } else {
+                    break;
                 }
             } catch (Exception ignored) {
                 break;

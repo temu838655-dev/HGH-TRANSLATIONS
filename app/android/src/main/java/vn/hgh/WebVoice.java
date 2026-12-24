@@ -98,14 +98,20 @@ final class WebVoice {
                     String phrase=CharacterSpeech.words(text);
                     String key="cloud\n"+CloudVoice.resolveVoiceIndex(context,text,original)+"\n"+tone.code+"\n"+remoteRate+"\n"+phrase;
                     byte[] cached=clips.get(key);
-                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(context,text,original,remoteRate);
+                    boolean speedBaked=false;
+                    byte[] wav=cached;
+                    if(wav==null){
+                        wav=CloudVoice.synthesize(context,text,original,remoteRate);
+                        speedBaked=CloudVoice.lastSpeedBakedIn;
+                    }
                     if(ticket!=utterance)return;
                     if(wav==null||wav.length<44){
-                        if(SherpaRuntime.ready(context))wav=SherpaRuntime.synthesize(context,phrase,remoteRate);
+                        if(SherpaRuntime.ready(context)){wav=SherpaRuntime.synthesize(context,phrase,remoteRate);speedBaked=true;}
                         if(wav==null||wav.length<44){ui.post(fallback);return;}
                     }else if(cached==null)clips.put(key,wav);
                     byte[] audio=wav;
-                    ui.post(()->play(audio,ticket,tone.volumeMul,1f,remoteRate,fallback));
+                    final float mediaSpeed=speedBaked?1f:remoteRate;
+                    ui.post(()->play(audio,ticket,tone.volumeMul,1f,mediaSpeed,fallback));
                 }catch(Exception e){ui.post(fallback);}
             });
             return;

@@ -124,17 +124,17 @@ final class CharacterSpeech {
             ArrayList<Voice> voices=installed(tts);
             boolean autoCast=index==0&&pitch<=0&&!name.isEmpty();
             if(autoCast){
-                int h=Math.abs(name.toLowerCase(Locale.ROOT).hashCode());
+                int h=name.toLowerCase(Locale.ROOT).hashCode();
                 if(!voices.isEmpty()){
-                    tts.setVoice(voices.get(h%voices.size()));
+                    tts.setVoice(voices.get(Math.floorMod(h,voices.size())));
                 }
                 float[] spread={0.86f,0.93f,1.00f,1.07f,1.14f,0.90f,1.10f};
-                autoPitch=spread[h%spread.length];
+                autoPitch=spread[Math.floorMod(h,spread.length)];
             }else if(usedSherpaFallback){
                 if(!voices.isEmpty()){
                     String sName=OfflineSpeech.selectedSherpaVoice(owner);
                     boolean wantFemale=sName.contains("(Nữ)");
-                    Voice picked=voices.get(Math.abs(sherpaIdx)%voices.size());
+                    Voice picked=voices.get(Math.floorMod(sherpaIdx,voices.size()));
                     for(Voice v:voices){
                         String n=v.getName().toLowerCase(Locale.ROOT);
                         if(wantFemale&&(n.contains("female")||n.contains("gft")||n.contains("vic")||n.contains("sfg"))){picked=v;break;}
@@ -146,13 +146,13 @@ final class CharacterSpeech {
                 chooseLocal(owner,tts);
             }else{
                 if(!voices.isEmpty()){
-                    Voice picked=voices.get((index-1)%voices.size());
+                    Voice picked=voices.get(Math.floorMod(index-1,voices.size()));
                     for(Voice voice:voices)if(voice.getName().equals(voiceName))picked=voice;
                     tts.setVoice(picked);
                 }
-                Matcher m=NAME.matcher(line);
-                if(m.matches())line=m.group(2);
             }
+            Matcher m=NAME.matcher(line);
+            if(m.matches())line=m.group(2);
         }catch(Exception ignored){
             try{tts.setLanguage(Locale.forLanguageTag("vi-VN"));}catch(Exception ignored2){}
         }

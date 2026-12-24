@@ -305,145 +305,55 @@ final class TvSender {
                 vHint.setTextColor(TV_SUB);vHint.setTextSize(12);vHint.setPadding(0,px(owner,6),0,0);
                 variantCard.addView(vHint);
 
-                // Card: Cài app (photo-1)
+                // Card: Kết nối không cần cài app trên LG webOS
                 LinearLayout deployCard=new LinearLayout(owner);
                 deployCard.setOrientation(LinearLayout.VERTICAL);
                 deployCard.setPadding(px(owner,14),px(owner,14),px(owner,14),px(owner,14));
                 deployCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
                 LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,-2);dlp.topMargin=px(owner,10);
                 installCard.addView(deployCard,dlp);
-                TextView dt=new TextView(owner);dt.setText("Cài app");
+                TextView dt=new TextView(owner);dt.setText("Hiển thị trên TV LG (không cần PC)");
                 dt.setTextColor(TV_TEXT);dt.setTextSize(16);
                 dt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
                 deployCard.addView(dt);
-                android.widget.EditText ipIn=new android.widget.EditText(owner);
-                ipIn.setHint("IP của TV (vd 192.168.1.50)");ipIn.setSingleLine();
-                ipIn.setTextColor(TV_TEXT);ipIn.setHintTextColor(TV_SUB);
-                ipIn.setBackground(cardBg(owner,TV_CARD,TV_BORDER,10));
-                ipIn.setPadding(px(owner,12),px(owner,10),px(owner,12),px(owner,10));
-                ipIn.setText(prefs.getString("tvIp",""));
-                LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,-2);ilp.topMargin=px(owner,10);
-                deployCard.addView(ipIn,ilp);
+                // Remove any legacy plaintext passphrase if previously saved.
+                if(prefs.contains("lgPassphrase"))prefs.edit().remove("lgPassphrase").apply();
                 TextView ipHelp=new TextView(owner);
-                ipHelp.setText("Đang tìm TV trong mạng Wi-Fi… Bật Key Server trong Developer Mode, IP sẽ tự điền.");
-                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(12);ipHelp.setPadding(0,px(owner,6),0,px(owner,8));
+                ipHelp.setText("Cách nhanh nhất: chuyển sang bước 3 (Kết nối) để lấy địa chỉ HTTP nội bộ, rồi mở trực tiếp bằng trình duyệt Web Browser trên TV LG — không cần PC hay Developer Mode.\nNếu muốn cài gói ứng dụng webOS riêng (.ipk), cần cài qua webOS CLI trên máy tính.");
+                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(12);ipHelp.setPadding(0,px(owner,8),0,px(owner,10));
                 deployCard.addView(ipHelp);
-                android.widget.EditText passIn=new android.widget.EditText(owner);
-                passIn.setHint("Passphrase 6 ký tự trên TV");passIn.setSingleLine();
-                passIn.setTextColor(TV_TEXT);passIn.setHintTextColor(TV_SUB);
-                passIn.setBackground(cardBg(owner,TV_CARD,TV_BORDER,10));
-                passIn.setPadding(px(owner,12),px(owner,10),px(owner,12),px(owner,10));
-                passIn.setText(prefs.getString("lgPassphrase",""));
-                deployCard.addView(passIn,new LinearLayout.LayoutParams(-1,-2));
-                Button installBtn=primaryBtn(owner,deployCard,"↓  Cài lên TV");
+                Button installBtn=primaryBtn(owner,deployCard,"Sang bước Kết nối TV  ›");
                 installBtn.setOnClickListener(v->{
-                    prefs.edit().putString("tvIp",ipIn.getText().toString().trim())
-                        .putString("lgPassphrase",passIn.getText().toString().trim()).apply();
-                    android.widget.Toast.makeText(owner,"Đã lưu thông tin TV LG. Chuyển sang bước Kết nối.",android.widget.Toast.LENGTH_SHORT).show();
                     currentStep[0]=2;if(showStepRef[0]!=null)showStepRef[0].run();
                 });
-                TextView priv=new TextView(owner);
-                priv.setText("Passphrase chỉ lưu trên điện thoại này để lần sau cập nhật app TV và tự gia hạn Developer Mode, không gửi lên máy chủ.");
-                priv.setTextColor(TV_SUB);priv.setTextSize(12);priv.setPadding(0,px(owner,8),0,0);
-                deployCard.addView(priv);
             }else{
-                // Samsung Tizen (photo-2, photo-3, photo-4)
-                prepCard.addView(numberedStep(owner,"1","Trên TV mở Ứng dụng (Apps), bấm nút 123 trên điều khiển để hiện bàn phím số, rồi chọn 1 2 3 4 5."));
-                TextView remoteNote=new TextView(owner);
-                remoteNote.setText("Điều khiển không chính hãng bấm 123 không được: dùng điều khiển trong app SmartThings của Samsung.");
-                remoteNote.setTextColor(TV_SUB);remoteNote.setTextSize(12);
-                remoteNote.setPadding(px(owner,34),0,0,px(owner,4));
-                prepCard.addView(remoteNote);
-                TextView stLink=new TextView(owner);
-                stLink.setText("Chỉ khi cần: tải SmartThings");
-                stLink.setTextColor(TV_GOLD_LIGHT);stLink.setTextSize(12);
-                stLink.setPaintFlags(stLink.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-                stLink.setPadding(px(owner,34),px(owner,2),0,px(owner,8));
-                stLink.setOnClickListener(v->{
-                    try{owner.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.samsung.android.oneconnect")));}
-                    catch(Exception ignored){}
-                });
-                prepCard.addView(stLink);
-
+                // Samsung Tizen — honest browser & PC sideload guidance
                 LinkAddress phoneWifi=wifi(owner.getApplicationContext());
-                String phoneIp=phoneWifi!=null?phoneWifi.getAddress().getHostAddress():"";
-                String consoleIp=prefs.getString("connect.host","").trim();
-                String hostIp=!consoleIp.isEmpty()?consoleIp:(!phoneIp.isEmpty()?phoneIp:"192.168.1.x");
-                prepCard.addView(numberedStep(owner,"2","Bật Developer mode, ô Host PC IP nhập:"));
-                TextView ipBox=new TextView(owner);
-                ipBox.setText(hostIp);
-                ipBox.setTextColor(TV_GOLD_LIGHT);ipBox.setTextSize(26);
-                ipBox.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                ipBox.setGravity(android.view.Gravity.CENTER);
-                ipBox.setPadding(px(owner,12),px(owner,14),px(owner,12),px(owner,14));
-                ipBox.setBackground(cardBg(owner,0x28d9b675,TV_GOLD,14));
-                ipBox.setOnClickListener(v->{
-                    android.content.ClipboardManager cm=(android.content.ClipboardManager)owner.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if(cm!=null)cm.setPrimaryClip(android.content.ClipData.newPlainText("Host PC IP",hostIp));
-                    android.widget.Toast.makeText(owner,"Đã sao chép IP: "+hostIp,android.widget.Toast.LENGTH_SHORT).show();
-                });
-                LinearLayout.LayoutParams bIp=new LinearLayout.LayoutParams(-1,-2);
-                bIp.topMargin=px(owner,6);bIp.bottomMargin=px(owner,6);
-                prepCard.addView(ipBox,bIp);
-                TextView ipSub=new TextView(owner);
-                String extraIp=(!consoleIp.isEmpty()&&!phoneIp.isEmpty()&&!consoleIp.equals(phoneIp))
-                    ?" (IP điện thoại: "+phoneIp+")":"";
-                ipSub.setText((!consoleIp.isEmpty()?"IP máy chơi game đã dò sẵn":"IP Wi-Fi hiện tại")+extraIp+" · chạm để sao chép");
-                ipSub.setTextColor(TV_SUB);ipSub.setTextSize(11);ipSub.setGravity(android.view.Gravity.CENTER);
-                ipSub.setPadding(0,0,0,px(owner,6));
-                prepCard.addView(ipSub);
-
-                prepCard.addView(numberedStep(owner,"3","Rút dây nguồn TV 30 giây rồi cắm lại."));
-                TextView unplugNote=new TextView(owner);
-                unplugNote.setText("Tắt bằng điều khiển không đủ. Mở lại Ứng dụng, thấy chữ Developer Mode ở góc trên là được.");
-                unplugNote.setTextColor(TV_SUB);unplugNote.setTextSize(12);
-                unplugNote.setPadding(px(owner,34),0,0,px(owner,6));
-                prepCard.addView(unplugNote);
-
-                prepCard.addView(numberedStep(owner,"4","Bấm Cài lên TV bên dưới, đăng nhập Samsung khi trang mở ra."));
+                String phoneIp=phoneWifi!=null?phoneWifi.getAddress().getHostAddress():"192.168.1.x";
+                prepCard.addView(numberedStep(owner,"1","Cách nhanh không cần PC: sang bước 3 (Kết nối) để lấy địa chỉ nội bộ, rồi mở trình duyệt Internet trên TV Samsung và nhập địa chỉ đó."));
+                prepCard.addView(numberedStep(owner,"2","Nếu muốn cài gói ứng dụng Tizen (.wgt) lên TV Samsung: cần máy tính cài Tizen Studio / sdb trong cùng mạng Wi-Fi (IP điện thoại hiện tại: "+phoneIp+")."));
                 TextView signNote=new TextView(owner);
-                signNote.setText("Trang tự đóng khi xong, không cần bấm gì thêm. Mật khẩu chỉ nhập trên trang của Samsung.");
+                signNote.setText("HGH Translator không thu thập mật khẩu Samsung trong ứng dụng. TV Samsung đời 2017 trở lên hỗ trợ trình duyệt web nội bộ.");
                 signNote.setTextColor(TV_SUB);signNote.setTextSize(12);
-                signNote.setPadding(px(owner,34),0,0,px(owner,8));
+                signNote.setPadding(px(owner,34),px(owner,4),0,px(owner,8));
                 prepCard.addView(signNote);
 
-                TextView oldWarn=new TextView(owner);
-                oldWarn.setText("Đã có app cũ trên TV: xóa nó trước (Ứng dụng → ⚙ → HGH Translator TV → Xóa).");
-                oldWarn.setTextColor(TV_GOLD);oldWarn.setTextSize(12);oldWarn.setPadding(0,px(owner,6),0,px(owner,4));
-                prepCard.addView(oldWarn);
-                TextView compat=new TextView(owner);
-                compat.setText("Điện thoại và TV chung Wi-Fi. TV Samsung từ 2017 trở lên.");
-                compat.setTextColor(TV_SUB);compat.setTextSize(12);
-                prepCard.addView(compat);
-
-                // Card: Cài app (photo-2)
                 LinearLayout deployCard=new LinearLayout(owner);
                 deployCard.setOrientation(LinearLayout.VERTICAL);
                 deployCard.setPadding(px(owner,14),px(owner,14),px(owner,14),px(owner,14));
                 deployCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
                 LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,-2);dlp.topMargin=px(owner,10);
                 installCard.addView(deployCard,dlp);
-                TextView dt=new TextView(owner);dt.setText("Cài app");
+                TextView dt=new TextView(owner);dt.setText("Kết nối TV Samsung");
                 dt.setTextColor(TV_TEXT);dt.setTextSize(16);
                 dt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
                 deployCard.addView(dt);
-                android.widget.EditText ipIn=new android.widget.EditText(owner);
-                ipIn.setHint("IP của TV (vd 192.168.1.50)");ipIn.setSingleLine();
-                ipIn.setTextColor(TV_TEXT);ipIn.setHintTextColor(TV_SUB);
-                ipIn.setBackground(cardBg(owner,TV_CARD,TV_BORDER,10));
-                ipIn.setPadding(px(owner,12),px(owner,10),px(owner,12),px(owner,10));
-                ipIn.setText(prefs.getString("tvIp",""));
-                LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(-1,-2);ilp.topMargin=px(owner,10);
-                deployCard.addView(ipIn,ilp);
                 TextView ipHelp=new TextView(owner);
-                ipHelp.setText("Đang tìm TV Samsung trong Wi-Fi… TV đang bật thì IP sẽ tự điền. Không thấy thì nhập tay: trên TV vào Cài đặt → Chung → Mạng → Trạng thái mạng → Cài đặt IP.");
-                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(12);ipHelp.setPadding(0,px(owner,6),0,px(owner,6));
+                ipHelp.setText("Đảm bảo điện thoại và TV Samsung chung mạng Wi-Fi, sau đó bấm nút bên dưới để lấy đường dẫn & mã ghép 8 số.");
+                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(12);ipHelp.setPadding(0,px(owner,6),0,px(owner,10));
                 deployCard.addView(ipHelp);
-                Button installBtn=primaryBtn(owner,deployCard,"↓  Cài lên TV");
+                Button installBtn=primaryBtn(owner,deployCard,"Sang bước Kết nối TV  ›");
                 installBtn.setOnClickListener(v->{
-                    prefs.edit().putString("tvIp",ipIn.getText().toString().trim()).apply();
-                    android.widget.Toast.makeText(owner,"Đã lưu IP TV Samsung. Chuyển sang bước Kết nối.",android.widget.Toast.LENGTH_SHORT).show();
                     currentStep[0]=2;if(showStepRef[0]!=null)showStepRef[0].run();
                 });
             }
@@ -653,7 +563,7 @@ final class TvSender {
         return null;
     }
 
-    private static void start(Context app){
+    private static synchronized void start(Context app){
         if(starting||running!=null)return;
         starting=true;
         new Thread(()->{
@@ -870,7 +780,7 @@ final class TvSender {
                 .put("bold",p.getBoolean("tvBold",true))
                 .put("handwriting",p.getBoolean("tvHandwriting",false))
                 .put("size",autoSize)
-                .put("overlay",true)
+                .put("overlay",p.getBoolean("tvCoverOriginal",true))
                 .put("numbered",TextDedupe.hasNumberedChoices(text))
                 .put("lines",lines)
                 .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))&0xffffff))

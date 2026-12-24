@@ -27,9 +27,19 @@ final class TextDedupe {
         int min = Math.min(lx, ly);
         // Short lines (<= 4 chars) must match strictly after normalization.
         if (max <= 4) return false;
+        if (!digitsOnly(x).equals(digitsOnly(y))) return false;
         int allowed = Math.max(1, Math.min(3, max / 8));
         if (max - min > allowed) return false;
         return editDistanceBounded(x, y, allowed) <= allowed;
+    }
+
+    private static String digitsOnly(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static int editDistanceBounded(String a, String b, int limit) {

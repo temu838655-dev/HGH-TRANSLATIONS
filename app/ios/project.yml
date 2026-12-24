@@ -59,7 +59,6 @@ targets:
         NSLocalNetworkUsageDescription: Tìm máy chơi game và gửi phụ đề đến TV qua Wi-Fi riêng.
         CFBundleName: "HGH Translator"
         UIRequiresFullScreen: true
-        UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
 schemes:
   HGH:

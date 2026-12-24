@@ -79,7 +79,7 @@ final class GeminiKeys {
         if(raw==null)return "";
         String key=raw.replaceAll("[\\p{Cf}\\u00A0\\uFEFF]","").trim();
         key=stripQuotes(key);
-        key=key.replaceFirst("(?i)^(?:bearer\\s+|(?:gemini|openai)?[\\s_]*(?:api[\\s_]*key|khóa[\\s_]*api)\\s*[:=]\\s*)","").trim();
+        key=key.replaceFirst("(?i)^(?:bearer\\s+|(?:gemini|google|openai|deepseek|openrouter|elevenlabs)?[\\s_]*(?:api[\\s_]*key|khóa[\\s_]*api)\\s*[:=]\\s*)","").trim();
         return stripQuotes(key);
     }
     private static String stripQuotes(String value){
@@ -98,7 +98,10 @@ final class GeminiKeys {
         value=normalize(value);
         if(!validFormat(value))throw new IllegalArgumentException();
         List<String> ids=ids();
-        for(String id:ids)if(read(id).equals(value))return false;
+        for(String id:ids){
+            try{if(read(id).equals(value))return false;}
+            catch(Exception ignored){}
+        }
         if(ids.size()>=MAX)throw new IllegalStateException();
         KeyStore ks=store();
         if(!ks.containsAlias(alias)){
@@ -166,8 +169,12 @@ final class GeminiKeys {
         List<String> ids=ids();
         String active=available(ids);
         for(String id:ids){
-            String value=read(id);
-            result.add(new Summary(id,"•••• "+value.substring(value.length()-4),until(id),id.equals(active)));
+            try{
+                String value=read(id);
+                result.add(new Summary(id,"•••• "+value.substring(value.length()-4),until(id),id.equals(active)));
+            }catch(Exception broken){
+                result.add(new Summary(id,"Lỗi Keystore",Long.MAX_VALUE,false));
+            }
         }
         return result;
     }
@@ -260,11 +267,12 @@ final class GeminiKeys {
         }
         return e.getClass().getSimpleName();
     }
+    private static final java.util.concurrent.ConcurrentHashMap<String,Long> SCOPED_UNTIL=new java.util.concurrent.ConcurrentHashMap<>();
     synchronized void clearCooldowns(){
+        SCOPED_UNTIL.clear();
         SharedPreferences.Editor ed=prefs.edit().remove("globalUntil");
         for(String id:ids()){
-            long u=prefs.getLong(id+"until",0);
-            if(u!=Long.MAX_VALUE)ed.remove(id+"until");
+            ed.remove(id+"until");
         }
         ed.apply();
     }
@@ -352,32 +360,72 @@ final class GeminiKeys {
     }
     interface Request {String send(String credential)throws Exception;}
     String execute(Request request)throws Exception{
+        return executeScoped(null,request);
+    }
+    /** Rotates across all keys; when scope != null, transient 429 cooldowns stay isolated to that model/service scope instead of poisoning other models or text vs TTS. */
+    String executeScoped(String scope,Request request)throws Exception{
         List<String> remaining;
         synchronized(this){remaining=ids();}
+        Refusal lastRefusal=null;
+        long soonestWait=Long.MAX_VALUE;
+        String soonestCause="";
         while(!remaining.isEmpty()){
             String id,credential;
             synchronized(this){
-                id=available(remaining);
+                id=availableScoped(remaining,scope);
                 if(id==null)break;
                 remaining.remove(id);
-                credential=read(id);
-                if(!id.equals(prefs.getString("active",null)))prefs.edit().putString("active",id).apply();
+                try{credential=read(id);}
+                catch(Exception broken){continue;}
+                if(scope==null&&!id.equals(prefs.getString("active",null)))prefs.edit().putString("active",id).apply();
             }
             try{
-                return request.send(credential);
+                String out=request.send(credential);
+                if(scope!=null)SCOPED_UNTIL.remove(alias+"|"+scope+"|"+id);
+                return out;
             }catch(Refusal limit){
-                synchronized(this){
-                    List<String> current=ids();
-                    if(!current.contains(id))throw limit;
-                    String field=limit.global?"globalUntil":id+"until";
-                    prefs.edit().putLong(field,Math.max(limit.until,prefs.getLong(field,0))).apply();
-                    String next=available(current);
-                    if(next!=null&&id.equals(prefs.getString("active",null)))
-                        prefs.edit().putString("active",next).apply();
+                lastRefusal=limit;
+                if(limit.until!=Long.MAX_VALUE&&limit.until<soonestWait){
+                    soonestWait=limit.until;soonestCause=limit.cause;
                 }
-                if(limit.global)throw limit;
+                if(scope!=null&&!limit.global&&limit.until!=Long.MAX_VALUE){
+                    SCOPED_UNTIL.put(alias+"|"+scope+"|"+id,limit.until);
+                }else{
+                    synchronized(this){
+                        List<String> current=ids();
+                        if(!current.contains(id))throw limit;
+                        String field=limit.global?"globalUntil":id+"until";
+                        prefs.edit().putLong(field,Math.max(limit.until,prefs.getLong(field,0))).apply();
+                        String next=available(current);
+                        if(next!=null&&id.equals(prefs.getString("active",null)))
+                            prefs.edit().putString("active",next).apply();
+                    }
+                    if(limit.global)throw limit;
+                }
             }
         }
+        if(soonestWait<Long.MAX_VALUE)throw new Refusal(soonestWait,false,soonestCause);
+        if(lastRefusal!=null)throw lastRefusal;
         throw new IOException(unavailableReason());
+    }
+    private String availableScoped(List<String> eligible,String scope){
+        if(scope==null)return available(eligible);
+        List<String> order=ids();
+        int count=order.size();
+        if(count==0)return null;
+        int offset=Math.max(0,order.indexOf(prefs.getString("active",null)));
+        long now=System.currentTimeMillis();
+        for(int i=0;i<count;i++){
+            String id=order.get((offset+i)%count);
+            if(!eligible.contains(id))continue;
+            long pers=prefs.getLong(id+"until",0);
+            if(pers==Long.MAX_VALUE)continue;
+            long global=prefs.getLong("globalUntil",0);
+            if(global>now)continue;
+            Long scoped=SCOPED_UNTIL.get(alias+"|"+scope+"|"+id);
+            if(scoped!=null&&scoped>now)continue;
+            return id;
+        }
+        return null;
     }
 }

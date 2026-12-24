@@ -96,8 +96,12 @@ final class OfflineSpeech {
     private static java.net.HttpURLConnection openWithRedirects(String urlStr) throws java.io.IOException {
         int redirects = 0;
         while (true) {
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
-            conn.setInstanceFollowRedirects(true);
+            java.net.URL current = new java.net.URL(urlStr);
+            if (!"https".equalsIgnoreCase(current.getProtocol())) {
+                throw new java.io.IOException("Chỉ cho phép tải qua HTTPS");
+            }
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) current.openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(60000);
             conn.setRequestProperty("User-Agent", "HGH");
@@ -106,7 +110,7 @@ final class OfflineSpeech {
                 String loc = conn.getHeaderField("Location");
                 conn.disconnect();
                 if (loc == null || loc.isEmpty()) throw new java.io.IOException("Redirect thiếu địa chỉ");
-                urlStr = loc;
+                urlStr = new java.net.URL(current, loc).toString();
                 redirects++;
                 continue;
             }

@@ -238,8 +238,10 @@ final class WebTranslate {
                     if(translated!=null){
                         cache.put(cacheKey,translated);
                         TranslationCache.put(context,"web:"+activeModelLang,"Tiếng Việt",style,line,translated);
-                    }else if(lastError.contains("429"))lastAiSentAt=android.os.SystemClock.elapsedRealtime()+4000L;
-                    else lastAiLine="";
+                    }else{
+                        lastAiLine="";
+                        if(lastError.contains("429"))lastAiSentAt=android.os.SystemClock.elapsedRealtime()+4000L;
+                    }
                     aiDone(id,line,translated,label);
                 });
             });

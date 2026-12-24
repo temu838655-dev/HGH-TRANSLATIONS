@@ -66,6 +66,7 @@ private struct Monitor: UIViewRepresentable {
         live.band = 0
         live.attach(surface)
         active = true
+        link?.invalidate()
         link = CADisplayLink(target:self,selector:#selector(tick))
         link?.preferredFramesPerSecond = 15
         link?.add(to:.main,forMode:.common)
@@ -103,6 +104,8 @@ private struct Monitor: UIViewRepresentable {
         }
     }
     func begin(ip: String, ps5: Bool, account: String, pin: String, pairing: Bool, height: Int, fps: Int, kbps: Int, previous: HGHProfile? = nil) {
+        link?.invalidate()
+        link = nil
         var addr = in_addr()
         guard inet_pton(AF_INET, ip, &addr) == 1 else { message = "Nhập IPv4 hợp lệ"; return }
         guard kbps == 0 || (1000...50000).contains(kbps) else { message = "Bitrate từ 1000 đến 50000"; return }
@@ -131,9 +134,8 @@ private struct Monitor: UIViewRepresentable {
             }
         } else {
             if live.sendText && !["vi","off"].contains(live.source) {
-                let modelKey = live.useOpenAI ? "hgh.openAIModel" : "hgh.geminiModel"
-                let hasKey = live.useOpenAI ? live.openAIKey : live.personalKey
-                if !hasKey || UserDefaults.standard.string(forKey:modelKey)?.isEmpty != false {
+                let hasKey = live.useOpenAI ? PersonalGemini.openAIConfigured : PersonalGemini.configured
+                if !hasKey || PersonalGemini.selectedModel(openAI: live.useOpenAI).isEmpty {
                     message = "Kiểm tra khóa và chọn model " + (live.useOpenAI ? "OpenAI" : "Gemini")
                     return
                 }

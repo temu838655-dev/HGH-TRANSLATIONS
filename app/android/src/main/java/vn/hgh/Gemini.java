@@ -87,15 +87,19 @@ final class Gemini {
     static String result(JSONObject response)throws Exception{
         JSONObject candidate=response.getJSONArray("candidates").getJSONObject(0);
         String reason=candidate.optString("finishReason","");
-        if(!"STOP".equals(reason))throw new IOException("Gemini finishReason="+reason);
+        if(!reason.isEmpty()&&!"STOP".equals(reason)&&!"MAX_TOKENS".equals(reason))throw new IOException("Gemini finishReason="+reason);
         JSONArray parts=candidate.getJSONObject("content").getJSONArray("parts");
-        String value="";
-        for(int i=parts.length()-1;i>=0;i--){
+        StringBuilder sb=new StringBuilder();
+        for(int i=0;i<parts.length();i++){
             JSONObject item=parts.getJSONObject(i);
             if(item.optBoolean("thought",false))continue;
             String text=item.optString("text","").trim();
-            if(!text.isEmpty()){value=text;break;}
+            if(!text.isEmpty()){
+                if(sb.length()>0)sb.append('\n');
+                sb.append(text);
+            }
         }
+        String value=sb.toString().trim();
         if(value.isEmpty()||value.length()>4096)throw new IOException("Gemini empty output");
         return value;
     }
@@ -109,7 +113,7 @@ final class Gemini {
         String title=SettingsPanel.prefs(context).getString("title."+game,game);
         java.util.List<String> brief=recent!=null&&recent.size()>2?recent.subList(recent.size()-2,recent.size()):recent;
         byte[] data=payload(line,title,style,SettingsPanel.prefs(context).getString("prompt."+game,""),brief,destination).toString().getBytes(StandardCharsets.UTF_8);
-        return generate(context,data,4500);
+        return generate(context,data,5000);
     }
     static JSONArray characters(Context context,String title,String platform)throws Exception{
         String prompt="Chỉ liệt kê tên nhân vật chính có lời thoại được xác nhận trong đúng trò chơi và phiên bản này. "
@@ -135,20 +139,8 @@ final class Gemini {
         return names;
     }
     static final String DEFAULT_MODEL="gemini-3.5-flash-lite";
-    private static final String[] FALLBACK_MODELS={"gemini-3.5-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash","gemini-2.0-flash"};
+    private static final String[] FALLBACK_MODELS={"gemini-3.5-flash-lite","gemini-2.5-flash-lite","gemini-2.5-flash"};
     private static final java.util.concurrent.ConcurrentHashMap<String,Long> MODEL_COOLDOWN=new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.ConcurrentHashMap<String,Long> MODEL_LAST_SENT=new java.util.concurrent.ConcurrentHashMap<>();
-    private static long minIntervalMs(String model){
-        if(model==null)return 4000L;
-        if(model.contains("flash-lite")||model.equals("gemini-2.0-flash"))return 4000L;
-        if(model.contains("flash"))return 6000L;
-        return 12000L;
-    }
-    private static final class ModelLimited extends IOException {
-        final long until;
-        final String cause;
-        ModelLimited(long until,String cause){super(cause==null||cause.isEmpty()?"đang chờ 429":cause);this.until=until;this.cause=cause==null?"":cause;}
-    }
     static String selectedModel(Context context){
         String model=SettingsPanel.prefs(context).getString("geminiModel","").trim();
         return model.isEmpty()?DEFAULT_MODEL:model;
@@ -158,9 +150,9 @@ final class Gemini {
             JSONObject obj=new JSONObject(new String(data,StandardCharsets.UTF_8));
             JSONObject cfg=obj.optJSONObject("generationConfig");
             if(cfg==null)return data;
-            if(model.startsWith("gemini-3")){
+            if(model.startsWith("gemini-3")&&model.contains("flash")){
                 cfg.put("thinkingConfig",new JSONObject().put("thinkingLevel","MINIMAL"));
-            }else if(model.startsWith("gemini-2.5")){
+            }else if(model.startsWith("gemini-2.5-flash")){
                 cfg.put("thinkingConfig",new JSONObject().put("thinkingBudget",0));
             }
             return obj.toString().getBytes(StandardCharsets.UTF_8);
@@ -174,7 +166,7 @@ final class Gemini {
         java.util.ArrayList<String> candidates=new java.util.ArrayList<>();
         candidates.add(primary);
         for(String fb:FALLBACK_MODELS)if(!candidates.contains(fb))candidates.add(fb);
-        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+3500L;
+        long deadline=android.os.SystemClock.elapsedRealtime()+readTimeout+4000L;
         long now=System.currentTimeMillis();
         long soonestLimit=Long.MAX_VALUE;
         String soonestCause="";
@@ -185,30 +177,28 @@ final class Gemini {
                 if(cool<soonestLimit){soonestLimit=cool;soonestCause="đang chờ 429";}
                 continue;
             }
-            Long prevSent=MODEL_LAST_SENT.get(model);
-            long paceUntil=prevSent==null?0:prevSent+minIntervalMs(model);
-            if(paceUntil>now){
-                if(paceUntil<soonestLimit){soonestLimit=paceUntil;soonestCause="đang giãn nhịp theo RPM";}
-                continue;
-            }
             byte[] body=withThinkingConfig(model,data);
-            MODEL_LAST_SENT.put(model,now);
             try{
-                return GeminiKeys.get(context).execute(credential->{
+                return GeminiKeys.get(context).executeScoped("text:"+model,credential->{
                     int remaining=(int)(deadline-android.os.SystemClock.elapsedRealtime());
                     if(remaining<400)throw new java.net.SocketTimeoutException();
                     return send(model,body,credential,Math.min(2500,remaining),Math.min(readTimeout,remaining));
                 });
-            }catch(ModelLimited limited){
-                MODEL_COOLDOWN.put(model,limited.until);
-                if(limited.until<soonestLimit){soonestLimit=limited.until;soonestCause=limited.cause;}
-                last=new GeminiKeys.Refusal(limited.until,false,limited.cause);
             }catch(GeminiKeys.Refusal refusal){
-                throw refusal;
+                if(refusal.global)throw refusal;
+                if(refusal.until!=Long.MAX_VALUE){
+                    MODEL_COOLDOWN.put(model,refusal.until);
+                    if(refusal.until<soonestLimit){soonestLimit=refusal.until;soonestCause=refusal.cause;}
+                }
+                last=refusal;
             }catch(IOException ex){
                 last=ex;
                 String msg=ex.getMessage()==null?"":ex.getMessage();
-                if(!msg.contains("HTTP 404")&&!msg.contains("HTTP 400"))throw ex;
+                if(msg.contains("HTTP 404")||msg.contains("HTTP 400")){
+                    MODEL_COOLDOWN.put(model,now+300_000L);
+                    continue;
+                }
+                throw ex;
             }
         }
         if(soonestLimit<Long.MAX_VALUE){
@@ -231,12 +221,7 @@ final class Gemini {
                 try(InputStream stream=conn.getErrorStream()){
                     if(stream!=null)error=body(stream);
                 }catch(Exception ignored){}
-                IOException failure=GeminiKeys.failure(code,conn.getHeaderField("Retry-After"),error,System.currentTimeMillis());
-                if(code==429&&failure instanceof GeminiKeys.Refusal){
-                    GeminiKeys.Refusal r=(GeminiKeys.Refusal)failure;
-                    if(!r.global)throw new ModelLimited(r.until,r.cause);
-                }
-                throw failure;
+                throw GeminiKeys.failure(code,conn.getHeaderField("Retry-After"),error,System.currentTimeMillis());
             }
             MODEL_COOLDOWN.remove(model);
             try(InputStream input=conn.getInputStream()){

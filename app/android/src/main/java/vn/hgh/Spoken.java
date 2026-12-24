@@ -77,6 +77,7 @@ final class Spoken {
         }
         throw first!=null?first:new java.io.IOException("Chưa có khóa AI nào");
     }
+    private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean retryScheduled;
     private void startPending(){
         if(active>=1||closed||pending==null)return;
@@ -85,18 +86,20 @@ final class Spoken {
         int current=seq;
         java.util.List<String> history=new java.util.ArrayList<>(recent.subList(Math.max(0,recent.size()-2),recent.size()));
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
+        String promptNote=prefs.getString("prompt."+game,"");
+        String cacheStyle=style+"#"+promptNote.hashCode();
         java.util.List<String> key=new java.util.ArrayList<>(history);
-        key.add(game);key.add(style);key.add(prefs.getString("prompt."+game,""));
+        key.add(game);key.add(style);key.add(promptNote);
         key.add(openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
         String cached=cache.get(key);
         if(cached==null){
-            cached=TranslationCache.get(owner,game,destination,style,line);
+            cached=TranslationCache.get(owner,game,destination,cacheStyle,line);
             if(cached!=null)cache.put(key,cached);
         }
         if(cached!=null){
             pending=null;
             lastSubmitted=line;
-            display(cached);
+            display(line,cached);
             return;
         }
         long nowMono=android.os.SystemClock.elapsedRealtime();
@@ -105,7 +108,7 @@ final class Spoken {
             if(!retryScheduled){
                 retryScheduled=true;
                 long delay=Math.max(150L,nextAllowedAt-nowMono);
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
+                retryHandler.postDelayed(()->{
                     retryScheduled=false;
                     if(!closed)startPending();
                 },delay);
@@ -132,6 +135,9 @@ final class Spoken {
                     waitMs=6000L;
                 }
             }
+            if(result!=null){
+                TranslationCache.put(owner,game,destination,cacheStyle,line,result);
+            }
             String text=result;
             String errorText=errHint;
             long backoff=waitMs;
@@ -142,8 +148,7 @@ final class Spoken {
                 if(current==seq){
                     if(text!=null){
                         cache.put(key,text);
-                        TranslationCache.put(owner,game,destination,style,line,text);
-                        display(text);
+                        display(line,text);
                     }else{
                         lastSubmitted="";
                         target.local(line,current,errorText);
@@ -153,15 +158,15 @@ final class Spoken {
             });
         });
     }
-    private void display(String text){
+    private void display(String sourceLine,String text){
         if(contextSize>0){
             int count=Math.min(200,text.codePointCount(0,text.length()));
             recent.add(text.substring(0,text.offsetByCodePoints(0,count)));
             if(recent.size()>contextSize)recent.remove(0);
         }
-        target.display(text);
+        target.display(sourceLine,text);
     }
-    void close(){cache.evictAll();recent.clear();closed=true;pending=null;target=null;pool.shutdownNow();}
+    void close(){retryHandler.removeCallbacksAndMessages(null);cache.evictAll();recent.clear();closed=true;pending=null;target=null;pool.shutdownNow();}
     static MediaDataSource source(byte[] data){
             return new MediaDataSource(){
                 public long getSize(){return data.length;}

@@ -181,13 +181,19 @@ final class LiveText implements Runnable {
                     String phrase=CharacterSpeech.words(text);
                     String cacheKey="cloud\n"+CloudVoice.resolveVoiceIndex(activity,text,original)+"\n"+tone.code+"\n"+remoteRate+"\n"+phrase;
                     byte[] cached=clips.get(cacheKey);
-                    byte[] wav=cached!=null?cached:CloudVoice.synthesize(activity,text,original,remoteRate);
+                    boolean speedBaked=false;
+                    byte[] wav=cached;
+                    if(wav==null){
+                        wav=CloudVoice.synthesize(activity,text,original,remoteRate);
+                        speedBaked=CloudVoice.lastSpeedBakedIn;
+                    }
                     if(ticket!=utterance)return;
                     if(wav==null||wav.length<44){
-                        if(SherpaRuntime.ready(activity))wav=SherpaRuntime.synthesize(activity,phrase,remoteRate);
+                        if(SherpaRuntime.ready(activity)){wav=SherpaRuntime.synthesize(activity,phrase,remoteRate);speedBaked=true;}
                         if(wav==null||wav.length<44){ui.post(fallback);return;}
                     }else if(cached==null)clips.put(cacheKey,wav);
                     byte[] audio=wav;
+                    final boolean applyMediaSpeed=!speedBaked&&Math.abs(remoteRate-1f)>0.02f;
                     ui.post(()->{
                         if(ticket!=utterance||closed)return;
                         try{
@@ -201,7 +207,7 @@ final class LiveText implements Runnable {
                                 if(ticket!=utterance||p!=player)return;
                                 activity.duck=true;
                                 try{
-                                    if(Math.abs(remoteRate-1f)>0.02f){
+                                    if(applyMediaSpeed){
                                         p.setPlaybackParams(p.getPlaybackParams().setSpeed(EmotionTone.clamp(remoteRate,0.65f,2.0f)));
                                     }
                                     CharacterSpeech.volume(activity,p,tone.volumeMul);p.start();
@@ -325,14 +331,23 @@ final class LiveText implements Runnable {
         voiceEnabled=speak;
         if(owner.getIntent().getBooleanExtra("translate",false)){
             String[] area=settings.getString("liveRegion","").split(",");
-            if(area.length==4)setRegion(new RectF(Float.parseFloat(area[0]),Float.parseFloat(area[1]),Float.parseFloat(area[2]),Float.parseFloat(area[3])));
+            if(area.length==4){
+                try{
+                    float l=Float.parseFloat(area[0]),t=Float.parseFloat(area[1]),r=Float.parseFloat(area[2]),b=Float.parseFloat(area[3]);
+                    if(l>=0f&&t>=0f&&r<=1f&&b<=1f&&r>l&&b>t)setRegion(new RectF(l,t,r,b));
+                }catch(NumberFormatException ignored){}
+            }
         }
         if((speak||owner.getIntent().getBooleanExtra("translate",false))&&(cloud==null||cloud.destination.equals("Tiếng Việt")))ensureTts();
         if(language==5){translator=null;next();}
         else{
             String lang=new String[]{"","en","ja","zh","ko"}[language];
             translator=Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(lang).setTargetLanguage("vi").build());
-            if(cloud!=null){next();return;}
+            if(cloud!=null){
+                // Warm offline fallback model silently over Wi-Fi without blocking live AI translation.
+                translator.downloadModelIfNeeded(new DownloadConditions.Builder().requireWifi().build());
+                next();return;
+            }
             overlay.setText("Đang tải mô hình dịch…");
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
@@ -349,15 +364,13 @@ final class LiveText implements Runnable {
     public void run(){
         if(closed)return;
         if(!activity.hasPicture){next();return;}
-        boolean hide=SettingsPanel.prefs(activity).getBoolean("audioOnly",false);
+        android.content.SharedPreferences prefs=SettingsPanel.prefs(activity);
+        boolean hide=prefs.getBoolean("audioOnly",false);
         if(hide&&overlay.getVisibility()!=View.GONE)overlay.setVisibility(View.GONE);
-        if(activity.getIntent().getBooleanExtra("translate",false)){
-            android.content.SharedPreferences prefs=SettingsPanel.prefs(activity);
-            position();
-            interval=DialogueTiming.interval(prefs.getInt("frequency",3));
-            bilingual=prefs.getBoolean("bilingual",false);
-            holdMillis=prefs.getBoolean("hold",true)?prefs.getInt("seconds",4)*1000:0;
-        }
+        position();
+        interval=DialogueTiming.interval(prefs.getInt("frequency",3));
+        bilingual=prefs.getBoolean("bilingual",false);
+        holdMillis=prefs.getBoolean("hold",true)?prefs.getInt("seconds",4)*1000:0;
         if(view.getHeight()<10||!view.getHolder().getSurface().isValid()){next();return;}
         Rect bounds=view.getHolder().getSurfaceFrame();
         int w=bounds.width(),h=bounds.height();
@@ -383,7 +396,7 @@ final class LiveText implements Runnable {
             long hash=17;
             for(int j=2;j<bitmap.getHeight();j+=6)for(int i=2;i<bitmap.getWidth();i+=7)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
             if(hash==signature&&(!quick||reads!=1)){
-                if((full||custom!=null)&&!lastTranslation.isEmpty()&&!SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)
+                if(full&&custom==null&&!lastTranslation.isEmpty()&&!prefs.getBoolean("fixedCaption",false)
                         &&SystemClock.elapsedRealtime()-lastShown>=6000L){
                     previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
                     if(cloud!=null)cloud.submit(null,this);
@@ -401,18 +414,21 @@ final class LiveText implements Runnable {
                     candidate="";signature=0;
                     reads=0;
                     misses++;
-                    boolean isMenu=full||custom!=null;
-                    long minHold=isMenu?1200L:DialogueTiming.duration(lastTranslation,holdMillis,SettingsPanel.prefs(activity).getBoolean("adaptiveHold",true));
+                    boolean isMenu=full&&custom==null;
+                    long minHold=isMenu?1200L:DialogueTiming.duration(lastTranslation,holdMillis,prefs.getBoolean("adaptiveHold",true));
                     int neededMisses=isMenu?1:2;
-                    if(misses>=neededMisses&&lastTranslation.isEmpty()&&overlay.length()==0&&SystemClock.elapsedRealtime()>=quickUntil&&cloud==null)previous="";
-                    if(misses>=neededMisses&&!SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=minHold&&!previous.isEmpty()){
+                    if(misses>=neededMisses&&lastTranslation.isEmpty()&&overlay.length()==0&&SystemClock.elapsedRealtime()>=quickUntil){
+                        previous="";
+                        if(cloud!=null)cloud.submit(null,this);
+                    }
+                    if(misses>=neededMisses&&!prefs.getBoolean("fixedCaption",false)&&SystemClock.elapsedRealtime()>=quickUntil&&SystemClock.elapsedRealtime()-lastShown>=minHold&&!previous.isEmpty()){
                         previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
                         if(cloud!=null)cloud.submit(null,this);
                     }
                     next();return;
                 }
                 misses=0;
-                if(!full&&custom==null&&SettingsPanel.prefs(activity).getBoolean("progressive",false)&&!TextDedupe.sameSubtitle(line,candidate)){
+                if(!full&&custom==null&&prefs.getBoolean("progressive",false)&&!TextDedupe.sameSubtitle(line,candidate)){
                     candidate=line;signature=0;next();return;
                 }
                 if(TextDedupe.sameSubtitle(line,previous)){
@@ -431,12 +447,14 @@ final class LiveText implements Runnable {
             });
         },ui);}catch(IllegalArgumentException e){next();}
     }
-    void display(String text){
+    void display(String text){display(previous,text);}
+    void display(String sourceLine,String text){
+        String src=(sourceLine==null||sourceLine.isEmpty())?previous:sourceLine;
         quickUntil=0;lastShown=SystemClock.elapsedRealtime();
         if(!closed){
-            overlay.setGravity(TextDedupe.hasNumberedChoices(text)||TextDedupe.hasNumberedChoices(previous)
+            overlay.setGravity(TextDedupe.hasNumberedChoices(text)||TextDedupe.hasNumberedChoices(src)
                 ?Gravity.START|Gravity.CENTER_VERTICAL:Gravity.CENTER);
-            String shown=bilingual&&!previous.equals(text)?previous+"\n"+text:text;
+            String shown=bilingual&&!src.equals(text)?src+"\n"+text:text;
             int version=++captionVersion;
             String old=lastTranslation;
             lastTranslation=text;
@@ -455,7 +473,7 @@ final class LiveText implements Runnable {
                     if(!closed&&version==captionVersion){overlay.setText("");lastTranslation="";if(misses>=2)previous="";captionVersion++;TvSender.clearCaption();}
                 },SettingsPanel.prefs(activity).getInt("seconds",4)*1000L);
             }
-            readAloud(text,previous);
+            readAloud(text,src);
         }
     }
     // On network failure, try an installed ML Kit model without downloading on 5G.
@@ -468,14 +486,18 @@ final class LiveText implements Runnable {
             overlay.setText(line+"\nKhông dịch được sang "+cloud.destination+(errHint!=null?" ("+errHint+")":""));TvSender.clearCaption();return;
         }
         if(translator==null){
+            lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
             overlay.setText(line+suffix);
             return;
         }
         translator.translate(line).addOnCompleteListener(t->{
             if(closed||id!=cloud.seq)return;
             if(t.isSuccessful()){
-                display(t.getResult());
-            }else overlay.setText(line+suffix);
+                display(line,t.getResult());
+            }else{
+                lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
+                overlay.setText(line+suffix);
+            }
         });
     }
     private void show(String text){

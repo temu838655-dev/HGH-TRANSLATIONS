@@ -6,7 +6,7 @@ import Translation
 @MainActor final class Live: ObservableObject {
     static let destinations = ["Tiếng Việt","Tiếng Ả Rập","Tiếng Thái","Tiếng Indonesia","Tiếng Hindi","Tiếng Trung (Giản thể)","Tiếng Trung (Phồn thể)","Tiếng Nhật","Tiếng Hàn"]
     var playStation = false
-    private let preferredTarget = UserDefaults.standard.string(forKey:"hgh.psTarget") ?? "Tiếng Việt"
+    private var preferredTarget = UserDefaults.standard.string(forKey:"hgh.psTarget") ?? "Tiếng Việt"
     private var destination: String {
         playStation && sendText && source != "vi" && Self.destinations.contains(preferredTarget) ? preferredTarget : "Tiếng Việt"
     }
@@ -20,7 +20,9 @@ import Translation
         case 3: return CGRect(x:0,y:0,width:1,height:1)
         case 4: return CGRect(x:0.02,y:0.08,width:0.96,height:0.84)
         case 5: return custom
-        default: return CGRect(x:0.08,y:[0.70,0.375,0.05][band],width:0.84,height:0.25)
+        default:
+            let idx = max(0, min(2, band))
+            return CGRect(x:0.08,y:[0.70,0.375,0.05][idx],width:0.84,height:0.25)
         }
     }
     func confirmScan(_ area: CGRect) {
@@ -51,6 +53,14 @@ import Translation
         accelerate = d.bool(forKey:"hgh.accelerate")
         emotion = d.object(forKey:"hgh.emotion") as? Bool ?? true
         game = d.string(forKey:"hgh.game") ?? "default"
+        preferredTarget = d.string(forKey:"hgh.psTarget") ?? "Tiếng Việt"
+        contextSize = max(0, min(10, d.object(forKey:"hgh.context") as? Int ?? 4))
+        personalKey = PersonalGemini.configured
+        openAIKey = PersonalGemini.openAIConfigured
+        let wantOpenAI = d.bool(forKey:"hgh.openAI")
+        let wantGemini = d.bool(forKey:"hgh.gemini")
+        useOpenAI = wantOpenAI
+        sendText = wantOpenAI || wantGemini
         if d.object(forKey:"hgh.speak") != nil { setSpeech(d.bool(forKey:"hgh.speak")) }
     }
     @Published var speak = false

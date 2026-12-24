@@ -134,7 +134,7 @@ import Darwin
     }
 
     private func expirePending() {
-        if approved && now - lastPoll >= 15 {
+        if approved && now - lastPoll >= 45 {
             disconnect("TV không phản hồi. Hãy ghép lại trên TV.")
             return
         }
@@ -179,6 +179,7 @@ import Darwin
                 "bold":d.object(forKey:"hgh.tv.bold") as? Bool ?? true,
                 "handwriting":d.bool(forKey:"hgh.tv.handwriting"),
                 "size":min(200,max(50,Int((scale*100).rounded()))),
+                "overlay":true,
                 "color":String(format:"#%06X",fill & 0xffffff),
                 "outline":String(format:"#%06X",edge & 0xffffff),
                 "width":min(8,max(0,Int(width.rounded())))]
@@ -273,11 +274,11 @@ import Darwin
             }
             guard approved else { json(id,["ready":false]); return }
             lastPoll = now
-            if let n = receipt, n == offered, n != acknowledged {
+            if let n = receipt, let maxOffered = offered, n > 0, n <= maxOffered, n > (acknowledged ?? -1) {
                 acknowledged = n
                 if n == seq || latest.isEmpty { status = "Đầu nhận đã xác nhận phụ đề số \(n)." }
             }
-            offered = latest.isEmpty ? nil : seq
+            if !latest.isEmpty { offered = seq }
             json(id,["ready":true,"seq":seq,"text":latest,"style":Self.style()])
         } else { reply(id,404) }
     }

@@ -546,18 +546,21 @@ struct ConnectDashboard: View {
                 play = true
             }
         }) { page in
-            NavigationStack {
-                ScrollView {
-                    Group {
-                        switch page {
-                        case .machines: playerSheet
-                        case .phone: phoneSheet
-                        case .catalog: HGHSettings(page:.catalog)
-                        case .tv: HGHSettings(page:.tv)
-                        }
-                    }.padding(18)
+            Group {
+                switch page {
+                case .catalog:
+                    HGHSettings(page:.catalog)
+                case .tv:
+                    HGHSettings(page:.tv)
+                case .machines:
+                    NavigationStack {
+                        ScrollView { playerSheet.padding(18) }.background(Color(white:0.075))
+                    }
+                case .phone:
+                    NavigationStack {
+                        ScrollView { phoneSheet.padding(18) }.background(Color(white:0.075))
+                    }
                 }
-                .background(Color(white:0.075))
             }.presentationDetents([.large])
         }
         .fullScreenCover(isPresented:$play, onDismiss:{ translateNow = false; phoneNow = false; refresh() }) { PlayView(ip:ip, translateNow:translateNow, autoStart:(translateNow || phoneNow) && connectedRecord) }

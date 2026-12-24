@@ -166,8 +166,9 @@ public class Captions extends Service {
                 ready = true;
                 status = "Đã ghép · Chuyển sang game để xem phụ đề";
             }
-            if (ready && !Long.valueOf(data.getLong("seq")).equals(lastSeq)) {
-                lastSeq = data.getLong("seq");
+            long seq = data.getLong("seq");
+            if (ready && seq >= 0 && (lastSeq == null || seq > lastSeq)) {
+                lastSeq = seq;
                 ui.removeCallbacks(clear);
                 String text = data.getString("text").trim();
                 if (text.isEmpty()) clear.run();
@@ -230,11 +231,14 @@ public class Captions extends Service {
 
     static class Subtitle extends View {
         private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private StaticLayout layout;
         private int color, outline, stroke;
+        private boolean overlayBox;
         Subtitle(Context context) {
             super(context);
             paint.setTypeface(Typeface.DEFAULT_BOLD);
+            bgPaint.setColor(0xc80a0a0e);
         }
         static int color(String value, int fallback) {
             return value.matches("#[a-fA-F0-9]{6}") ? Color.parseColor(value) : fallback;
@@ -246,23 +250,35 @@ public class Captions extends Service {
             color = color(style.optString("color"),Color.WHITE);
             outline = color(style.optString("outline"),Color.BLACK);
             stroke = Math.max(0,Math.min(12,style.optInt("width",2)));
+            overlayBox = style.optBoolean("overlay",false);
+            boolean numbered = style.optBoolean("numbered",false);
             int size = Math.max(40,Math.min(250,style.optInt("size",100)));
             paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
                 size * 0.24f,getResources().getDisplayMetrics()));
             int width = getResources().getDisplayMetrics().widthPixels * 9 / 10;
             layout = StaticLayout.Builder.obtain(text,0,text.length(),paint,width)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(4)
+                .setAlignment(numbered?Layout.Alignment.ALIGN_NORMAL:Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(numbered?8:4)
                 .setEllipsize(TextUtils.TruncateAt.END).build();
             setVisibility(VISIBLE);
             requestLayout();
             invalidate();
         }
         @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(layout==null ? 0 : layout.getHeight()+2*stroke,h));
+            int pad = overlayBox ? 24 : 0;
+            setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(layout==null ? 0 : layout.getHeight()+2*stroke+pad,h));
         }
         @Override protected void onDraw(Canvas canvas) {
             if (layout == null) return;
-            canvas.translate((getWidth()-layout.getWidth())/2f,stroke);
+            if (overlayBox) {
+                float padX = 20f, padY = 12f;
+                float left = (getWidth()-layout.getWidth())/2f - padX;
+                float right = left + layout.getWidth() + padX*2f;
+                canvas.drawRoundRect(Math.max(8f,left), 0f, Math.min(getWidth()-8f,right), layout.getHeight()+2*stroke+padY*2f, 18f, 18f, bgPaint);
+                canvas.translate((getWidth()-layout.getWidth())/2f, stroke + padY);
+            } else {
+                canvas.translate((getWidth()-layout.getWidth())/2f,stroke);
+            }
             if (stroke > 0) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeJoin(Paint.Join.ROUND);

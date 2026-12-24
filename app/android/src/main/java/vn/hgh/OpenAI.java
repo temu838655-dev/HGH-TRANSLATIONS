@@ -16,8 +16,11 @@ import org.json.JSONObject;
 final class OpenAI {
     private static final String BASE="https://api.openai.com/v1/";
     private static String request(Context context,byte[] data)throws Exception{
+        return request(context,data,null);
+    }
+    private static String request(Context context,byte[] data,String scope)throws Exception{
         long deadline=SystemClock.elapsedRealtime()+(data==null?10000:5500);
-        return GeminiKeys.openAI(context).execute(credential->{
+        return GeminiKeys.openAI(context).executeScoped(scope,credential->{
             int left=(int)(deadline-SystemClock.elapsedRealtime());
             if(left<400)throw new java.net.SocketTimeoutException();
             HttpsURLConnection conn=(HttpsURLConnection)new URL(BASE+(data==null?"models":"responses")).openConnection();
@@ -100,9 +103,10 @@ final class OpenAI {
                 if(model.startsWith("gpt-5")){
                     body.put("reasoning",new JSONObject().put("effort","minimal"));
                 }
-                return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8))));
+                return result(new JSONObject(request(context,body.toString().getBytes(StandardCharsets.UTF_8),"text:"+model)));
             }catch(GeminiKeys.Refusal refusal){
-                throw refusal;
+                last=refusal;
+                if(refusal.global||refusal.until==Long.MAX_VALUE)throw refusal;
             }catch(IOException ex){
                 last=ex;
                 String msg=ex.getMessage()==null?"":ex.getMessage();
