@@ -2,10 +2,20 @@ package vn.hgh;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -17,9 +27,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Checks GitHub Releases API for newer versions of HGH Translator.
- * Safe, read-only, zero hardcoded tokens. Opens direct .apk asset URL when
- * attached, or falls back honestly to the GitHub Release page.
+ * Checks GitHub Releases API for newer versions of HGH Translator,
+ * downloads the APK directly inside the app via DownloadManager with a
+ * live progress dialog, and hands off to Android's package installer.
  */
 final class AppUpdater {
     private static final String LATEST_API =
@@ -28,6 +38,7 @@ final class AppUpdater {
     private static final String PREF_SKIP_TAG = "updater.skipTag";
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L; // 6 hours
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final Handler UI = new Handler(Looper.getMainLooper());
 
     static String currentTag() {
         String tag = BuildConfig.APP_RELEASE_TAG;
@@ -84,16 +95,19 @@ final class AppUpdater {
                 if (tag.isEmpty() || htmlUrl.isEmpty() || !htmlUrl.startsWith("https://github.com/")) return;
 
                 String downloadUrl = htmlUrl;
+                String apkName = "HGH-Android-" + tag + ".apk";
                 boolean hasApk = false;
                 JSONArray assets = release.optJSONArray("assets");
                 if (assets != null) {
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.optJSONObject(i);
                         if (a == null) continue;
-                        String name = a.optString("name", "").toLowerCase(java.util.Locale.ROOT);
+                        String name = a.optString("name", "");
+                        String lower = name.toLowerCase(java.util.Locale.ROOT);
                         String url = a.optString("browser_download_url", "");
-                        if (name.endsWith(".apk") && url.startsWith("https://")) {
+                        if (lower.endsWith(".apk") && url.startsWith("https://")) {
                             downloadUrl = url;
+                            apkName = name.replaceAll("[^a-zA-Z0-9._-]", "_");
                             hasApk = true;
                             break;
                         }
@@ -109,21 +123,26 @@ final class AppUpdater {
                 if (!manual && tag.equals(prefs.getString(PREF_SKIP_TAG, ""))) return;
 
                 final String targetUrl = downloadUrl;
+                final String fileName = apkName;
                 final boolean directApk = hasApk;
                 String snippet = body.length() > 380 ? body.substring(0, 380) + "…" : body;
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
                     String msg = "Phiên bản hiện tại: " + local + "\nBản mới trên GitHub: " + tag
-                            + (directApk ? "\n(Có file APK tải trực tiếp)" : "\n(Mở trang phát hành GitHub để tải)")
+                            + (directApk ? "\n(Sẽ tải APK và mở cài đặt ngay trong app)" : "\n(Bản này chưa gắn APK trực tiếp — mở trang GitHub để tải)")
                             + (snippet.isEmpty() ? "" : "\n\n" + snippet);
                     new AlertDialog.Builder(activity)
                             .setTitle("Có bản cập nhật mới · " + tag)
                             .setMessage(msg)
-                            .setPositiveButton(directApk ? "Tải APK mới" : "Mở trang tải", (d, w) -> {
-                                try {
-                                    activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)));
-                                } catch (Exception e) {
-                                    Toast.makeText(activity, "Không mở được trình duyệt", Toast.LENGTH_SHORT).show();
+                            .setPositiveButton(directApk ? "Tải & cập nhật" : "Mở trang tải", (d, w) -> {
+                                if (directApk) {
+                                    downloadAndInstall(activity, targetUrl, fileName, tag);
+                                } else {
+                                    try {
+                                        activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)));
+                                    } catch (Exception e) {
+                                        Toast.makeText(activity, "Không mở được trình duyệt", Toast.LENGTH_SHORT).show();
+                                    }
                                 }
                             })
                             .setNeutralButton("Bỏ qua bản này", (d, w) ->
@@ -137,6 +156,117 @@ final class AppUpdater {
                 if (conn != null) conn.disconnect();
             }
         });
+    }
+
+    private static void downloadAndInstall(Activity activity, String url, String fileName, String tag) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(activity)
+                    .setTitle("Cấp quyền cài đặt cập nhật")
+                    .setMessage("Cho phép HGH Translator cài đặt ứng dụng từ nguồn này để tự mở trình cài đặt sau khi tải xong.")
+                    .setPositiveButton("Mở cài đặt", (d, w) -> {
+                        try {
+                            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName()));
+                            activity.startActivity(i);
+                        } catch (Exception e) {
+                            Toast.makeText(activity, "Không mở được cài đặt quyền", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("Hủy", null)
+                    .show();
+            return;
+        }
+        DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm == null) {
+            Toast.makeText(activity, "Không truy cập được trình tải xuống", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url))
+                .setTitle("HGH Translator " + tag)
+                .setDescription("Đang tải bản cập nhật…")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, fileName);
+
+        final long downloadId;
+        try {
+            downloadId = dm.enqueue(req);
+        } catch (Exception e) {
+            Toast.makeText(activity, "Không thể bắt đầu tải xuống", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, pad / 2);
+        TextView label = new TextView(activity);
+        label.setText("Đang tải " + tag + "…");
+        label.setTextColor(0xfff4f2ed);
+        box.addView(label);
+        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setIndeterminate(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = pad / 2;
+        box.addView(bar, lp);
+
+        final boolean[] cancelled = {false};
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("Đang cập nhật")
+                .setView(box)
+                .setNegativeButton("Hủy", (d, w) -> {
+                    cancelled[0] = true;
+                    dm.remove(downloadId);
+                })
+                .setCancelable(false)
+                .show();
+
+        Runnable poll = new Runnable() {
+            @Override public void run() {
+                if (cancelled[0] || activity.isFinishing() || activity.isDestroyed()) return;
+                DownloadManager.Query q = new DownloadManager.Query().setFilterById(downloadId);
+                try (Cursor c = dm.query(q)) {
+                    if (c == null || !c.moveToFirst()) {
+                        UI.postDelayed(this, 400);
+                        return;
+                    }
+                    int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    long downloaded = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                    long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    if (total > 0) {
+                        bar.setIndeterminate(false);
+                        int pct = (int) Math.min(100, downloaded * 100L / total);
+                        bar.setProgress(pct);
+                        label.setText("Đang tải " + tag + " · " + pct + "% (" + (downloaded / (1024 * 1024)) + "/" + (total / (1024 * 1024)) + " MB)");
+                    }
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        if (dialog.isShowing()) dialog.dismiss();
+                        Uri apkUri = dm.getUriForDownloadedFile(downloadId);
+                        if (apkUri != null) {
+                            Intent install = new Intent(Intent.ACTION_VIEW)
+                                    .setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                            try {
+                                activity.startActivity(install);
+                            } catch (Exception e) {
+                                Toast.makeText(activity, "Đã tải xong nhưng không mở được trình cài đặt", Toast.LENGTH_LONG).show();
+                            }
+                        } else {
+                            Toast.makeText(activity, "Đã tải xong nhưng không lấy được đường dẫn APK", Toast.LENGTH_LONG).show();
+                        }
+                        return;
+                    }
+                    if (status == DownloadManager.STATUS_FAILED) {
+                        if (dialog.isShowing()) dialog.dismiss();
+                        Toast.makeText(activity, "Tải bản cập nhật thất bại", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                } catch (Exception ignored) {}
+                UI.postDelayed(this, 400);
+            }
+        };
+        UI.postDelayed(poll, 350);
     }
 
     private static void postToast(Activity activity, String msg) {
