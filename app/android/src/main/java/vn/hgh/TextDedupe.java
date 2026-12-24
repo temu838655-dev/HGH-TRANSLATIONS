@@ -27,7 +27,9 @@ final class TextDedupe {
         int min = Math.min(lx, ly);
         // Short lines (<= 4 chars) must match strictly after normalization.
         if (max <= 4) return false;
-        if (!digitsOnly(x).equals(digitsOnly(y))) return false;
+        String dx = digitsOnly(x);
+        String dy = digitsOnly(y);
+        if (!dx.isEmpty() && !dy.isEmpty() && !dx.equals(dy)) return false;
         int allowed = Math.max(1, Math.min(3, max / 8));
         if (max - min > allowed) return false;
         return editDistanceBounded(x, y, allowed) <= allowed;

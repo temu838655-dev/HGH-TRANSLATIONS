@@ -22,10 +22,9 @@ public class CloudVoiceTest {
         assertTrue(CloudVoice.styleInstruction(EmotionTone.SAD).contains("sad"));
         assertTrue(CloudVoice.styleInstruction(EmotionTone.ANGRY).contains("angry"));
         assertTrue(CloudVoice.styleInstruction(EmotionTone.WHISPER).contains("whisper"));
+        assertEquals(2, CloudVoice.GEMINI_TTS_MODELS.length);
         assertEquals("gemini-3.8-flash-tts", CloudVoice.GEMINI_TTS_MODELS[0]);
         assertEquals("gemini-3.8-flash-lite-tts", CloudVoice.GEMINI_TTS_MODELS[1]);
-        assertEquals("gemini-3.1-flash-tts-preview", CloudVoice.GEMINI_TTS_MODELS[2]);
-        assertEquals("gemini-2.5-flash-preview-tts", CloudVoice.GEMINI_TTS_MODELS[3]);
         assertEquals("gpt-4o-mini-tts", CloudVoice.OPENAI_TTS_MODELS[0]);
         assertEquals("tts-1", CloudVoice.OPENAI_TTS_MODELS[1]);
         assertEquals("tts-1-hd", CloudVoice.OPENAI_TTS_MODELS[2]);
