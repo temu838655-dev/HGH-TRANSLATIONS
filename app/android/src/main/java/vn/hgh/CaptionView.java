@@ -36,10 +36,16 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
     private boolean framed;
     void setFramed(boolean value){framed=value;applyStyle();}
     private void applyStyle(){
-        if(framed)setBackgroundColor(0x00000000);
-        else{
-            int opacity=prefs.getInt("captionOpacity",69)*255/100;
-            setBackgroundColor((opacity<<24)|(color(prefs,"captionBackground",1)&0xffffff));
+        boolean hasText=getText()!=null&&getText().length()>0;
+        if(framed||!hasText){
+            setBackgroundColor(0x00000000);
+        }else{
+            float density=getResources().getDisplayMetrics().density;
+            int opacity=prefs.getInt("captionOpacity",55)*255/100;
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setColor((opacity<<24)|(color(prefs,"captionBackground",1)&0xffffff));
+            bg.setCornerRadius(12*density);
+            setBackground(bg);
         }
         setTypeface(android.graphics.Typeface.create(prefs.getBoolean("handwriting",false)?"cursive":"sans-serif",
             prefs.getBoolean("captionBold",false)?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL));
@@ -48,9 +54,13 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
         edge=COLORS[index(prefs,"captionEdge",1)];
         float density=getResources().getDisplayMetrics().density;
         thickness=Math.max(0,Math.min(4,prefs.getInt("captionStroke",1)))*density;
-        int side=Math.round(9*density),vertical=Math.round(5*density);
+        int side=Math.round(12*density),vertical=Math.round(6*density);
         setPadding(side,vertical,side,vertical);
         invalidate();
+    }
+    @Override protected void onTextChanged(CharSequence text,int start,int lengthBefore,int lengthAfter){
+        super.onTextChanged(text,start,lengthBefore,lengthAfter);
+        if(prefs!=null&&((lengthBefore==0)!=(lengthAfter==0)))applyStyle();
     }
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();

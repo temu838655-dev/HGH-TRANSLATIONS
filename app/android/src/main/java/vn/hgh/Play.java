@@ -179,7 +179,7 @@ public class Play extends Activity {
         void scheduleCollapse(){
             bubbleHandler.removeCallbacks(collapseTask);
             if(!controls.portrait&&toolbar.getVisibility()==View.VISIBLE)
-                bubbleHandler.postDelayed(collapseTask,1000L);
+                bubbleHandler.postDelayed(collapseTask,5000L);
         }
         void collapseToolbar(){
             if(controls.portrait||bubbleCollapsed)return;
@@ -1214,48 +1214,99 @@ public class Play extends Activity {
         topRow.addView(rightScroll,new LinearLayout.LayoutParams(-2,btnSz));
         toolbar.addView(topRow,new LinearLayout.LayoutParams(-1,-2));
 
-        // Second row on the right: "Dịch hết chữ" (glass) + "⚡ Dịch menu ›" (champagne gold glow)
+        // Second row on the right: "Dịch hết chữ: TẮT/BẬT" + "⚡ Dịch menu: BẬT/TẮT" (default ON)
         LinearLayout subRow=new LinearLayout(this);
         subRow.setOrientation(LinearLayout.HORIZONTAL);
         subRow.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);
         subLp.topMargin=Math.round(6*d);
 
-        TextView allTextBtn=new TextView(this);
-        allTextBtn.setText("≡  Dịch hết chữ");
-        allTextBtn.setTextColor(0xfff4f2ed);allTextBtn.setTextSize(12);
-        allTextBtn.setSingleLine(true);
-        allTextBtn.setGravity(Gravity.CENTER);
+        final android.content.SharedPreferences tPrefs=SettingsPanel.prefs(this);
+        final boolean[] menuOn={tPrefs.getBoolean("autoMenuOn",true)};
+        final boolean[] allTextOn={false};
+
+        final TextView allTextBtn=new TextView(this);
+        final TextView menuBtn=new TextView(this);
+        Runnable syncModePills=()->{
+            allTextBtn.setText(allTextOn[0]?"≡  Dịch hết chữ: BẬT":"≡  Dịch hết chữ: TẮT");
+            allTextBtn.setTextColor(allTextOn[0]?0xff16120b:0xfff4f2ed);
+            allTextBtn.setTypeface(allTextOn[0]?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
+            if(allTextOn[0]){
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xfff5e0b0,0xffd9b675});
+                bg.setCornerRadius(18*d);bg.setStroke(Math.max(1,Math.round(d*0.9f)),0x99ffffff);
+                allTextBtn.setBackground(bg);
+            }else{
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xcc141419);bg.setCornerRadius(18*d);
+                bg.setStroke(Math.max(1,Math.round(d*0.9f)),0x40ffffff);
+                allTextBtn.setBackground(bg);
+            }
+
+            menuBtn.setText(menuOn[0]?"⚡ Dịch menu: BẬT":"⚡ Dịch menu: TẮT");
+            menuBtn.setTextColor(menuOn[0]?0xff16120b:0xfff4f2ed);
+            menuBtn.setTypeface(menuOn[0]?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
+            if(menuOn[0]){
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xfff5e0b0,0xffd9b675});
+                bg.setCornerRadius(18*d);bg.setStroke(Math.max(1,Math.round(d*0.9f)),0x99ffffff);
+                menuBtn.setBackground(bg);
+            }else{
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xcc141419);bg.setCornerRadius(18*d);
+                bg.setStroke(Math.max(1,Math.round(d*0.9f)),0x40ffffff);
+                menuBtn.setBackground(bg);
+            }
+        };
+
+        allTextBtn.setTextSize(12);allTextBtn.setSingleLine(true);allTextBtn.setGravity(Gravity.CENTER);
         allTextBtn.setPadding(Math.round(13*d),Math.round(6*d),Math.round(13*d),Math.round(6*d));
-        android.graphics.drawable.GradientDrawable allBg=new android.graphics.drawable.GradientDrawable();
-        allBg.setColor(0xcc141419);allBg.setCornerRadius(18*d);
-        allBg.setStroke(Math.max(1,Math.round(d*0.9f)),0x40ffffff);
-        allTextBtn.setBackground(allBg);
         allTextBtn.setOnClickListener(v->{
-            if(live!=null){live.setRegion(-1);live.setVisible(true);ccOn[0]=true;styleGlassCircle(ccBtn,true,d);}
-            else Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi",Toast.LENGTH_SHORT).show();
+            allTextOn[0]=!allTextOn[0];
+            if(allTextOn[0])menuOn[0]=false;
+            tPrefs.edit().putBoolean("autoMenuOn",menuOn[0]).apply();
+            syncModePills.run();
+            if(live!=null){
+                if(allTextOn[0]){
+                    live.setRegion(-1);live.setVisible(true);ccOn[0]=true;styleGlassCircle(ccBtn,true,d);
+                    live.scanNow();
+                    Toast.makeText(this,"Dịch hết chữ: BẬT",Toast.LENGTH_SHORT).show();
+                }else{
+                    live.setRegion(new int[]{70,38,5}[band.getSelectedItemPosition()]);
+                    live.scanNow();
+                    Toast.makeText(this,"Dịch hết chữ: TẮT",Toast.LENGTH_SHORT).show();
+                }
+            }else{
+                Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi để quét chữ",Toast.LENGTH_SHORT).show();
+            }
         });
         LinearLayout.LayoutParams allLp=new LinearLayout.LayoutParams(-2,Math.round(32*d));
         allLp.rightMargin=gap;
         subRow.addView(allTextBtn,allLp);
 
-        TextView menuBtn=new TextView(this);
-        menuBtn.setText("⚡ Dịch menu  ›");
-        menuBtn.setTextColor(0xff16120b);menuBtn.setTextSize(12);
-        menuBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        menuBtn.setSingleLine(true);
-        menuBtn.setGravity(Gravity.CENTER);
+        menuBtn.setTextSize(12);menuBtn.setSingleLine(true);menuBtn.setGravity(Gravity.CENTER);
         menuBtn.setPadding(Math.round(14*d),Math.round(6*d),Math.round(14*d),Math.round(6*d));
-        android.graphics.drawable.GradientDrawable menuBg=new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xfff5e0b0,0xffd9b675});
-        menuBg.setCornerRadius(18*d);
-        menuBg.setStroke(Math.max(1,Math.round(d*0.9f)),0x99ffffff);
-        menuBtn.setBackground(menuBg);
         menuBtn.setOnClickListener(v->{
-            if(live!=null){live.setRegion(-2);live.setVisible(true);ccOn[0]=true;styleGlassCircle(ccBtn,true,d);}
-            else Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi",Toast.LENGTH_SHORT).show();
+            menuOn[0]=!menuOn[0];
+            if(menuOn[0])allTextOn[0]=false;
+            tPrefs.edit().putBoolean("autoMenuOn",menuOn[0]).apply();
+            syncModePills.run();
+            if(live!=null){
+                if(menuOn[0]){
+                    live.setRegion(-2);live.setVisible(true);ccOn[0]=true;styleGlassCircle(ccBtn,true,d);
+                    live.scanNow();
+                    Toast.makeText(this,"Dịch menu: BẬT",Toast.LENGTH_SHORT).show();
+                }else{
+                    live.setRegion(new int[]{70,38,5}[band.getSelectedItemPosition()]);
+                    live.scanNow();
+                    Toast.makeText(this,"Dịch menu: TẮT",Toast.LENGTH_SHORT).show();
+                }
+            }else{
+                Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi để dịch menu",Toast.LENGTH_SHORT).show();
+            }
         });
         subRow.addView(menuBtn,new LinearLayout.LayoutParams(-2,Math.round(32*d)));
+        syncModePills.run();
 
         toolbar.addView(subRow,subLp);
 

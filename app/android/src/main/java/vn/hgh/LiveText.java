@@ -358,6 +358,13 @@ final class LiveText implements Runnable {
             });
         }
     }
+    void scanNow(){
+        if(closed)return;
+        ui.removeCallbacks(this);
+        signature=0;
+        previous="";
+        ui.post(this);
+    }
     private void next(){
         if(closed)return;
         int delay=(band<0||custom!=null)?Math.min(interval,200):interval;
@@ -390,7 +397,7 @@ final class LiveText implements Runnable {
         Bitmap bitmap=custom!=null?customBitmap:full?large:strip;
         int maxW=(int)(view.getWidth()*(full?.92:.72));
         overlay.setMaxWidth(maxW);
-        overlay.setMinWidth((int)(view.getWidth()*(full?.72:.46)));
+        overlay.setMinWidth(overlay.length()>0?(int)(view.getWidth()*(full?.60:.32)):0);
         try{PixelCopy.request(view,roi,bitmap,result->{
             if(closed)return;
             if(snapshot!=revision){next();return;}
