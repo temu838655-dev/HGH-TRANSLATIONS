@@ -246,8 +246,10 @@ final class LiveText implements Runnable {
                                 if(ticket!=utterance||p!=player)return;
                                 activity.duck=true;
                                 try{
-                                    if(autoEmotion&&Math.abs(tone.pitchMul-1f)>0.02f){
-                                        p.setPlaybackParams(p.getPlaybackParams().setPitch(EmotionTone.clamp(tone.pitchMul,0.7f,1.35f)));
+                                    float charPitch=OfflineSpeech.selectedSherpaPitch(activity);
+                                    float finalPitch=EmotionTone.clamp(charPitch*(autoEmotion?tone.pitchMul:1f),0.7f,1.35f);
+                                    if(Math.abs(finalPitch-1f)>0.02f){
+                                        p.setPlaybackParams(p.getPlaybackParams().setPitch(finalPitch));
                                     }
                                     CharacterSpeech.volume(activity,p,tone.volumeMul);
                                     p.start();

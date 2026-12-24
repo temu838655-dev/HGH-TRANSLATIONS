@@ -604,7 +604,12 @@ final class SettingsPanel {
         // 0. Sherpa-ONNX offline card
         card("SHERPA-ONNX OFFLINE");
         View sherpaTitle=stack.getChildAt(stack.getChildCount()-2),sherpaCard=group;
-        help("Tải 1 lần dùng offline hoàn toàn, miễn phí (gồm model.onnx ~63 MB, tokens.txt, model.onnx.json & espeak-ng-data). Nếu chưa tải hoặc gặp lỗi, app tự chuyển về giọng hệ thống vi-VN.");
+        int curSherpaIdx=OfflineSpeech.indexOf(OfflineSpeech.SHERPA_VOICES,OfflineSpeech.selectedSherpaVoice(owner));
+        choose(OfflineSpeech.SHERPA_VOICES,curSherpaIdx,idx->{
+            p.edit().putInt("sherpaVoice",idx).apply();
+            benchStatus.setText("● "+OfflineSpeech.statusSummary(owner));
+        });
+        help("Chọn nhân vật đọc (Nam/Nữ · Bắc/Trung/Nam). Lưu ý trung thực: model offline vais1000-medium là 1 giọng nền nên app đổi cao độ (0.82–1.18×) để phân biệt nhân vật; muốn giọng neural khác nhau hẳn hãy chọn tab Giọng AI.\nTải 1 lần dùng offline hoàn toàn, miễn phí (~63 MB). Nếu chưa tải, app tự chuyển về giọng hệ thống vi-VN.");
         TextView modelDlStatus=label(
             OfflineSpeech.hasSherpaModel(owner)
                 ?"✓ Đã có đầy đủ file model ("+(OfflineSpeech.modelBytes(owner)/(1024*1024))+" MB) tại filesDir/sherpa-onnx"

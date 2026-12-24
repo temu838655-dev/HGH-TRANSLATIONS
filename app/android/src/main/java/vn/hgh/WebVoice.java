@@ -127,7 +127,8 @@ final class WebVoice {
                     if(ticket!=utterance)return;
                     if(wav==null||wav.length<44){ui.post(fallback);return;}
                     if(cached==null)clips.put(key,wav);
-                    float pitch=autoEmotion?EmotionTone.clamp(tone.pitchMul,0.7f,1.35f):1f;
+                    float charPitch=OfflineSpeech.selectedSherpaPitch(context);
+                    float pitch=EmotionTone.clamp(charPitch*(autoEmotion?tone.pitchMul:1f),0.7f,1.35f);
                     ui.post(()->play(wav,ticket,tone.volumeMul,pitch,fallback));
                 }catch(Exception e){ui.post(fallback);}
             });
