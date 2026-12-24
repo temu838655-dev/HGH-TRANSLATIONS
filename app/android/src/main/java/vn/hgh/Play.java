@@ -244,7 +244,7 @@ public class Play extends Activity {
                     post(this::scheduleCollapse);
                 }
             }
-            if(toolbar.getParent()!=null)toolbar.getLayoutParams().width=Math.max(1,Math.min(w,(int)(335*density)));
+            if(toolbar.getParent()!=null)toolbar.getLayoutParams().width=Math.max(1,w-Math.round(16*density));
             int top=tall?(int)(50*density):0;
             int wanted=(int)Math.min(w*(double)videoHeight/videoWidth,h*.47);
             int padHeight=tall?Math.max(0,Math.min((int)(440*density),h-top-wanted)):h;
@@ -1071,42 +1071,216 @@ public class Play extends Activity {
         if(lang>0)live=new LiveText(this,view,screen.videoArea,lang,!ip.isEmpty()&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         if(translationBar!=null)return;
         GoldPad controls=screen.controls;
-        Button back=GoldPad.key(this,"Kết thúc",12,true);
-        back.setOnClickListener(v->stopPlay());
-        Button rotate=GoldPad.key(this,"↻",22,false);
-        rotate.setContentDescription("rotateGameplay");
-        rotate.setOnClickListener(v->{
-            controls.reset();portrait.toggle();applyOrientation();
-        });
-        Button toggle=GoldPad.key(this,"Ẩn nút",12,false);
-        toggle.setOnClickListener(v->{
+        final float d=getResources().getDisplayMetrics().density;
+        final int btnSz=Math.round(38*d);
+        final int gap=Math.round(6*d);
+        LinearLayout toolbar=screen.toolbar;
+        toolbar.removeAllViews();
+        toolbar.setOrientation(LinearLayout.VERTICAL);
+        toolbar.setBaselineAligned(false);
+        toolbar.setBackgroundColor(0x00000000);
+        toolbar.setPadding(Math.round(6*d),Math.round(4*d),Math.round(6*d),0);
+
+        final android.graphics.drawable.GradientDrawable darkPill=new android.graphics.drawable.GradientDrawable();
+        darkPill.setColor(0xcc141419);darkPill.setCornerRadius(20*d);
+        darkPill.setStroke(Math.max(1,Math.round(d*0.9f)),0x40ffffff);
+
+        // Top row: Left cluster (exit, gamepad, game pill) + Right cluster (circular glass icon toggles)
+        LinearLayout topRow=new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final boolean[] voiceOn={voice.isChecked()};
+        final boolean[] ccOn={true};
+
+        TextView exitBtn=glassCircle("✕",false,btnSz,d);
+        exitBtn.setContentDescription("Kết thúc");
+        exitBtn.setOnClickListener(v->stopPlay());
+        topRow.addView(exitBtn,circleLp(btnSz,0,gap));
+
+        final TextView padBtn=glassCircle("🎮",controls.getVisibility()==View.VISIBLE,btnSz,d);
+        padBtn.setContentDescription("Ẩn nút");
+        padBtn.setOnClickListener(v->{
             boolean hide=controls.getVisibility()==View.VISIBLE;
             controls.setVisibility(hide?View.GONE:View.VISIBLE);
             if(hide)controls.reset();
-            toggle.setText(hide?"Hiện nút":"Ẩn nút");
+            styleGlassCircle(padBtn,!hide,d);
         });
-        Button subtitles=GoldPad.key(this,"CC",14,false);
-        subtitles.setContentDescription("Phụ đề và vùng dịch");
-        subtitles.setOnClickListener(v->subtitleTools(v));
-        Button more=GoldPad.key(this,"•••",14,false);
-        more.setContentDescription("Âm thanh, độ sáng và điều khiển");
-        more.setOnClickListener(v->playTools(v,controls));
-        int dp=Math.round(Play.this.getResources().getDisplayMetrics().density*42);
-        LinearLayout toolbar=screen.toolbar;
-        // Mixed font sizes must not shift fixed-height buttons below the toolbar.
-        toolbar.setBaselineAligned(false);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        for(Button keyButton:new Button[]{back,subtitles,more,rotate,toggle}){
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
-                0,dp,keyButton==toggle||keyButton==back?1.55f:1f);
-            keyButton.setSingleLine(true);
-            if(keyButton==toggle||keyButton==back)
-                keyButton.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            lp.leftMargin=dp/17;lp.rightMargin=dp/17;
-            toolbar.addView(keyButton,lp);
-        }
-        FrameLayout.LayoutParams bar=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        bar.topMargin=dp/12;screen.addView(toolbar,bar);
+        topRow.addView(padBtn,circleLp(btnSz,0,gap));
+
+        // Game selector pill
+        String savedTitle=SettingsPanel.prefs(this).getString("title."+gameId(),"");
+        String gameLabel=savedTitle.isEmpty()?(gameId().equals("default")?"Chọn game":gameId()):savedTitle;
+        final TextView gamePill=new TextView(this);
+        gamePill.setText(gameLabel+"  ⌄");
+        gamePill.setTextColor(0xfff4f2ed);gamePill.setTextSize(12);
+        gamePill.setSingleLine(true);
+        gamePill.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        gamePill.setGravity(Gravity.CENTER_VERTICAL);
+        gamePill.setPadding(Math.round(12*d),0,Math.round(10*d),0);
+        gamePill.setBackground(darkPill);
+        gamePill.setOnClickListener(v->{
+            if(currentPicker!=null)chooseLiveGame();
+            else SettingsPanel.show(this,"profiles");
+        });
+        LinearLayout.LayoutParams gpLp=new LinearLayout.LayoutParams(-2,btnSz);
+        gpLp.rightMargin=gap;
+        gamePill.setMaxWidth(Math.round(160*d));
+        topRow.addView(gamePill,gpLp);
+
+        View spacer=new View(this);
+        topRow.addView(spacer,new LinearLayout.LayoutParams(0,1,1f));
+
+        // Right cluster inside a clean HorizontalScrollView so narrow portrait never clips
+        android.widget.HorizontalScrollView rightScroll=new android.widget.HorizontalScrollView(this);
+        rightScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout rightRow=new LinearLayout(this);
+        rightRow.setOrientation(LinearLayout.HORIZONTAL);
+        rightRow.setGravity(Gravity.CENTER_VERTICAL);
+        rightScroll.addView(rightRow);
+
+        TextView ocrBtn=glassCircle("▣",false,btnSz,d);
+        ocrBtn.setContentDescription("Chỉnh vùng quét OCR");
+        ocrBtn.setOnClickListener(v->editScanArea());
+        rightRow.addView(ocrBtn,circleLp(btnSz,0,gap));
+
+        final TextView ccBtn=glassCircle("CC",true,btnSz,d);
+        ccBtn.setContentDescription("Phụ đề và vùng dịch");
+        ccBtn.setOnClickListener(v->{
+            ccOn[0]=!ccOn[0];
+            if(live!=null)live.setVisible(ccOn[0]);
+            else{
+                TextView caption=screen.videoArea.findViewWithTag("captions");
+                if(caption!=null)caption.setVisibility(ccOn[0]?View.VISIBLE:View.INVISIBLE);
+            }
+            styleGlassCircle(ccBtn,ccOn[0],d);
+        });
+        ccBtn.setOnLongClickListener(v->{subtitleTools(v);return true;});
+        rightRow.addView(ccBtn,circleLp(btnSz,0,gap));
+
+        final TextView soundBtn=glassCircle(voiceOn[0]?"🔊":"🔇",voiceOn[0],btnSz,d);
+        soundBtn.setContentDescription("Thuyết minh");
+        soundBtn.setOnClickListener(v->{
+            voiceOn[0]=!voiceOn[0];
+            voice.setChecked(voiceOn[0]);
+            if(live!=null)live.setVoice(voiceOn[0]);
+            soundBtn.setText(voiceOn[0]?"🔊":"🔇");
+            styleGlassCircle(soundBtn,voiceOn[0],d);
+        });
+        rightRow.addView(soundBtn,circleLp(btnSz,0,gap));
+
+        TextView aaBtn=glassCircle("AA",false,btnSz,d);
+        aaBtn.setContentDescription("Cỡ chữ và kiểu phụ đề");
+        aaBtn.setOnClickListener(v->SettingsPanel.show(this,"captions"));
+        rightRow.addView(aaBtn,circleLp(btnSz,0,gap));
+
+        TextView brightBtn=glassCircle("☀",false,btnSz,d);
+        brightBtn.setContentDescription("Độ sáng và tăng sáng vùng tối");
+        brightBtn.setOnClickListener(v->showBrightnessDialog());
+        rightRow.addView(brightBtn,circleLp(btnSz,0,gap));
+
+        TextView rotateBtn=glassCircle("↻",false,btnSz,d);
+        rotateBtn.setContentDescription("rotateGameplay");
+        rotateBtn.setOnClickListener(v->{controls.reset();portrait.toggle();applyOrientation();});
+        rightRow.addView(rotateBtn,circleLp(btnSz,0,gap));
+
+        TextView moreBtn=glassCircle("⚙",false,btnSz,d);
+        moreBtn.setContentDescription("Âm thanh, độ sáng và điều khiển");
+        moreBtn.setOnClickListener(v->playTools(v,controls));
+        rightRow.addView(moreBtn,circleLp(btnSz,0,0));
+
+        topRow.addView(rightScroll,new LinearLayout.LayoutParams(-2,btnSz));
+        toolbar.addView(topRow,new LinearLayout.LayoutParams(-1,-2));
+
+        // Second row on the right: "Dịch hết chữ" (glass) + "⚡ Dịch menu ›" (champagne gold glow)
+        LinearLayout subRow=new LinearLayout(this);
+        subRow.setOrientation(LinearLayout.HORIZONTAL);
+        subRow.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);
+        subLp.topMargin=Math.round(6*d);
+
+        TextView allTextBtn=new TextView(this);
+        allTextBtn.setText("≡  Dịch hết chữ");
+        allTextBtn.setTextColor(0xfff4f2ed);allTextBtn.setTextSize(12);
+        allTextBtn.setSingleLine(true);
+        allTextBtn.setGravity(Gravity.CENTER);
+        allTextBtn.setPadding(Math.round(13*d),Math.round(6*d),Math.round(13*d),Math.round(6*d));
+        android.graphics.drawable.GradientDrawable allBg=new android.graphics.drawable.GradientDrawable();
+        allBg.setColor(0xcc141419);allBg.setCornerRadius(18*d);
+        allBg.setStroke(Math.max(1,Math.round(d*0.9f)),0x40ffffff);
+        allTextBtn.setBackground(allBg);
+        allTextBtn.setOnClickListener(v->{
+            if(live!=null){live.setRegion(-1);live.setVisible(true);ccOn[0]=true;styleGlassCircle(ccBtn,true,d);}
+            else Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi",Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams allLp=new LinearLayout.LayoutParams(-2,Math.round(32*d));
+        allLp.rightMargin=gap;
+        subRow.addView(allTextBtn,allLp);
+
+        TextView menuBtn=new TextView(this);
+        menuBtn.setText("⚡ Dịch menu  ›");
+        menuBtn.setTextColor(0xff16120b);menuBtn.setTextSize(12);
+        menuBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        menuBtn.setSingleLine(true);
+        menuBtn.setGravity(Gravity.CENTER);
+        menuBtn.setPadding(Math.round(14*d),Math.round(6*d),Math.round(14*d),Math.round(6*d));
+        android.graphics.drawable.GradientDrawable menuBg=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xfff5e0b0,0xffd9b675});
+        menuBg.setCornerRadius(18*d);
+        menuBg.setStroke(Math.max(1,Math.round(d*0.9f)),0x99ffffff);
+        menuBtn.setBackground(menuBg);
+        menuBtn.setOnClickListener(v->{
+            if(live!=null){live.setRegion(-2);live.setVisible(true);ccOn[0]=true;styleGlassCircle(ccBtn,true,d);}
+            else Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi",Toast.LENGTH_SHORT).show();
+        });
+        subRow.addView(menuBtn,new LinearLayout.LayoutParams(-2,Math.round(32*d)));
+
+        toolbar.addView(subRow,subLp);
+
+        FrameLayout.LayoutParams bar=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        bar.topMargin=Math.round(6*d);
+        bar.leftMargin=Math.round(8*d);bar.rightMargin=Math.round(8*d);
+        screen.addView(toolbar,bar);
+    }
+
+    private TextView glassCircle(String icon,boolean active,int size,float d){
+        TextView v=new TextView(this);
+        v.setText(icon);v.setTextSize(icon.length()>1?11:15);
+        v.setGravity(Gravity.CENTER);
+        v.setSingleLine(true);
+        styleGlassCircle(v,active,d);
+        return v;
+    }
+    private void styleGlassCircle(TextView v,boolean active,float d){
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        bg.setColor(active?0x55d9b675:0xbb141419);
+        bg.setStroke(Math.max(1,Math.round(d*(active?1.6f:0.9f))),active?0xfff0d08a:0x40ffffff);
+        v.setBackground(bg);
+        v.setTextColor(active?0xffffefc9:0xfff4f2ed);
+    }
+    private LinearLayout.LayoutParams circleLp(int size,int left,int right){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(size,size);
+        lp.leftMargin=left;lp.rightMargin=right;
+        return lp;
+    }
+    private void showBrightnessDialog(){
+        SeekBar slider=new SeekBar(this);slider.setMax(100);
+        float original=getWindow().getAttributes().screenBrightness;
+        slider.setProgress(original<0?50:Math.round(original*100));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                WindowManager.LayoutParams params=getWindow().getAttributes();
+                params.screenBrightness=Math.max(.05f,value/100f);getWindow().setAttributes(params);
+            }
+        });
+        new android.app.AlertDialog.Builder(this).setTitle("Độ sáng màn hình")
+            .setView(slider).setPositiveButton("Xong",null).setNeutralButton("Tự động",(dialog,i)->{
+                WindowManager.LayoutParams params=getWindow().getAttributes();
+                params.screenBrightness=-1;getWindow().setAttributes(params);
+            }).show();
     }
 
     private void playTools(View anchor,GoldPad controls){
