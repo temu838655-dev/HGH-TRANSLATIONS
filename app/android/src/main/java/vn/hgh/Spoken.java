@@ -48,13 +48,16 @@ final class Spoken {
     }
     private String translateWithFallback(String line,String game,String style,java.util.List<String> history)throws Exception{
         android.content.Context ctx=owner.getApplicationContext();
-        Exception first;
-        try{
-            return openAI
-                ?OpenAI.translate(ctx,line,game,style,history,destination)
-                :Gemini.translate(ctx,line,game,style,history,destination);
-        }catch(Exception e){
-            first=e;
+        Exception first=null;
+        boolean primaryConfigured=openAI?OpenAI.has(ctx):Gemini.has(ctx);
+        if(primaryConfigured){
+            try{
+                return openAI
+                    ?OpenAI.translate(ctx,line,game,style,history,destination)
+                    :Gemini.translate(ctx,line,game,style,history,destination);
+            }catch(Exception e){
+                first=e;
+            }
         }
         boolean canFallback=openAI?Gemini.has(ctx):OpenAI.has(ctx);
         if(canFallback){
@@ -62,25 +65,24 @@ final class Spoken {
                 return openAI
                     ?Gemini.translate(ctx,line,game,style,history,destination)
                     :OpenAI.translate(ctx,line,game,style,history,destination);
-            }catch(Exception ignored){}
+            }catch(Exception e){if(first==null)first=e;}
         }
         if(CompatChat.hasDeepSeek(ctx)){
             try{return CompatChat.translateDeepSeek(ctx,line,game,style,history,destination);}
-            catch(Exception ignored){}
+            catch(Exception e){if(first==null)first=e;}
         }
         if(CompatChat.hasOpenRouter(ctx)){
             try{return CompatChat.translateOpenRouter(ctx,line,game,style,history,destination);}
-            catch(Exception ignored){}
+            catch(Exception e){if(first==null)first=e;}
         }
-        throw first;
+        throw first!=null?first:new java.io.IOException("Chưa có khóa AI nào");
     }
+    private boolean retryScheduled;
     private void startPending(){
         if(active>=1||closed||pending==null)return;
         String line=pending;
         final String game=this.game,style=this.style;
         int current=seq;
-        pending=null;
-        lastSubmitted=line;
         java.util.List<String> history=new java.util.ArrayList<>(recent.subList(Math.max(0,recent.size()-2),recent.size()));
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         java.util.List<String> key=new java.util.ArrayList<>(history);
@@ -92,31 +94,46 @@ final class Spoken {
             if(cached!=null)cache.put(key,cached);
         }
         if(cached!=null){
+            pending=null;
+            lastSubmitted=line;
             display(cached);
             return;
         }
         long nowMono=android.os.SystemClock.elapsedRealtime();
         if(nowMono<nextAllowedAt){
-            target.local(line,current);
+            // Keep newest line queued and retry automatically when rate-limit window clears.
+            if(!retryScheduled){
+                retryScheduled=true;
+                long delay=Math.max(150L,nextAllowedAt-nowMono);
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
+                    retryScheduled=false;
+                    if(!closed)startPending();
+                },delay);
+            }
             return;
         }
+        pending=null;
+        lastSubmitted=line;
         active++;
-        nextAllowedAt=nowMono+1800L;
+        nextAllowedAt=nowMono+450L;
         pool.execute(()->{
             String result;
+            String errHint=null;
             long waitMs=0;
             try{result=translateWithFallback(line,game,style,history);}
             catch(Exception e){
                 result=null;
+                errHint=GeminiKeys.shortError(e);
                 if(e instanceof GeminiKeys.Refusal){
                     GeminiKeys.Refusal r=(GeminiKeys.Refusal)e;
                     if(r.until>System.currentTimeMillis()&&r.until!=Long.MAX_VALUE)
                         waitMs=Math.min(120000L,r.until-System.currentTimeMillis());
-                }else if(GeminiKeys.shortError(e).contains("429")){
+                }else if(errHint.contains("429")){
                     waitMs=6000L;
                 }
             }
             String text=result;
+            String errorText=errHint;
             long backoff=waitMs;
             owner.runOnUiThread(()->{
                 active=Math.max(0,active-1);
@@ -129,7 +146,7 @@ final class Spoken {
                         display(text);
                     }else{
                         lastSubmitted="";
-                        target.local(line,current);
+                        target.local(line,current,errorText);
                     }
                 }
                 startPending();

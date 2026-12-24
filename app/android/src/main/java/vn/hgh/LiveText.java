@@ -459,21 +459,23 @@ final class LiveText implements Runnable {
         }
     }
     // On network failure, try an installed ML Kit model without downloading on 5G.
-    void local(String line,int id){
+    void local(String line,int id){local(line,id,null);}
+    void local(String line,int id,String errHint){
         if(closed||id!=cloud.seq)return;
+        String suffix=(errHint!=null&&!errHint.isEmpty())?"\nAI: "+errHint:"\nChưa có bản dịch ngoại tuyến";
         if(!cloud.destination.equals("Tiếng Việt")){
             lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
-            overlay.setText(line+"\nKhông dịch được sang "+cloud.destination);TvSender.clearCaption();return;
+            overlay.setText(line+"\nKhông dịch được sang "+cloud.destination+(errHint!=null?" ("+errHint+")":""));TvSender.clearCaption();return;
         }
         if(translator==null){
-            display(line);
+            overlay.setText(line+suffix);
             return;
         }
         translator.translate(line).addOnCompleteListener(t->{
             if(closed||id!=cloud.seq)return;
             if(t.isSuccessful()){
                 display(t.getResult());
-            }else overlay.setText(line+"\nChưa có bản dịch ngoại tuyến");
+            }else overlay.setText(line+suffix);
         });
     }
     private void show(String text){

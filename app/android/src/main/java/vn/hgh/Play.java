@@ -1067,7 +1067,13 @@ public class Play extends Activity {
             root.addView(screen,0,layout);
         }else root.addView(screen);
         int lang=language.getSelectedItemPosition();
-        if(!ip.isEmpty()&&provider.getSelectedItemPosition()!=0&&lang>0&&lang<5)spoken=new Spoken(this,gameId(),provider.getSelectedItemPosition()==2);
+        boolean anyAiKey=provider.getSelectedItemPosition()!=0
+            ||Gemini.has(this)||OpenAI.has(this)
+            ||CompatChat.hasDeepSeek(this)||CompatChat.hasOpenRouter(this);
+        if(!ip.isEmpty()&&anyAiKey&&lang>0&&lang<5){
+            boolean preferOpenAI=provider.getSelectedItemPosition()==2||(!Gemini.has(this)&&OpenAI.has(this));
+            spoken=new Spoken(this,gameId(),preferOpenAI);
+        }
         if(lang>0)live=new LiveText(this,view,screen.videoArea,lang,!ip.isEmpty()&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         if(translationBar!=null)return;
         GoldPad controls=screen.controls;
