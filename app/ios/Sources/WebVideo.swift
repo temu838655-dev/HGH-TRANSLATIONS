@@ -72,8 +72,8 @@ struct WebVideoView: View {
                         live.refreshDisplay()
                         live.source = sourceLang
                         live.speak = UserDefaults.standard.object(forKey: "hgh.speak") as? Bool ?? true
-                        if live.sendText && !(live.useOpenAI ? live.openAIKey : live.personalKey) {
-                            warning = "Nhập khóa " + (live.useOpenAI ? "OpenAI" : "Gemini") + " trong Cách dịch hoặc chọn Dịch máy."; return
+                        if live.sendText && !(live.useGroq ? live.groqKey : live.useOpenAI ? live.openAIKey : live.personalKey) && !(live.personalKey || live.openAIKey || live.groqKey) {
+                            warning = "Nhập khóa " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Gemini") + " trong Cách dịch hoặc chọn Dịch máy."; return
                         }
                         warning = ""
                         target = url
@@ -87,7 +87,7 @@ struct WebVideoView: View {
                 }.pickerStyle(.segmented).onChange(of: sourceLang) { next in
                     live.source = next
                 }
-                Text(live.sendText ? "Phụ đề gửi trực tiếp đến " + (live.useOpenAI ? "OpenAI" : "Google Gemini") + " (tự nhận diện đa ngôn ngữ)." : "Dịch máy · cần iOS 18 và gói ngôn ngữ đã chọn → Việt.")
+                Text(live.sendText ? "Phụ đề gửi trực tiếp đến " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Google Gemini") + " (tự nhận diện đa ngôn ngữ)." : "Dịch máy · cần iOS 18 và gói ngôn ngữ đã chọn → Việt.")
                 Text("Bật phụ đề của video HTML5. Không đọc được chữ dính trong ảnh hoặc trình phát nhúng khác trang.").font(.footnote)
                 if !warning.isEmpty { Text(warning).foregroundStyle(.orange) }
                 if let target {

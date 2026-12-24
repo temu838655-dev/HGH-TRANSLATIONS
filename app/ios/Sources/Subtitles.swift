@@ -6,7 +6,13 @@ import AVFoundation
 
 struct Subtitles: View {
     @State private var personalKey = PersonalGemini.configured
+    @State private var openAIKey = PersonalGemini.openAIConfigured
+    @State private var groqKey = PersonalGemini.groqConfigured
     @AppStorage("hgh.engine") private var engine = "local"
+    private var hasAnyAI: Bool { personalKey || openAIKey || groqKey }
+    private var activeProviderLabel: String {
+        engine == "groq" ? "Groq" : engine == "openai" ? "OpenAI" : personalKey ? "Gemini" : groqKey ? "Groq" : "OpenAI"
+    }
     @State private var item: PhotosPickerItem?
     @State private var source = ""
     @State private var target = ""
@@ -35,7 +41,7 @@ struct Subtitles: View {
                 TextField("Nhập hoặc sửa câu gốc", text: $source).focused($typing).onSubmit { typing = false }
                     .accessibilityIdentifier("sourceText").autocorrectionDisabled().textInputAutocapitalization(.never)
                 Button("Dịch sang tiếng Việt") {
-                    if personalKey && engine == "gemini" && language != "vi" {
+                    if hasAnyAI && engine != "local" && language != "vi" {
                         Task { await direct() }
                     } else { local() }
                 }
@@ -63,9 +69,9 @@ struct Subtitles: View {
                     reading = Task { await readTarget() }
                 }.disabled(target.isEmpty)
                 Button("Dừng đọc") { stopReading() }
-                if personalKey {
-                    Text("Gemini gửi câu gốc trực tiếp đến Google.").font(.footnote)
-                    Button("Dịch với Gemini") { Task { await direct() } }.disabled(source.isEmpty)
+                if hasAnyAI {
+                    Text("Dịch trực tuyến qua \(activeProviderLabel) bằng khóa cá nhân.").font(.footnote)
+                    Button("Dịch với \(activeProviderLabel)") { Task { await direct() } }.disabled(source.isEmpty)
                 }
             }.navigationTitle("Dịch phụ đề").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Đóng") { dismiss() } }
@@ -84,17 +90,18 @@ struct Subtitles: View {
         request = nil
         remoteID = id
         target = ""
-        message = "Đang dịch với Gemini…"
+        let label = activeProviderLabel
+        message = "Đang dịch với \(label)…"
         do {
             let game = UserDefaults.standard.string(forKey:"hgh.game") ?? "default"
-            let text = try await PersonalGemini.translate(source, source:language, game:game)
+            let text = try await PersonalGemini.translate(source, source:language, game:game, openAI:engine == "openai", groq:engine == "groq")
             guard remoteID == id else { return }
             target = text
-            message = "Bản dịch từ Google Gemini"
+            message = "Bản dịch từ \(label)"
         } catch {
             guard remoteID == id else { return }
             local()
-            message = "Gemini không khả dụng. Kiểm tra khóa hoặc hạn mức. " + message
+            message = "\(label) không khả dụng. Kiểm tra khóa hoặc hạn mức. " + message
         }
     }
 

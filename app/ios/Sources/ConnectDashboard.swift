@@ -430,7 +430,8 @@ struct ConnectDashboard: View {
                     line(playStation ? "Ghép nối máy" : "Kết nối Xbox",
                          playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : (connectedRecord ? "Đã ghép · " : "Địa chỉ · ") + ip) : "Tìm máy qua tài khoản Microsoft",
                          "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
-                    line("Game đang chơi",GameProfiles.title(game),"folder") { panel = .catalog }
+                    let castCount = GameProfiles.cast(game).count
+                    line("Game đang chơi",GameProfiles.title(game) + (castCount > 0 ? " · \(castCount) giọng nhân vật" : ""),"folder") { panel = .catalog }
                     HStack(spacing:10) {
                         Button {
                             if !playStation { xbox = true }
@@ -472,14 +473,21 @@ struct ConnectDashboard: View {
         .sheet(item:$panel, onDismiss:{
             if startAfterSheet {
                 startAfterSheet = false
-                phoneNow = true
-                play = true
+                if connectedRecord {
+                    phoneNow = true
+                    play = true
+                } else {
+                    panel = .machines
+                }
             }
         }) { page in
             Group {
                 switch page {
                 case .catalog:
-                    HGHSettings(page:.catalog)
+                    HGHSettings(page:.catalog, onPlayNow: {
+                        startAfterSheet = true
+                        panel = nil
+                    })
                 case .tv:
                     HGHSettings(page:.tv)
                 case .machines:

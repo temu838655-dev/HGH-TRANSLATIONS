@@ -37,10 +37,13 @@ private struct Monitor: UIViewRepresentable {
     let live: Live = {
         let instance = Live()
         instance.playStation = true
-        instance.useOpenAI = UserDefaults.standard.string(forKey:"hgh.engine") == "openai"
-        if instance.useOpenAI {
+        let eng = UserDefaults.standard.string(forKey:"hgh.engine") ?? "local"
+        instance.useGroq = eng == "groq"
+        instance.useOpenAI = eng == "openai"
+        if instance.useGroq || instance.useOpenAI || eng == "gemini" {
             instance.sendText = true
             instance.openAIKey = PersonalGemini.openAIConfigured
+            instance.groqKey = PersonalGemini.groqConfigured
         }
         return instance
     }()
@@ -134,9 +137,10 @@ private struct Monitor: UIViewRepresentable {
             }
         } else {
             if live.sendText && !["vi","off"].contains(live.source) {
-                let hasKey = live.useOpenAI ? PersonalGemini.openAIConfigured : PersonalGemini.configured
-                if !hasKey || PersonalGemini.selectedModel(openAI: live.useOpenAI).isEmpty {
-                    message = "Kiểm tra khóa và chọn model " + (live.useOpenAI ? "OpenAI" : "Gemini")
+                let hasKey = PersonalGemini.configured || PersonalGemini.openAIConfigured || PersonalGemini.groqConfigured
+                if !hasKey || PersonalGemini.selectedModel(openAI: live.useOpenAI, groq: live.useGroq).isEmpty {
+                    let providerName = live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Gemini"
+                    message = "Kiểm tra khóa và chọn model " + providerName
                     return
                 }
             }
@@ -604,6 +608,26 @@ struct PlayView: View {
                 else { tvSession }
             } else if player.active {
                 gameplay
+            } else if autoStart {
+                VStack(spacing:16) {
+                    Image("HGHMark").resizable().scaledToFill().frame(width:64,height:64)
+                        .clipShape(RoundedRectangle(cornerRadius:16,style:.continuous))
+                        .overlay(RoundedRectangle(cornerRadius:16,style:.continuous).stroke(Color(red:0.85,green:0.71,blue:0.46).opacity(0.42),lineWidth:1))
+                    if player.busy {
+                        ProgressView().tint(Color(red:0.85,green:0.71,blue:0.46))
+                    }
+                    Text(player.busy ? "Đang kết nối tới \(ps5 ? "PS5" : "PS4")…" : player.message)
+                        .font(.headline).foregroundStyle(.white).multilineTextAlignment(.center)
+                        .padding(.horizontal,24)
+                    HStack(spacing:12) {
+                        if !player.busy {
+                            Button("Thử lại") { connect(false) }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                        }
+                        Button("Quay lại") { dismiss() }.buttonStyle(.bordered)
+                    }
+                }
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(Color(red:0.035,green:0.035,blue:0.047).ignoresSafeArea())
             } else {
                 NavigationStack {
                     Form {
@@ -643,7 +667,12 @@ struct PlayView: View {
             connect(false)
         }
         .onChange(of:player.active) { active in
-            if !active { restoreBrightness(); finishScan(false) }
+            if !active {
+                restoreBrightness(); finishScan(false)
+                if autoStart && !translateNow && startedTranslation && !player.busy {
+                    dismiss()
+                }
+            }
         }
         .onDisappear { restoreBrightness(); player.stop() }
         .onChange(of: phase) { value in if value == .background { restoreBrightness(); player.stop() } }
@@ -671,18 +700,22 @@ private struct LiveSettings: View {
         }
         Toggle("Song ngữ", isOn: $live.bilingual)
         Picker("Bộ dịch",selection:Binding<String>(
-            get:{ live.sendText ? (live.useOpenAI ? "openai" : "gemini") : "local" },
+            get:{ live.sendText ? (live.useGroq ? "groq" : live.useOpenAI ? "openai" : "gemini") : "local" },
             set:{ value in
                 UserDefaults.standard.set(value, forKey: "hgh.engine")
+                live.useGroq = value == "groq"
                 live.useOpenAI = value == "openai"
                 live.sendText = value != "local"
             })) {
             Text("Dịch máy").tag("local")
             Text("Gemini trực tiếp").tag("gemini")
             Text("OpenAI trực tiếp").tag("openai")
+            Text("Groq siêu tốc").tag("groq")
         }
         if live.sendText {
-            if live.useOpenAI {
+            if live.useGroq {
+                PersonalGeminiSettings(configured:$live.groqKey, groq:true)
+            } else if live.useOpenAI {
                 PersonalGeminiSettings(configured:$live.openAIKey,openAI:true)
             } else {
                 PersonalGeminiSettings(configured:$live.personalKey)

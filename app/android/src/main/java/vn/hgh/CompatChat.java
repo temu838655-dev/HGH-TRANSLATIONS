@@ -1,48 +1,109 @@
 package vn.hgh;
 
 import android.content.Context;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * OpenAI Chat Completions compatible translator for personal DeepSeek and OpenRouter API keys.
+ * Groq LPU fast OpenAI-compatible translator using personal Groq API keys.
+ * Uses active Groq 2026 production chat models with automatic model fallback and scoped cooldowns.
  */
 final class CompatChat {
-    static final String DEEPSEEK_URL = "https://api.deepseek.com/chat/completions";
-    static final String DEEPSEEK_MODEL = "deepseek-chat";
-    static final String OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-    static final String OPENROUTER_MODEL = "openai/gpt-4.1-mini";
+    static final String GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+    static final String GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models";
+    static final String DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+    static final String[] GROQ_FALLBACK_MODELS = {
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b"
+    };
+    private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>.*?</think>\\s*");
 
-    static boolean hasDeepSeek(Context c) {
-        return GeminiKeys.deepSeek(c).has();
+    static boolean hasGroq(Context c) {
+        return GeminiKeys.groq(c).has();
     }
 
-    static boolean hasOpenRouter(Context c) {
-        return GeminiKeys.openRouter(c).has();
+    static String selectedGroqModel(Context c) {
+        String raw = SettingsPanel.prefs(c).getString("groqModel", "").trim();
+        return raw.isEmpty() ? DEFAULT_GROQ_MODEL : raw;
     }
 
-    static String translateDeepSeek(Context context, String line, String game, String style, List<String> history, String destination) throws Exception {
-        return call(GeminiKeys.deepSeek(context), DEEPSEEK_URL, DEEPSEEK_MODEL, context, line, game, style, history, destination);
+    static String[] groqModels(Context c) throws Exception {
+        String raw = GeminiKeys.groq(c).execute(credential -> {
+            HttpsURLConnection conn = (HttpsURLConnection) new URL(GROQ_MODELS_URL).openConnection();
+            try {
+                conn.setInstanceFollowRedirects(false);
+                conn.setUseCaches(false);
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(7000);
+                conn.setRequestProperty("Authorization", "Bearer " + credential);
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    JSONObject err = new JSONObject();
+                    try (InputStream e = conn.getErrorStream()) {
+                        if (e != null) err = Gemini.body(e, 65536);
+                    } catch (Exception ignored) {}
+                    throw GeminiKeys.failure(code, conn.getHeaderField("Retry-After"), err, System.currentTimeMillis());
+                }
+                try (InputStream in = conn.getInputStream()) {
+                    return Gemini.body(in, 262144).toString();
+                }
+            } finally {
+                conn.disconnect();
+            }
+        });
+        return parseModelIds(new JSONObject(raw));
     }
 
-    static String translateOpenRouter(Context context, String line, String game, String style, List<String> history, String destination) throws Exception {
-        return call(GeminiKeys.openRouter(context), OPENROUTER_URL, OPENROUTER_MODEL, context, line, game, style, history, destination);
+    static String[] parseModelIds(JSONObject response) {
+        JSONArray data = response.optJSONArray("data");
+        List<String> preferred = new ArrayList<>();
+        List<String> others = new ArrayList<>();
+        if (data != null) {
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject item = data.optJSONObject(i);
+                if (item == null) continue;
+                String id = item.optString("id", "").trim();
+                if (!isChatModel(id)) continue;
+                if (id.startsWith("openai/gpt-oss") || id.startsWith("qwen/")) preferred.add(id);
+                else others.add(id);
+            }
+        }
+        Collections.sort(preferred);
+        Collections.sort(others);
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        for (String m : GROQ_FALLBACK_MODELS) {
+            if (preferred.contains(m)) merged.add(m);
+        }
+        merged.addAll(preferred);
+        merged.addAll(others);
+        return merged.toArray(new String[0]);
     }
 
-    private static String call(GeminiKeys keys, String endpoint, String model, Context context, String line, String game, String style, List<String> history, String destination) throws Exception {
-        String title = SettingsPanel.prefs(context).getString("title." + game, game);
-        String custom = SettingsPanel.prefs(context).getString("prompt." + game, "");
-        List<String> brief = history != null && history.size() > 2 ? history.subList(history.size() - 2, history.size()) : history;
-        JSONObject prompt = Gemini.payload(line, title, style, custom, brief, destination);
-        String sysText = prompt.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text");
-        String userText = prompt.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text");
+    static boolean isChatModel(String id) {
+        if (id == null || id.isEmpty() || id.length() > 128 || !id.matches("[a-zA-Z0-9._:/-]+")) return false;
+        String lower = id.toLowerCase(Locale.ROOT);
+        if (lower.contains("whisper") || lower.contains("tts") || lower.contains("orpheus")
+                || lower.contains("guard") || lower.contains("safeguard") || lower.contains("playai")
+                || lower.contains("embedding") || lower.contains("moderation") || lower.contains("compound")) {
+            return false;
+        }
+        return true;
+    }
 
+    static JSONObject buildPayload(String model, String sysText, String userText) throws Exception {
         JSONArray messages = new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", sysText))
                 .put(new JSONObject().put("role", "user").put("content", userText));
@@ -50,46 +111,80 @@ final class CompatChat {
                 .put("model", model)
                 .put("messages", messages)
                 .put("temperature", 0.2)
-                .put("max_tokens", 1024);
-        byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
+                .put("max_completion_tokens", 1024);
+        String lower = model.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("openai/gpt-oss")) {
+            payload.put("reasoning_effort", "low");
+            payload.put("include_reasoning", false);
+        } else if (lower.startsWith("qwen/qwen3")) {
+            payload.put("reasoning_effort", "none");
+        }
+        return payload;
+    }
 
-        String raw = keys.execute(credential -> {
-            HttpsURLConnection conn = (HttpsURLConnection) new URL(endpoint).openConnection();
+    static String translateGroq(Context context, String line, String game, String style, List<String> history, String destination) throws Exception {
+        String title = SettingsPanel.prefs(context).getString("title." + game, game);
+        String custom = SettingsPanel.prefs(context).getString("prompt." + game, "");
+        List<String> brief = history != null && history.size() > 2 ? history.subList(history.size() - 2, history.size()) : history;
+        JSONObject prompt = Gemini.payload(line, title, style, custom, brief, destination);
+        String sysText = prompt.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text");
+        String userText = prompt.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text");
+
+        LinkedHashSet<String> candidates = new LinkedHashSet<>();
+        candidates.add(selectedGroqModel(context));
+        Collections.addAll(candidates, GROQ_FALLBACK_MODELS);
+
+        GeminiKeys keys = GeminiKeys.groq(context);
+        Exception last = null;
+        for (String model : candidates) {
+            if (!isChatModel(model)) continue;
+            byte[] body = buildPayload(model, sysText, userText).toString().getBytes(StandardCharsets.UTF_8);
             try {
-                conn.setInstanceFollowRedirects(false);
-                conn.setUseCaches(false);
-                conn.setConnectTimeout(2500);
-                conn.setReadTimeout(5500);
-                conn.setDoOutput(true);
-                conn.setRequestMethod("POST");
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                conn.setRequestProperty("Authorization", "Bearer " + credential);
-                try (OutputStream out = conn.getOutputStream()) {
-                    out.write(body);
-                }
-                int code = conn.getResponseCode();
-                if (code != 200) {
-                    JSONObject error = new JSONObject();
-                    try (InputStream err = conn.getErrorStream()) {
-                        if (err != null) error = Gemini.body(err, 65536);
-                    } catch (Exception ignored) {
+                String raw = keys.executeScoped("groq:" + model, credential -> {
+                    HttpsURLConnection conn = (HttpsURLConnection) new URL(GROQ_URL).openConnection();
+                    try {
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setUseCaches(false);
+                        conn.setConnectTimeout(2500);
+                        conn.setReadTimeout(5500);
+                        conn.setDoOutput(true);
+                        conn.setRequestMethod("POST");
+                        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        conn.setRequestProperty("Authorization", "Bearer " + credential);
+                        try (OutputStream out = conn.getOutputStream()) {
+                            out.write(body);
+                        }
+                        int code = conn.getResponseCode();
+                        if (code != 200) {
+                            JSONObject error = new JSONObject();
+                            try (InputStream err = conn.getErrorStream()) {
+                                if (err != null) error = Gemini.body(err, 65536);
+                            } catch (Exception ignored) {}
+                            throw GeminiKeys.failure(code, conn.getHeaderField("Retry-After"), error, System.currentTimeMillis());
+                        }
+                        try (InputStream in = conn.getInputStream()) {
+                            return Gemini.body(in, 65536).toString();
+                        }
+                    } finally {
+                        conn.disconnect();
                     }
-                    throw GeminiKeys.failure(code, conn.getHeaderField("Retry-After"), error, System.currentTimeMillis());
-                }
-                try (InputStream in = conn.getInputStream()) {
-                    return Gemini.body(in, 65536).toString();
-                }
-            } finally {
-                conn.disconnect();
+                });
+                return parseContent(new JSONObject(raw));
+            } catch (GeminiKeys.Refusal limit) {
+                last = limit;
+                if (limit.until == Long.MAX_VALUE) throw limit;
+            } catch (Exception e) {
+                last = e;
             }
-        });
-        return parseContent(new JSONObject(raw));
+        }
+        throw last != null ? last : new IOException("Groq không khả dụng");
     }
 
     static String parseContent(JSONObject response) throws Exception {
         JSONArray choices = response.getJSONArray("choices");
-        String content = choices.getJSONObject(0).getJSONObject("message").optString("content", "").trim();
-        if (content.isEmpty() || content.length() > 4096) throw new java.io.IOException("Empty AI response");
+        String content = choices.getJSONObject(0).getJSONObject("message").optString("content", "");
+        content = THINK_BLOCK.matcher(content).replaceAll("").trim();
+        if (content.isEmpty() || content.length() > 4096) throw new IOException("Empty AI response");
         return content;
     }
 }

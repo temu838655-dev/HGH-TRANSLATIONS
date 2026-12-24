@@ -129,6 +129,7 @@ struct Home: View {
     private var missing: Int { (addresses.isEmpty ? 1 : 0) + (game == "default" ? 1 : 0) }
     private var summary: String { missing == 0 ? "Xem thiết lập trước khi chơi" : "Còn \(missing) bước trước khi chơi" }
     private var method: String {
+        if engine == "groq" { return PersonalGemini.groqConfigured ? "Groq · Có khóa" : "Groq · Thiếu khóa" }
         if engine == "openai" { return PersonalGemini.openAIConfigured ? "OpenAI · Có khóa" : "OpenAI · Thiếu khóa" }
         if engine == "gemini" { return PersonalGemini.configured ? "Gemini · Có khóa" : "Gemini · Thiếu khóa" }
         return "Dịch trên máy"

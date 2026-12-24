@@ -342,9 +342,15 @@ public final class ConnectDashboard extends Activity {
    xbox?"Xbox · Kết nối":"Ghép nối máy  ›\n"+(host.isEmpty()?"PS4 / PS5 · Chưa kết nối":"PlayStation · "+host),()->{
    if(xbox)startActivity(new Intent(this,Xbox.class));else showMachines();
   }),12);
-  if(!xbox)add(page,iconRow("games","Game đang chơi  ›\n"+pref.getString("gameTitle","Chọn trong kho game"),()->{
-   startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",true));
-  }),12);
+  if(!xbox){
+   String curGameId=pref.getString("game","default");
+   int castCount=0;
+   try{castCount=new org.json.JSONObject(pref.getString("cast."+curGameId,"{}")).length();}catch(Exception ignored){}
+   String gameSub=pref.getString("gameTitle","Chọn trong kho game")+(castCount>0?" · "+castCount+" giọng nhân vật":"");
+   add(page,iconRow("games","Game đang chơi  ›\n"+gameSub,()->{
+    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("catalog",true));
+   }),12);
+  }
   LinearLayout buttons=row();
   TextView captions=text("Dịch khi chơi TV\nPhụ đề trên điện thoại",15,INK,true);
   captions.setGravity(Gravity.CENTER);captions.setMinHeight(dp(62));
@@ -365,7 +371,9 @@ public final class ConnectDashboard extends Activity {
   }),12);
  }
  @Override public void onCreate(Bundle state){
-  super.onCreate(state);pref=SettingsPanel.prefs(this);host=pref.getString("connect.host","");
+  super.onCreate(state);pref=SettingsPanel.prefs(this);
+  host=Play.findPairedHost(this,pref.getString("connect.host",""));
+  if(!host.isEmpty()&&!host.equals(pref.getString("connect.host","")))pref.edit().putString("connect.host",host).apply();
   getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
   FrameLayout root=new FrameLayout(this);
   root.setBackgroundColor(BG);
@@ -380,7 +388,7 @@ public final class ConnectDashboard extends Activity {
   ScrollView scroll=new ScrollView(this);Play.safeArea(scroll);scroll.setFillViewport(true);scroll.setClipToPadding(false);root.addView(scroll);
   page=column();page.setPadding(dp(16),dp(18),dp(16),dp(34));page.setClipChildren(false);page.setClipToPadding(false);scroll.addView(page);setContentView(root);scan();
  }
- @Override protected void onResume(){super.onResume();if(page!=null){host=pref.getString("connect.host",host);render();}}
+ @Override protected void onResume(){super.onResume();if(page!=null){host=Play.findPairedHost(this,pref.getString("connect.host",host));render();}}
  private static final class RadarPulse extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
   private long start=android.os.SystemClock.uptimeMillis();

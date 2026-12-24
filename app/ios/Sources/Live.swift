@@ -57,9 +57,11 @@ import Translation
         contextSize = max(0, min(10, d.object(forKey:"hgh.context") as? Int ?? 4))
         personalKey = PersonalGemini.configured
         openAIKey = PersonalGemini.openAIConfigured
+        groqKey = PersonalGemini.groqConfigured
         let engine = d.string(forKey:"hgh.engine") ?? "local"
+        useGroq = engine == "groq"
         useOpenAI = engine == "openai"
-        sendText = engine == "gemini" || engine == "openai"
+        sendText = engine == "gemini" || engine == "openai" || engine == "groq"
         if d.object(forKey:"hgh.speak") != nil { setSpeech(d.bool(forKey:"hgh.speak")) }
     }
     @Published var speak = false
@@ -68,7 +70,9 @@ import Translation
     let sendAudio = false
     @Published var sendText = false
     @Published var useOpenAI = false
+    @Published var useGroq = false
     @Published var openAIKey = PersonalGemini.openAIConfigured
+    @Published var groqKey = PersonalGemini.groqConfigured
     @Published var bilingual = false
     @Published var game = "default" {
         didSet {
@@ -112,8 +116,9 @@ import Translation
         game = d.string(forKey:"hgh.game") ?? "default"
         let narrate = d.bool(forKey:"hgh.narrate")
         let engine = d.string(forKey:"hgh.engine") ?? "local"
+        useGroq = engine == "groq"
         useOpenAI = engine == "openai"
-        sendText = engine == "gemini" || engine == "openai"
+        sendText = engine == "gemini" || engine == "openai" || engine == "groq"
         source = narrate ? "vi" : "en"
         speak = narrate || (d.object(forKey:"hgh.speak") as? Bool ?? true)
         selected = speak ? min(names.count - 1, max(0, d.integer(forKey:"hgh.voice"))) : 0
@@ -279,7 +284,7 @@ import Translation
         previous = line
         pending = ""
         if hold == 0 { text = "" }
-        if sendText && (useOpenAI ? openAIKey : personalKey) {
+        if sendText && (personalKey || openAIKey || groqKey) {
             if source == "vi" { publish(line) } else { direct(line) }
         }
         else { translateLocally(line) }
@@ -290,19 +295,20 @@ import Translation
         let id = seq
         let tag = epoch
         let openAI = useOpenAI
+        let groq = useGroq
         request = Task {
             guard id == seq, tag == epoch, !Task.isCancelled else { return }
             defer { if tag == epoch && id == seq { request = nil } }
             do {
                 let history = Array(recent.suffix(2))
-                let model = PersonalGemini.selectedModel(openAI:openAI)
-                let key = [openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
+                let model = PersonalGemini.selectedModel(openAI:openAI, groq:groq)
+                let key = [groq ? "groq" : openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
                 let answer: String
                 if let stored = answers[key] {
                     answer = stored
                 } else {
                     try await Task.sleep(nanoseconds: 20_000_000)
-                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI,destination:destination)
+                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
                     guard id == seq, tag == epoch, !Task.isCancelled else { return }
                     if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
                     answers[key] = answer

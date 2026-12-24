@@ -51,9 +51,11 @@ import CoreVideo
         live.source = "en"
         live.personalKey = PersonalGemini.configured
         live.openAIKey = PersonalGemini.openAIConfigured
+        live.groqKey = PersonalGemini.groqConfigured
         let engine = UserDefaults.standard.string(forKey: "hgh.engine") ?? "local"
+        live.useGroq = engine == "groq"
         live.useOpenAI = engine == "openai"
-        live.sendText = engine == "gemini" || engine == "openai"
+        live.sendText = engine == "gemini" || engine == "openai" || engine == "groq"
         applyBand()
     }
 

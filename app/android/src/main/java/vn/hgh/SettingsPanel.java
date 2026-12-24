@@ -158,75 +158,126 @@ final class SettingsPanel {
     private void engine(){
         card("DỊCH SANG");
         Spinner target=choose(TARGETS,Arrays.asList(TARGETS).indexOf(destination(p)),n->p.edit().putInt("psTarget",n).apply());
-        help("Áp dụng cho Gemini và OpenAI trên PlayStation. Giọng đọc và dịch trên máy chỉ hỗ trợ tiếng Việt.");
+        help("Áp dụng cho Gemini, OpenAI và Groq trên PlayStation. Giọng đọc và dịch trên máy chỉ hỗ trợ tiếng Việt.");
         help("Chọn cách dịch chữ trong game. Dịch trên máy cần tải gói ngôn ngữ trước.");
         card("BỘ DỊCH");
         slider("Câu dịch trước gửi kèm khi dịch trực tuyến","context",0,10,4," câu");
         RadioGroup options=new RadioGroup(owner);
-        for(String name:new String[]{"Dịch trên máy","Google Gemini · Cần khóa","OpenAI · PlayStation"}){
+        for(String name:new String[]{"Dịch trên máy","Google Gemini · Cần khóa","OpenAI · PlayStation","Groq · Siêu tốc (Cần khóa)"}){
             RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
             row.setButtonTintList(ColorStateList.valueOf(GOLD));options.addView(row);
         }
-        options.check(options.getChildAt(p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0).getId());
+        int initialChoice=p.getBoolean("groq",false)?3:p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0;
+        options.check(options.getChildAt(initialChoice).getId());
         TextView localTarget=label("Tiếng Việt",18,WHITE);group.addView(localTarget,1);
-        boolean online=p.getBoolean("openAI",false)||p.getBoolean("gemini",false);
+        boolean online=initialChoice!=0;
         target.setVisibility(online?View.VISIBLE:View.GONE);
         localTarget.setVisibility(online?View.GONE:View.VISIBLE);
         options.setOnCheckedChangeListener((g,id)->{
             int choice=g.indexOfChild(g.findViewById(id));
             target.setVisibility(choice!=0?View.VISIBLE:View.GONE);
             localTarget.setVisibility(choice==0?View.VISIBLE:View.GONE);
-            p.edit().putBoolean("gemini",choice==1).putBoolean("openAI",choice==2).apply();
+            p.edit().putBoolean("gemini",choice==1).putBoolean("openAI",choice==2).putBoolean("groq",choice==3).apply();
             if(owner instanceof Play&&((Play)owner).provider.isEnabled())((Play)owner).provider.setSelection(choice);
         });
         group.addView(options);
-        help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Có thể phát sinh phí. OpenAI áp dụng cho phiên PlayStation. Khi dịch sang tiếng Việt gặp lỗi, ứng dụng thử dùng gói trên máy.");
+        help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Khi một nhà cung cấp bị lỗi hoặc 429, ứng dụng tự động dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         providerKeys(false);
         providerKeys(true);
-        extraKeyCard("DeepSeek",GeminiKeys.deepSeek(owner),"Dùng tự động khi Gemini/OpenAI lỗi hoặc 429 (model deepseek-chat).");
-        extraKeyCard("OpenRouter",GeminiKeys.openRouter(owner),"Dùng tự động khi các nhà cung cấp khác lỗi hoặc 429 (model openai/gpt-4.1-mini).");
+        groqKeys();
         link("Phong cách dịch theo game","profiles");
     }
-    private void extraKeyCard(String name,GeminiKeys keys,String note){
-        card("KHÓA "+name.toUpperCase(Locale.ROOT)+" (DỰ PHÒNG)");
-        help(note);
-        TextView state=label(keys.has()?"● Đã lưu khóa "+name+" (Android Keystore)":"○ Chưa lưu khóa "+name,13,keys.has()?0xff34c77b:SUB);
-        group.addView(state);
-        EditText input=new EditText(owner);
-        input.setHint("Khóa API "+name);
-        input.setSingleLine(true);
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setSaveEnabled(false);
-        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        group.addView(input);
-        action("Lưu khóa "+name,()->{
-            String key=GeminiKeys.normalize(input.getText().toString());
-            if(!GeminiKeys.validFormat(key)){input.setError("Khóa API cần 16–512 ký tự ASCII");return;}
-            input.getText().clear();
-            keyWorker.execute(()->{
-                try{
-                    keys.add(key);
-                    owner.runOnUiThread(()->{
-                        state.setText("● Đã lưu khóa "+name+" (Android Keystore)");
-                        state.setTextColor(0xff34c77b);
-                        toast("Đã lưu khóa "+name);
-                    });
-                }catch(Exception e){owner.runOnUiThread(()->toast("Không lưu được khóa "+name));}
-            });
+    private void groqKeys(){
+        card("KHÓA GROQ CÁ NHÂN (SIÊU TỐC)");
+        help("Khóa Groq (bắt đầu bằng gsk_) lưu an toàn trong Android Keystore. Hỗ trợ cả dịch chính lẫn tự động dự phòng khi Gemini/OpenAI gặp 429. Mặc định dùng model " + CompatChat.DEFAULT_GROQ_MODEL + ".");
+        LinearLayout rows=new LinearLayout(owner);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        group.addView(rows);
+        TextView status=label("Đang đọc danh sách khóa…",15,GOLD);
+        group.addView(status);
+        GeminiKeys keys=GeminiKeys.groq(owner);
+        updateKeys(keys,status,rows,null);
+        EditText apiKey=new EditText(owner);
+        apiKey.setHint("Khóa API Groq (gsk_…)");
+        apiKey.setSingleLine(true);
+        apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        apiKey.setSaveEnabled(false);
+        apiKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        group.addView(apiKey);
+        action("Thêm khóa Groq",()->{
+            String key=GeminiKeys.normalize(apiKey.getText().toString());
+            if(!GeminiKeys.validFormat(key)){apiKey.setError("Khóa API cần 16–512 ký tự ASCII không chứa khoảng trắng hoặc URL");return;}
+            final String savedKey=key;
+            apiKey.getText().clear();
+            updateKeys(keys,status,rows,()->keys.add(savedKey)?"Đã thêm khóa Groq":"Khóa này đã có trong danh sách.");
         });
-        action("Xóa khóa "+name,()->{
-            input.getText().clear();
-            keyWorker.execute(()->{
+        TextView checkReport=label("",13,WHITE);
+        checkReport.setPadding(dp(12),dp(10),dp(12),dp(10));
+        checkReport.setVisibility(View.GONE);
+        android.graphics.drawable.GradientDrawable reportBg=new android.graphics.drawable.GradientDrawable();
+        reportBg.setColor(0xff1d212e);reportBg.setCornerRadius(dp(12));reportBg.setStroke(dp(1),0x55d9b675);
+        checkReport.setBackground(reportBg);
+        Button checkKey=new Button(owner);
+        checkKey.setAllCaps(false);
+        checkKey.setText("Kiểm tra khóa Groq (còn dùng được không?)");
+        group.addView(checkKey);
+        group.addView(checkReport);
+        checkKey.setOnClickListener(v->{
+            checkKey.setEnabled(false);
+            checkReport.setVisibility(View.VISIBLE);
+            checkReport.setTextColor(GOLD);
+            checkReport.setText("Đang kiểm tra kết nối Groq…");
+            new Thread(()->{
+                String report=keys.diagnoseGroq();
+                boolean allOk=report.contains("✓")&&!report.contains("✕")&&!report.contains("⚠");
+                owner.runOnUiThread(()->{
+                    if(owner.isFinishing()||owner.isDestroyed()||!sheet.isShowing())return;
+                    checkKey.setEnabled(true);
+                    checkReport.setTextColor(allOk?0xff5ee6a0:0xffffa39e);
+                    checkReport.setText(report);
+                    updateKeys(keys,status,rows,null);
+                });
+            },"Groq key-check").start();
+        });
+        TextView model=label("Model · "+CompatChat.selectedGroqModel(owner),16,WHITE);
+        group.addView(model);
+        Button list=new Button(owner);
+        list.setAllCaps(false);
+        list.setText("Kiểm tra khóa và chọn model Groq");
+        group.addView(list);
+        list.setOnClickListener(v->{
+            list.setEnabled(false);
+            new Thread(()->{
                 try{
-                    keys.clear();
+                    keys.clearCooldowns();
+                    String[] names=CompatChat.groqModels(owner.getApplicationContext());
                     owner.runOnUiThread(()->{
-                        state.setText("○ Chưa lưu khóa "+name);
-                        state.setTextColor(SUB);
-                        toast("Đã xóa khóa "+name);
+                        if(!sheet.isShowing()||owner.isFinishing()||owner.isDestroyed())return;
+                        list.setEnabled(true);
+                        if(names.length==0){toast("Không có model phù hợp");return;}
+                        new AlertDialog.Builder(owner).setTitle("Chọn model · Groq")
+                            .setItems(names,(d,i)->{
+                                p.edit().putString("groqModel",names[i]).apply();
+                                model.setText("Model · "+names[i]);
+                            }).show();
                     });
-                }catch(Exception e){owner.runOnUiThread(()->toast("Không xóa được khóa "+name));}
-            });
+                }catch(Exception e){
+                    String reason=GeminiKeys.shortError(e);
+                    owner.runOnUiThread(()->{
+                        if(owner.isFinishing()||owner.isDestroyed())return;
+                        list.setEnabled(true);
+                        status.setText("Lỗi Groq: "+reason);
+                        if(sheet.isShowing())toast("Lỗi Groq: "+reason);
+                    });
+                }
+            },"Groq models").start();
+        });
+        action("Cập nhật trạng thái",()->updateKeys(keys,status,rows,null));
+        action("Lấy khóa tại GroqCloud  ↗",()->{
+            try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://console.groq.com/keys")));}
+            catch(ActivityNotFoundException e){toast("Cần trình duyệt");}
         });
     }
     private void providerKeys(boolean openAI){

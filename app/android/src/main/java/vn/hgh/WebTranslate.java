@@ -164,32 +164,20 @@ final class WebTranslate {
 
     private volatile String lastError="";
 
-    private String translateAI(String line,String game,String style,boolean preferOpenAI,boolean hasGemini,boolean hasOpenAI){
+    private String translateAI(String line,String game,String style,boolean preferOpenAI,boolean preferGroq,boolean hasGemini,boolean hasOpenAI,boolean hasGroq){
         lastError="";
-        if(preferOpenAI&&hasOpenAI){
-            try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
-            catch(Exception e){lastError=GeminiKeys.shortError(e);}
-            if(hasGemini){
+        int[] order=preferGroq?new int[]{2,0,1}:preferOpenAI?new int[]{1,0,2}:new int[]{0,2,1};
+        for(int mode:order){
+            if(mode==0&&hasGemini){
                 try{return Gemini.translate(context,line,game,style);}
                 catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
-            }
-        }else{
-            if(hasGemini){
-                try{return Gemini.translate(context,line,game,style);}
-                catch(Exception e){lastError=GeminiKeys.shortError(e);}
-            }
-            if(hasOpenAI){
+            }else if(mode==1&&hasOpenAI){
                 try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
                 catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
+            }else if(mode==2&&hasGroq){
+                try{return CompatChat.translateGroq(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
+                catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
             }
-        }
-        if(CompatChat.hasDeepSeek(context)){
-            try{return CompatChat.translateDeepSeek(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
-            catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
-        }
-        if(CompatChat.hasOpenRouter(context)){
-            try{return CompatChat.translateOpenRouter(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
-            catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
         }
         return null;
     }
@@ -201,9 +189,11 @@ final class WebTranslate {
         SharedPreferences prefs=SettingsPanel.prefs(context);
         boolean hasGemini=Gemini.has(context);
         boolean hasOpenAI=OpenAI.has(context);
-        boolean hasAI=hasGemini||hasOpenAI||CompatChat.hasDeepSeek(context)||CompatChat.hasOpenRouter(context);
+        boolean hasGroq=CompatChat.hasGroq(context);
+        boolean hasAI=hasGemini||hasOpenAI||hasGroq;
         boolean preferOpenAI=prefs.getBoolean("openAI",false);
-        String label=preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasOpenAI?"OpenAI":CompatChat.hasDeepSeek(context)?"DeepSeek":"OpenRouter";
+        boolean preferGroq=prefs.getBoolean("groq",false);
+        String label=preferGroq&&hasGroq?"Groq":preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasGroq?"Groq":"OpenAI";
         String cacheKey=(ai||hasAI?"ai:":"ml:")+activeModelLang+":"+line;
         String game=prefs.getString("game","default");
         String style=prefs.getString("style."+game,"natural");
@@ -240,7 +230,7 @@ final class WebTranslate {
             lastAiLine=line;
             active++;
             worker.execute(()->{
-                String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
+                String translated=translateAI(line,game,style,preferOpenAI,preferGroq,hasGemini,hasOpenAI,hasGroq);
                 ui.post(()->{
                     active=Math.max(0,active-1);
                     if(translated!=null){
@@ -264,7 +254,7 @@ final class WebTranslate {
                     finish(id,line,task.getResult(),false,label);
                 }else if(hasAI){
                     worker.execute(()->{
-                        String translated=translateAI(line,game,style,preferOpenAI,hasGemini,hasOpenAI);
+                        String translated=translateAI(line,game,style,preferOpenAI,preferGroq,hasGemini,hasOpenAI,hasGroq);
                         ui.post(()->{
                             active=Math.max(0,active-1);
                             if(translated!=null){

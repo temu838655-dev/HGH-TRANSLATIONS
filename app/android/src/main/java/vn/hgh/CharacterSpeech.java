@@ -17,17 +17,75 @@ final class CharacterSpeech {
         Matcher m=NAME.matcher(text);
         return m.matches()?m.group(2):text;
     }
-    static String remoteVoice(Context context,String line,String original,int index){
-        String name=speaker(original);
-        if(name.isEmpty())name=speaker(line);
+    private static final String[] MALE_VOICES={"Minh Quân","Quang Sơn","Adam","Anh Khôi","Minh Đức","Mạnh Dũng","Phạm Tuyên","Thanh Bình","Xuân Vĩnh","Minh Triết","Thái Sơn","Đức Trí"};
+    private static final String[] FEMALE_VOICES={"Mai Anh","Ngọc Trân","Kim Thanh","Ngọc Huyền","Ngọc Linh","Quỳnh Anh","Trúc Ly","Đoan Trang","Mỹ Duyên","Thùy Dung","Thục Đoan"};
+    private static final java.util.Set<String> FEMALE_HINTS=new java.util.HashSet<>(Arrays.asList(
+        "lucia","ellie","tess","melina","ranni","malenia","freya","yuna","aloy","lara","tifa","aerith","yuffie",
+        "ada","claire","jill","rebecca","ashley","grace","rose","mia","elena","chloe","nadine","sadie","abigail",
+        "mary","molly","karen","tilly","susan","ciri","yennefer","triss","keira","shani","ves","panam","judy",
+        "evelyn","alt","songbird","rogue","meredith","kassandra","eivor","naoe","bayonetta","jeanne","samus",
+        "zelda","midna","peach","daisy","rosalina","pauline","2b","a2","kaine","devola","popola","makoto","ann",
+        "futaba","haru","kasumi","yukari","mitsuru","aigis","chie","yukiko","rise","naoto","chun-li","cammy",
+        "juri","sakura","mai","kitana","mileena","sonya","jade","sindel","cassie","jacqui","li mei","ashrah",
+        "gwen","mj","felicia","selina","harley","barbara","talia","ivy","kara","north","alice","chloe","max",
+        "rachel","amanda","ripley","senua","hornet","maelle","lune","sciel","hinako","atsu","eve","lily",
+        "clementine","cortana","kait","anya","jaina","sylvanas","mercy","tracer","d.va","widowmaker","kiriko",
+        "ashe","brigitte","pharah","sombra","ana","moira","mei","nami","robin","hinata","tsunade","mikasa",
+        "asuna","rem","ram","emilia","nezuko","shinobu","mitsuri","yor","anya","frieren","fern","maomao"));
+    static boolean isLikelyFemaleName(String rawName){
+        if(rawName==null)return false;
+        String clean=rawName.trim().toLowerCase(Locale.ROOT);
+        if(clean.isEmpty())return false;
+        if(FEMALE_HINTS.contains(clean))return true;
+        String first=clean.split("[\\s._-]+")[0];
+        return FEMALE_HINTS.contains(first);
+    }
+    static boolean isFemaleVoiceName(String voiceName){
+        if(voiceName==null||voiceName.isEmpty())return false;
+        for(String f:FEMALE_VOICES)if(f.equalsIgnoreCase(voiceName.trim()))return true;
+        return voiceName.toLowerCase(Locale.ROOT).contains("hoaimy");
+    }
+    static String autoVoiceForCharacter(String name,int slot){
+        if(isLikelyFemaleName(name))return FEMALE_VOICES[Math.floorMod(slot,FEMALE_VOICES.length)];
+        return MALE_VOICES[Math.floorMod(slot,MALE_VOICES.length)];
+    }
+    static String lookupCastVoice(Context context,String line,String original){
+        String name=speaker(original==null?"":original);
+        if(name.isEmpty())name=speaker(line==null?"":line);
+        if(name.isEmpty())return "";
         android.content.SharedPreferences prefs=SettingsPanel.prefs(context);
         try{
             JSONObject cast=new JSONObject(prefs.getString("cast."+prefs.getString("game","default"),"{}"));
             for(Iterator<String> it=cast.keys();it.hasNext();){
                 String key=it.next();
-                if(key.equalsIgnoreCase(name))return cast.getString(key);
+                if(key.equalsIgnoreCase(name))return cast.optString(key,"");
             }
         }catch(Exception ignored){}
+        return "";
+    }
+    static float sherpaPitchForLine(Context context,String line,String original){
+        String assigned=lookupCastVoice(context,line,original);
+        if(!assigned.isEmpty()){
+            for(int i=1;i<SettingsPanel.VOICES.length;i++){
+                if(SettingsPanel.VOICES[i].endsWith(" · "+assigned))return SettingsPanel.PITCH[i];
+            }
+        }
+        String name=speaker(original==null?"":original);
+        if(name.isEmpty())name=speaker(line==null?"":line);
+        if(!name.isEmpty()){
+            int h=name.toLowerCase(Locale.ROOT).hashCode();
+            if(isLikelyFemaleName(name)){
+                float[] fSpread={1.06f,1.10f,1.14f,1.08f,1.12f};
+                return fSpread[Math.floorMod(h,fSpread.length)];
+            }
+            float[] mSpread={0.86f,0.91f,0.95f,0.89f,0.98f};
+            return mSpread[Math.floorMod(h,mSpread.length)];
+        }
+        return OfflineSpeech.selectedSherpaPitch(context);
+    }
+    static String remoteVoice(Context context,String line,String original,int index){
+        String assigned=lookupCastVoice(context,line,original);
+        if(!assigned.isEmpty())return assigned;
         return SettingsPanel.VOICES[index].split(" · ")[1];
     }
     static ArrayList<Voice> installed(TextToSpeech tts){

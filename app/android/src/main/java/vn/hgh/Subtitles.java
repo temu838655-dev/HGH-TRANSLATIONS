@@ -114,30 +114,49 @@ public class Subtitles extends Activity {
         int selected=language.getSelectedItemPosition();
         if(line.isEmpty()){notice.setText("Chưa có câu gốc");return;}
         if("vi".equals(codes[selected])){translate();return;}
-        if(Gemini.has(this)){
+        boolean hasGemini=Gemini.has(this), hasOpenAI=OpenAI.has(this), hasGroq=CompatChat.hasGroq(this);
+        if(hasGemini||hasOpenAI||hasGroq){
             int request=++generation;
-            output.setText("");stopAudio();notice.setText("Đang dịch với Gemini…");
             android.content.SharedPreferences settings=SettingsPanel.prefs(this);
+            boolean preferGroq=settings.getBoolean("groq",false);
+            boolean preferOpenAI=settings.getBoolean("openAI",false);
+            String label=preferGroq&&hasGroq?"Groq":preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasGroq?"Groq":"OpenAI";
+            output.setText("");stopAudio();notice.setText("Đang dịch với "+label+"…");
             String game=settings.getString("game","default");
+            String style=settings.getString("style."+game,"natural");
             new Thread(()->{
-                try{
-                    String result=Gemini.translate(this,line,game,settings.getString("style."+game,"natural"));
-                    runOnUiThread(()->{
-                        if(request!=generation)return;
+                String result=null, used=label;
+                Exception first=null;
+                int[] order=preferGroq?new int[]{2,0,1}:preferOpenAI?new int[]{1,0,2}:new int[]{0,2,1};
+                for(int mode:order){
+                    if(mode==0&&hasGemini){
+                        try{result=Gemini.translate(this,line,game,style);used="Gemini";break;}
+                        catch(Exception e){if(first==null)first=e;}
+                    }else if(mode==1&&hasOpenAI){
+                        try{result=OpenAI.translate(this,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");used="OpenAI";break;}
+                        catch(Exception e){if(first==null)first=e;}
+                    }else if(mode==2&&hasGroq){
+                        try{result=CompatChat.translateGroq(this,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");used="Groq";break;}
+                        catch(Exception e){if(first==null)first=e;}
+                    }
+                }
+                final String finalResult=result, finalUsed=used;
+                final String errMsg=first==null?"":GeminiKeys.shortError(first);
+                runOnUiThread(()->{
+                    if(request!=generation)return;
+                    if(finalResult!=null){
                         if(!line.equals(source.getText().toString().trim())||selected!=language.getSelectedItemPosition()){
                             notice.setText("Câu đã thay đổi. Hãy dịch lại.");return;
                         }
-                        output.setText(result);notice.setText("Bản dịch Gemini");
-                    });
-                }catch(Exception failure){
-                    runOnUiThread(()->{
-                        if(request==generation)notice.setText("Gemini chưa dịch được. Kiểm tra mạng, khóa và hạn mức API.");
-                    });
-                }
+                        output.setText(finalResult);notice.setText("Bản dịch "+finalUsed);
+                    }else{
+                        notice.setText(label+" chưa dịch được"+(errMsg.isEmpty()?".":" ("+errMsg+")."));
+                    }
+                });
             }).start();
             return;
         }
-        notice.setText("Thêm khóa Gemini trong Cách dịch để sử dụng.");
+        notice.setText("Thêm khóa Gemini, OpenAI hoặc Groq trong Cách dịch để sử dụng.");
     }
     void translate(){
         int ticket=++generation;

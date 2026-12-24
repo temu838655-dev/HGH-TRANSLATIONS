@@ -71,9 +71,10 @@ public final class XboxCaptions extends Service {
         }
         if(projection!=null)return START_NOT_STICKY;
         try{
-            direct=request.getBooleanExtra("gemini",false)&&Gemini.has(this);
-            promote();
             SharedPreferences prefs=SettingsPanel.prefs(this);
+            boolean hasAnyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasGroq(this);
+            direct=(request.getBooleanExtra("gemini",false)||prefs.getBoolean("groq",false)||prefs.getBoolean("openAI",false))&&hasAnyKey;
+            promote();
             game=prefs.getString("game","default");
             style=prefs.getString("style."+game,"natural");
             voiceEnabled=prefs.getBoolean("narration",false)||prefs.getBoolean("voice",true);
@@ -306,14 +307,32 @@ public final class XboxCaptions extends Service {
             network.execute(()->{
                 if(closed||reader!=frames){busy.set(false);return;}
                 try{
-                    String text=Gemini.translate(getApplicationContext(),line,game,style);
+                    android.content.Context ctx=getApplicationContext();
+                    SharedPreferences prefs=SettingsPanel.prefs(ctx);
+                    boolean preferGroq=prefs.getBoolean("groq",false);
+                    boolean preferOpenAI=prefs.getBoolean("openAI",false);
+                    int[] order=preferGroq?new int[]{2,0,1}:preferOpenAI?new int[]{1,0,2}:new int[]{0,2,1};
+                    String text=null;
+                    for(int mode:order){
+                        if(mode==0&&Gemini.has(ctx)){
+                            try{text=Gemini.translate(ctx,line,game,style);if(text!=null&&!text.trim().isEmpty())break;}
+                            catch(Exception ignored){}
+                        }else if(mode==1&&OpenAI.has(ctx)){
+                            try{text=OpenAI.translate(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
+                            catch(Exception ignored){}
+                        }else if(mode==2&&CompatChat.hasGroq(ctx)){
+                            try{text=CompatChat.translateGroq(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
+                            catch(Exception ignored){}
+                        }
+                    }
                     if(text==null||text.trim().isEmpty())throw new java.io.IOException();
+                    final String finalText=text;
                     main.post(()->{
                         if(!closed&&reader==frames){
                             previous=line;
-                            caption.setText(text);
-                            TvSender.send(this,text);
-                            if(voiceEnabled&&speaker!=null)speaker.say(text,line);
+                            caption.setText(finalText);
+                            TvSender.send(this,finalText);
+                            if(voiceEnabled&&speaker!=null)speaker.say(finalText,line);
                         }
                         busy.set(false);
                     });

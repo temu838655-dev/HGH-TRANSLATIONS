@@ -24,7 +24,7 @@ android {
  sourceSets.main.assets.srcDir '../mobile-assets'
  defaultConfig {
   buildConfigField "String", "XBOX_CLIENT_ID", '"' + xboxClientId + '"'
-  buildConfigField "String", "APP_RELEASE_TAG", '"v2026.12.24.2"'
+  buildConfigField "String", "APP_RELEASE_TAG", '"v2026.12.24.3"'
   ndk { abiFilters 'arm64-v8a', 'x86_64' }
   testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   applicationId 'vn.hgh.translations'

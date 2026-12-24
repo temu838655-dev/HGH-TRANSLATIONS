@@ -52,12 +52,14 @@ private struct CatalogGame: Identifiable, Decodable {
 
 struct GamePicker: View {
     @ObservedObject var live: Live
+    var onPlayNow: (() -> Void)? = nil
     @State private var query = ""
     @State private var platform = "ps5"
     @State private var localPage = 1
     @State private var matches: [CatalogGame] = []
     @State private var detail: CatalogGame?
     @State private var selected = false
+    @State private var launchAfterDismiss = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -85,12 +87,21 @@ struct GamePicker: View {
         .preferredColorScheme(.dark).tint(libraryGold)
         .scrollDismissesKeyboard(.immediately)
         .sheet(item:$detail, onDismiss:{
-            if selected { dismiss() }
+            if selected {
+                let goPlay = launchAfterDismiss
+                launchAfterDismiss = false
+                if goPlay, let onPlayNow {
+                    onPlayNow()
+                } else {
+                    dismiss()
+                }
+            }
         }) { game in
-            GameDetail(game:game, platform:platform) {
+            GameDetail(game:game, platform:platform, canPlayNow: onPlayNow != nil) { playNow in
                 live.game = game.id
                 GameProfiles.save(game.id)
                 selected = true
+                launchAfterDismiss = playNow
                 detail = nil
             }
         }
@@ -168,7 +179,8 @@ struct GamePicker: View {
 private struct GameDetail: View {
     let game: CatalogGame
     let platform: String
-    let choose: () -> Void
+    let canPlayNow: Bool
+    let choose: (Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var cast: [String:String]
     @State private var timbres: [String:CharacterTimbre]
@@ -177,9 +189,10 @@ private struct GameDetail: View {
     @State private var lookup = false
     @State private var note = ""
 
-    init(game:CatalogGame,platform:String,choose:@escaping () -> Void) {
+    init(game:CatalogGame,platform:String,canPlayNow:Bool = false,choose:@escaping (Bool) -> Void) {
         self.game = game
         self.platform = platform
+        self.canPlayNow = canPlayNow
         self.choose = choose
         _cast = State(initialValue:GameProfiles.catalogCast(game.id))
         _timbres = State(initialValue:CharacterTimbre.all(game.id))
@@ -209,9 +222,9 @@ private struct GameDetail: View {
                     ForEach(orderedNames,id:\.self) { name in actor(name) }
                     addActor
                 } header: {
-                    Text("Nhân vật · \(cast.count)").foregroundStyle(libraryGold)
+                    Text("Nhân vật & giọng tự áp · \(cast.count)").foregroundStyle(libraryGold)
                 } footer: {
-                    Text("Chạm vào tên để chỉnh giọng đọc. Dùng tên như trong phụ đề để nhận diện đúng người nói.")
+                    Text("Tự áp giọng riêng cho từng nhân vật khi chọn game. Chạm vào tên nếu muốn tùy chỉnh lại giọng.")
                 }
                 lookupSection
                 if let text = game.characters, !text.isEmpty {
@@ -249,10 +262,21 @@ private struct GameDetail: View {
             VStack(alignment:.leading,spacing:10) {
                 Text(systemName).font(.subheadline.bold()).foregroundStyle(libraryGold)
                 Text(game.title).font(.title2.bold()).fixedSize(horizontal:false, vertical:true)
-                Button(action:{ save(); choose() }) {
-                    Text("Chọn game này").font(.subheadline.bold())
-                        .frame(maxWidth:.infinity,minHeight:30)
-                }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                if canPlayNow {
+                    Button(action:{ save(); choose(true) }) {
+                        Label("Chọn & Chơi ngay",systemImage:"play.fill").font(.subheadline.bold())
+                            .frame(maxWidth:.infinity,minHeight:32)
+                    }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    Button(action:{ save(); choose(false) }) {
+                        Text("Chỉ chọn game").font(.caption.weight(.semibold))
+                            .frame(maxWidth:.infinity,minHeight:26)
+                    }.buttonStyle(.bordered)
+                } else {
+                    Button(action:{ save(); choose(false) }) {
+                        Text("Chọn game này").font(.subheadline.bold())
+                            .frame(maxWidth:.infinity,minHeight:30)
+                    }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                }
             }
         }.padding(.vertical,8)
     }
@@ -260,6 +284,12 @@ private struct GameDetail: View {
     private func save() {
         UserDefaults.standard.set(cast,forKey:"hgh.cast."+game.id)
         CharacterTimbre.save(timbres,game:game.id)
+        if let story = game.characters?.trimmingCharacters(in:.whitespacesAndNewlines), !story.isEmpty {
+            let promptKey = "hgh.prompt." + game.id
+            if (UserDefaults.standard.string(forKey:promptKey) ?? "").trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+                UserDefaults.standard.set(story, forKey:promptKey)
+            }
+        }
     }
 
     private func actor(_ name:String) -> some View {
@@ -272,7 +302,12 @@ private struct GameDetail: View {
                 Text(String(name.prefix(1)).uppercased())
                     .font(.headline.bold()).foregroundStyle(libraryGold)
                     .frame(width:34,height:34).background(libraryGold.opacity(0.13),in:Circle())
-                Text(name).font(.body.weight(.medium))
+                VStack(alignment:.leading,spacing:2) {
+                    Text(name).font(.body.weight(.medium))
+                    if let assigned = cast[name], !assigned.isEmpty {
+                        Text(assigned).font(.caption).foregroundStyle(libraryGold.opacity(0.85))
+                    }
+                }
                 Spacer()
                 Image(systemName:"waveform").foregroundStyle(libraryGold)
             }.padding(.vertical,3)
@@ -285,7 +320,7 @@ private struct GameDetail: View {
             note = "Tên đã có hoặc danh sách đã đầy."
             return
         }
-        cast[name] = GameProfiles.nextVoice(cast.count)
+        cast[name] = GameProfiles.nextVoice(cast.count, for: name)
         suggestions.removeAll { $0 == name }
         draft = ""
         note = ""

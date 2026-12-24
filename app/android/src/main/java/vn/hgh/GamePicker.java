@@ -153,11 +153,15 @@ final class GamePicker {
             }catch(IOException e){status.setText("Không đọc được thông tin nguồn");}
         });
         body.addView(attribution);
+        handoffDone=false;
         dialog=new AlertDialog.Builder(owner).setView(body).create();
         dialog.setOnDismissListener(d->{
             query.removeCallbacks(search);
             epoch++;
             matches=null;
+            if(owner.isCatalogLaunch()&&!handoffDone&&!owner.isPlayingNow()&&!owner.isFinishing()){
+                owner.finish();
+            }
         });
         body.setFocusableInTouchMode(true);
         body.requestFocus();
@@ -347,20 +351,57 @@ final class GamePicker {
         }
         return names;
     }
-    private void choose(JSONObject game,LinkedHashSet<String> names){
+    private boolean handoffDone;
+    private JSONObject buildAutoCast(JSONObject game,LinkedHashSet<String> names){
         String id=game.optString("id");
-        SharedPreferences prefs=SettingsPanel.prefs(owner);
         JSONObject original=game.optJSONObject("cast"),cast=saved(id);
+        int maleSlot=0,femaleSlot=0;
         for(String name:names){
             if(cast.has(name))continue;
-            String voice=SettingsPanel.VOICES[1+cast.length()%(SettingsPanel.VOICES.length-1)].split(" · ")[1];
-            try{cast.put(name,original==null?voice:original.optString(name,voice));}
+            String preset=original==null?"":original.optString(name,"");
+            String voice;
+            if(!preset.isEmpty()){
+                voice=preset;
+            }else if(CharacterSpeech.isLikelyFemaleName(name)){
+                voice=CharacterSpeech.autoVoiceForCharacter(name,femaleSlot++);
+            }else{
+                voice=CharacterSpeech.autoVoiceForCharacter(name,maleSlot++);
+            }
+            try{cast.put(name,voice);}
             catch(org.json.JSONException e){throw new IllegalArgumentException(e);}
         }
-        prefs.edit().putString("cast."+id,cast.toString()).apply();
-        SettingsPanel.select(owner,id,game.optString("title",id));
+        return cast;
+    }
+    private void choose(JSONObject game,LinkedHashSet<String> names,boolean playNow,boolean openCastEditor){
+        String id=game.optString("id");
+        String title=game.optString("title",id);
+        SharedPreferences prefs=SettingsPanel.prefs(owner);
+        JSONObject cast=buildAutoCast(game,names);
+        SharedPreferences.Editor ed=prefs.edit().putString("cast."+id,cast.toString());
+        String story=game.optString("characters","").trim();
+        if(!story.isEmpty()&&prefs.getString("prompt."+id,"").trim().isEmpty()){
+            ed.putString("prompt."+id,story);
+        }
+        ed.apply();
+        SettingsPanel.select(owner,id,title);
         owner.game.setText(id);
+        int n=cast.length();
+        Toast.makeText(owner,n>0?"Đã chọn "+title+" · tự áp giọng "+n+" nhân vật":"Đã chọn "+title,Toast.LENGTH_SHORT).show();
+        handoffDone=true;
         dialog.dismiss();
+        if(openCastEditor){
+            SettingsPanel.show(owner,"cast");
+            return;
+        }
+        if(owner.isPlayingNow()){
+            owner.onGameChanged(id);
+            return;
+        }
+        if(playNow||(owner.isCatalogLaunch()&&owner.hasPairedConsole())){
+            owner.launchInstantPlay();
+        }else if(owner.isCatalogLaunch()){
+            owner.finish();
+        }
     }
     private void details(JSONObject game){
         String id=game.optString("id"),title=game.optString("title");
@@ -376,10 +417,10 @@ final class GamePicker {
         TextView heading=text(title,21,WHITE,true);
         heading.setPadding(dp(16),0,0,0);hero.addView(heading);
         body.addView(hero);
-        TextView label=text("Nhân vật",16,GOLD,true);
+        TextView label=text("Nhân vật & giọng tự áp",16,GOLD,true);
         label.setPadding(0,dp(18),0,dp(8));
         body.addView(label);
-        TextView actors=text("",16,WHITE,false);
+        TextView actors=text("",15,WHITE,false);
         actors.setTag("gameCharacters");
         actors.setLineSpacing(dp(3),1);
         actors.setBackground(surface(0xff2a2424,0xff514238));
@@ -387,14 +428,29 @@ final class GamePicker {
         body.addView(actors);
         Runnable update=()->{
             String story=game.optString("characters","").trim();
-            String line=names.isEmpty()?"Chưa có danh sách nhân vật cho game này.":String.join("   ·   ",names);
+            JSONObject previewCast=buildAutoCast(game,names);
+            ArrayList<String> items=new ArrayList<>();
+            for(String n:names){
+                String v=previewCast.optString(n,"");
+                items.add(v.isEmpty()?n:n+" ("+v+")");
+            }
+            String line=items.isEmpty()?"Chưa có danh sách nhân vật cho game này.":String.join("   ·   ",items);
             actors.setText(line+(story.isEmpty()?"":"\n\n"+story));
         };
         update.run();
-        TextView tip=text("Tên phụ đề sẽ được lưu khi bạn chọn game. Có thể đổi giọng cho từng nhân vật.",13,SOFT,false);
+        TextView tip=text("Tự động gán giọng riêng cho từng nhân vật của game khi bạn chọn. Có thể vào chơi ngay hoặc tùy chỉnh lại giọng.",13,SOFT,false);
         tip.setPadding(0,dp(10),0,dp(10));
         body.addView(tip);
-        Button voice=action("Chọn game và gán giọng");
+        Button playNowBtn=owner.button("▶  Chọn & Chơi ngay");
+        playNowBtn.setTextColor(0xff16120b);
+        playNowBtn.setTextSize(15);
+        playNowBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        playNowBtn.setBackground(surface(GOLD,0xffffe6b5));
+        playNowBtn.setPadding(dp(14),dp(10),dp(14),dp(10));
+        LinearLayout.LayoutParams pLp=new LinearLayout.LayoutParams(-1,-2);
+        pLp.bottomMargin=dp(8);
+        body.addView(playNowBtn,pLp);
+        Button voice=action("Tùy chỉnh giọng từng nhân vật");
         body.addView(voice);
         LinearLayout add=new LinearLayout(owner);
         EditText name=new EditText(owner);
@@ -415,9 +471,12 @@ final class GamePicker {
         scroll.addView(body);
         AlertDialog detail=new AlertDialog.Builder(owner).setView(scroll)
                 .setNegativeButton("Quay lại",null)
-                .setPositiveButton("Chọn game",(d,which)->choose(game,names)).create();
+                .setPositiveButton("Chọn game",(d,which)->choose(game,names,false,false)).create();
+        playNowBtn.setOnClickListener(v->{
+            detail.dismiss();choose(game,names,true,false);
+        });
         voice.setOnClickListener(v->{
-            detail.dismiss();choose(game,names);SettingsPanel.show(owner,"cast");
+            detail.dismiss();choose(game,names,false,true);
         });
         if(names.isEmpty()){
             Button lookup=action("Tìm nhân vật bằng Gemini");

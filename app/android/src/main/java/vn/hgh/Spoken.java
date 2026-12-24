@@ -4,8 +4,9 @@ import android.media.MediaDataSource;
 
 /** Only one provider call in flight. Keep the newest pending OCR result. */
 final class Spoken {
+    static final int MODE_GEMINI=0, MODE_OPENAI=1, MODE_GROQ=2;
     private final Play owner;
-    private final boolean openAI;
+    private final int providerMode;
     private String game,style;
     void changeGame(String id){
         seq++;pending=null;recent.clear();cache.evictAll();
@@ -26,8 +27,11 @@ final class Spoken {
     int seq;
 
     Spoken(Play owner,String game,boolean openAI){
+        this(owner,game,openAI?MODE_OPENAI:MODE_GEMINI);
+    }
+    Spoken(Play owner,String game,int providerMode){
         destination=SettingsPanel.destination(SettingsPanel.prefs(owner));
-        this.openAI=openAI;
+        this.providerMode=providerMode;
         this.owner=owner;
         this.game=game;
         contextSize=Math.max(0,Math.min(10,SettingsPanel.prefs(owner).getInt("context",4)));
@@ -46,33 +50,25 @@ final class Spoken {
         seq++;
         startPending();
     }
+    private String callProvider(android.content.Context ctx,int mode,String line,String game,String style,java.util.List<String> history)throws Exception{
+        if(mode==MODE_GROQ)return CompatChat.translateGroq(ctx,line,game,style,history,destination);
+        if(mode==MODE_OPENAI)return OpenAI.translate(ctx,line,game,style,history,destination);
+        return Gemini.translate(ctx,line,game,style,history,destination);
+    }
+    private boolean hasProvider(android.content.Context ctx,int mode){
+        if(mode==MODE_GROQ)return CompatChat.hasGroq(ctx);
+        if(mode==MODE_OPENAI)return OpenAI.has(ctx);
+        return Gemini.has(ctx);
+    }
     private String translateWithFallback(String line,String game,String style,java.util.List<String> history)throws Exception{
         android.content.Context ctx=owner.getApplicationContext();
         Exception first=null;
-        boolean primaryConfigured=openAI?OpenAI.has(ctx):Gemini.has(ctx);
-        if(primaryConfigured){
-            try{
-                return openAI
-                    ?OpenAI.translate(ctx,line,game,style,history,destination)
-                    :Gemini.translate(ctx,line,game,style,history,destination);
-            }catch(Exception e){
-                first=e;
-            }
-        }
-        boolean canFallback=openAI?Gemini.has(ctx):OpenAI.has(ctx);
-        if(canFallback){
-            try{
-                return openAI
-                    ?Gemini.translate(ctx,line,game,style,history,destination)
-                    :OpenAI.translate(ctx,line,game,style,history,destination);
-            }catch(Exception e){if(first==null)first=e;}
-        }
-        if(CompatChat.hasDeepSeek(ctx)){
-            try{return CompatChat.translateDeepSeek(ctx,line,game,style,history,destination);}
-            catch(Exception e){if(first==null)first=e;}
-        }
-        if(CompatChat.hasOpenRouter(ctx)){
-            try{return CompatChat.translateOpenRouter(ctx,line,game,style,history,destination);}
+        int[] order=providerMode==MODE_GROQ?new int[]{MODE_GROQ,MODE_GEMINI,MODE_OPENAI}
+            :providerMode==MODE_OPENAI?new int[]{MODE_OPENAI,MODE_GEMINI,MODE_GROQ}
+            :new int[]{MODE_GEMINI,MODE_GROQ,MODE_OPENAI};
+        for(int mode:order){
+            if(!hasProvider(ctx,mode))continue;
+            try{return callProvider(ctx,mode,line,game,style,history);}
             catch(Exception e){if(first==null)first=e;}
         }
         throw first!=null?first:new java.io.IOException("Chưa có khóa AI nào");
@@ -90,7 +86,7 @@ final class Spoken {
         String cacheStyle=style+"#"+promptNote.hashCode();
         java.util.List<String> key=new java.util.ArrayList<>(history);
         key.add(game);key.add(style);key.add(promptNote);
-        key.add(openAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
+        key.add(providerMode==MODE_GROQ?CompatChat.selectedGroqModel(owner):providerMode==MODE_OPENAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
         String cached=cache.get(key);
         if(cached==null){
             cached=TranslationCache.get(owner,game,destination,cacheStyle,line);

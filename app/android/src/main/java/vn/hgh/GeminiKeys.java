@@ -22,7 +22,7 @@ final class GeminiKeys {
     static final int MAX=8;
     private final String alias;
     private final SharedPreferences prefs;
-    private static GeminiKeys shared,openAIKeys,elevenKeys,deepSeekKeys,openRouterKeys;
+    private static GeminiKeys shared,openAIKeys,elevenKeys,groqKeys;
     static synchronized GeminiKeys openAI(Context c){
         if(openAIKeys==null)openAIKeys=new GeminiKeys(c.getApplicationContext(),"hgh.openai.personal.v1");
         return openAIKeys;
@@ -31,13 +31,9 @@ final class GeminiKeys {
         if(elevenKeys==null)elevenKeys=new GeminiKeys(c.getApplicationContext(),"hgh.elevenlabs.personal.v1");
         return elevenKeys;
     }
-    static synchronized GeminiKeys deepSeek(Context c){
-        if(deepSeekKeys==null)deepSeekKeys=new GeminiKeys(c.getApplicationContext(),"hgh.deepseek.personal.v1");
-        return deepSeekKeys;
-    }
-    static synchronized GeminiKeys openRouter(Context c){
-        if(openRouterKeys==null)openRouterKeys=new GeminiKeys(c.getApplicationContext(),"hgh.openrouter.personal.v1");
-        return openRouterKeys;
+    static synchronized GeminiKeys groq(Context c){
+        if(groqKeys==null)groqKeys=new GeminiKeys(c.getApplicationContext(),"hgh.groq.personal.v1");
+        return groqKeys;
     }
     static synchronized GeminiKeys get(Context c){
         if(shared==null)shared=new GeminiKeys(c.getApplicationContext(),"hgh.gemini.personal.v1");
@@ -79,7 +75,7 @@ final class GeminiKeys {
         if(raw==null)return "";
         String key=raw.replaceAll("[\\p{Cf}\\u00A0\\uFEFF]","").trim();
         key=stripQuotes(key);
-        key=key.replaceFirst("(?i)^(?:bearer\\s+|(?:gemini|google|openai|deepseek|openrouter|elevenlabs)?[\\s_]*(?:api[\\s_]*key|khóa[\\s_]*api)\\s*[:=]\\s*)","").trim();
+        key=key.replaceFirst("(?i)^(?:bearer\\s+|(?:gemini|google|openai|groq|elevenlabs)?[\\s_]*(?:api[\\s_]*key|khóa[\\s_]*api)\\s*[:=]\\s*)","").trim();
         return stripQuotes(key);
     }
     private static String stripQuotes(String value){
@@ -280,13 +276,18 @@ final class GeminiKeys {
         prefs.edit().remove("globalUntil").remove(id+"until").apply();
     }
     String diagnoseAll(boolean openAI){
+        return diagnoseEndpoint(openAI?"OpenAI":"Gemini",
+            openAI?"https://api.openai.com/v1/models":"https://generativelanguage.googleapis.com/v1beta/models?pageSize=5",
+            openAI);
+    }
+    String diagnoseGroq(){
+        return diagnoseEndpoint("Groq",CompatChat.GROQ_MODELS_URL,true);
+    }
+    private String diagnoseEndpoint(String providerName,String url,boolean bearerAuth){
         List<String> order;
         synchronized(this){order=ids();}
-        if(order.isEmpty())return "Chưa lưu khóa "+ (openAI?"OpenAI":"Gemini") +" nào. Hãy dán khóa rồi bấm Thêm khóa.";
+        if(order.isEmpty())return "Chưa lưu khóa "+providerName+" nào. Hãy dán khóa rồi bấm Thêm khóa.";
         StringBuilder out=new StringBuilder();
-        String url=openAI
-            ?"https://api.openai.com/v1/models"
-            :"https://generativelanguage.googleapis.com/v1beta/models?pageSize=5";
         for(int idx=0;idx<order.size();idx++){
             String id=order.get(idx);
             String secret;
@@ -307,7 +308,7 @@ final class GeminiKeys {
                 conn.setUseCaches(false);
                 conn.setConnectTimeout(4500);
                 conn.setReadTimeout(7000);
-                if(openAI)conn.setRequestProperty("Authorization","Bearer "+secret);
+                if(bearerAuth)conn.setRequestProperty("Authorization","Bearer "+secret);
                 else conn.setRequestProperty("x-goog-api-key",secret);
                 int code=conn.getResponseCode();
                 long ms=android.os.SystemClock.elapsedRealtime()-start;

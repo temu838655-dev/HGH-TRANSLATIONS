@@ -110,8 +110,15 @@ final class CloudVoice {
         String name = CharacterSpeech.speaker(original == null ? "" : original);
         if (name.isEmpty()) name = CharacterSpeech.speaker(text == null ? "" : text);
         if (name.isEmpty()) return selectedIndex(context);
+        String assigned = CharacterSpeech.lookupCastVoice(context, text, original);
+        if (!assigned.isEmpty()) {
+            boolean female = CharacterSpeech.isFemaleVoiceName(assigned);
+            int slot = Math.floorMod(assigned.toLowerCase(java.util.Locale.ROOT).hashCode(), 3);
+            return female ? (3 + slot) : slot;
+        }
         int hash = name.trim().toLowerCase(java.util.Locale.ROOT).hashCode();
-        return Math.floorMod(hash, NAMES.length);
+        if (CharacterSpeech.isLikelyFemaleName(name)) return 3 + Math.floorMod(hash, 3);
+        return Math.floorMod(hash, 3);
     }
 
     /** Tracks whether the last synthesized clip already has speed applied server-side (OpenAI/ElevenLabs). */

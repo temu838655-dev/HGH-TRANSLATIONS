@@ -262,6 +262,100 @@ public class Play extends Activity {
     void applyOrientation(){
         setRequestedOrientation(portrait.isChecked()?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
+    private boolean cleanLaunch;
+    private LinearLayout connectingOverlay;
+    private TextView connectingText,liveGamePill;
+
+    static String findPairedHost(android.content.Context ctx,String preferred){
+        SharedPreferences ps=ctx.getSharedPreferences("ps",0);
+        if(preferred!=null){
+            String p=preferred.trim();
+            if(!p.isEmpty()&&(ps.contains("PS5:"+p)||ps.contains("PS4:"+p)))return p;
+        }
+        String fallbackPs4="";
+        for(String k:ps.getAll().keySet()){
+            if(k.startsWith("PS5:")&&k.length()>4)return k.substring(4);
+            if(fallbackPs4.isEmpty()&&k.startsWith("PS4:")&&k.length()>4)fallbackPs4=k.substring(4);
+        }
+        return !fallbackPs4.isEmpty()?fallbackPs4:(preferred==null?"":preferred.trim());
+    }
+    boolean isCatalogLaunch(){return getIntent().getBooleanExtra("catalog",false);}
+    boolean isPlayingNow(){return playing;}
+    boolean hasPairedConsole(){
+        String ip=findPairedHost(this,host==null?"":host.getText().toString().trim());
+        if(ip.isEmpty())return false;
+        SharedPreferences ps=getSharedPreferences("ps",0);
+        return ps.contains("PS5:"+ip)||ps.contains("PS4:"+ip);
+    }
+    void onGameChanged(String id){
+        if(spoken!=null)spoken.changeGame(id);
+        if(live!=null)live.resetDialogue();
+        String title=SettingsPanel.prefs(this).getString("title."+id,id.equals("default")?"Chọn game":id);
+        if(gameTitle!=null)gameTitle.setText(title);
+        if(liveGamePill!=null)liveGamePill.setText(title+"  ⌄");
+    }
+    void launchInstantPlay(){
+        String ip=findPairedHost(this,host.getText().toString().trim());
+        SharedPreferences saved=getSharedPreferences("ps",0);
+        boolean ps5=saved.contains("PS5:"+ip), ps4=saved.contains("PS4:"+ip);
+        if(ip.isEmpty()||(!ps5&&!ps4)){
+            Toast.makeText(this,"Hãy ghép nối PlayStation trước khi chơi",Toast.LENGTH_SHORT).show();
+            wizard(1);
+            return;
+        }
+        cleanLaunch=true;
+        host.setText(ip);
+        SettingsPanel.prefs(this).edit().putString("connect.host",ip).apply();
+        model.setSelection(ps5?0:1);
+        SharedPreferences cp=SettingsPanel.prefs(this);
+        int q=cp.getInt("connect.quality",0),f=cp.getInt("connect.fps",0);
+        int height=q==1?540:q==3?1080:720;
+        int frame=f==2?60:30;
+        quality.setSelection((height==540?2:height==1080?4:0)+(frame==60?1:0));
+        int[] kbpsMap={0,3000,6000,10000,15000};
+        int bIdx=cp.getInt("connect.bitrate",0);
+        if(bIdx>0&&bIdx<kbpsMap.length)bitrate.setText(String.valueOf(kbpsMap[bIdx]));
+        showConnectingOverlay("Đang kết nối tới "+(ps5?"PS5":"PS4")+" · "+ip+"…");
+        attempt=0;
+        connect(false);
+    }
+    private void showConnectingOverlay(String msg){
+        if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+        form.setVisibility(View.GONE);
+        if(connectingOverlay==null){
+            float d=getResources().getDisplayMetrics().density;
+            connectingOverlay=new LinearLayout(this);
+            connectingOverlay.setOrientation(LinearLayout.VERTICAL);
+            connectingOverlay.setGravity(Gravity.CENTER);
+            connectingOverlay.setBackgroundColor(0xff09090c);
+            connectingOverlay.setPadding(Math.round(28*d),Math.round(28*d),Math.round(28*d),Math.round(28*d));
+            ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.hghmark);
+            mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(16*d);bg.setColor(0xff000000);bg.setStroke(Math.max(1,Math.round(d)),0x59d9b675);
+            mark.setBackground(bg);mark.setClipToOutline(true);
+            connectingOverlay.addView(mark,new LinearLayout.LayoutParams(Math.round(64*d),Math.round(64*d)));
+            ProgressBar bar=new ProgressBar(this);
+            LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(Math.round(38*d),Math.round(38*d));
+            blp.topMargin=Math.round(18*d);
+            connectingOverlay.addView(bar,blp);
+            connectingText=new TextView(this);
+            connectingText.setTextColor(0xfff4f2ed);connectingText.setTextSize(16);
+            connectingText.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2);
+            tlp.topMargin=Math.round(14*d);
+            connectingOverlay.addView(connectingText,tlp);
+            Button cancelBtn=button("Quay lại");
+            styleOption(cancelBtn,false);
+            cancelBtn.setOnClickListener(v->{stopPlay();finish();});
+            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(Math.round(180*d),-2);
+            clp.topMargin=Math.round(22*d);
+            connectingOverlay.addView(cancelBtn,clp);
+            root.addView(connectingOverlay,new FrameLayout.LayoutParams(-1,-1));
+        }
+        connectingText.setText(msg);
+        connectingOverlay.setVisibility(View.VISIBLE);
+    }
     protected void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -269,8 +363,13 @@ public class Play extends Activity {
         form=new ScrollView(this);root.addView(form);fields=new LinearLayout(this);fields.setPadding(48,48,48,72);fields.setOrientation(LinearLayout.VERTICAL);form.addView(fields);
         status=new TextView(this);status.setTextSize(16);status.setTextColor(0xffd9b675);fields.addView(status);
         status.setText("Remote Play · Bật Remote Play trên console, chọn Liên kết thiết bị.");
-        host=field("IPv4 của PlayStation");host.setText(getIntent().getStringExtra("host"));
+        String initialHost=findPairedHost(this,getIntent().getStringExtra("host"));
+        host=field("IPv4 của PlayStation");host.setText(initialHost);
         model=pick("PS5","PS4");
+        if(!initialHost.isEmpty()){
+            SharedPreferences psSaved=getSharedPreferences("ps",0);
+            if(psSaved.contains("PS4:"+initialHost)&&!psSaved.contains("PS5:"+initialHost))model.setSelection(1);
+        }
         account=field("PSN Account ID · Base64 8 byte");
         pin=field("Mã liên kết 8 số");pin.setInputType(18);
         pairButton=button("Ghép và lưu trên máy");styleOption(pairButton,true);fields.addView(pairButton);
@@ -315,12 +414,13 @@ public class Play extends Activity {
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
         voice=new CheckBox(this);voice.setText("Đọc phụ đề");fields.addView(voice);
-        provider=pick("Dịch trên máy","Gửi chữ OCR tới Gemini","Gửi chữ OCR tới OpenAI");
+        provider=pick("Dịch trên máy","Gửi chữ OCR tới Gemini","Gửi chữ OCR tới OpenAI","Gửi chữ OCR tới Groq");
         provider.setTag("psTranslationProvider");
         Button engine=button("Cách dịch và khóa cá nhân");fields.addView(engine);
         engine.setOnClickListener(v->SettingsPanel.show(this,"engine"));
         game=field("Mã gói game · mặc định default");
         GamePicker picker=new GamePicker(this);
+        currentPicker=picker;
         speaker=pick(SettingsPanel.VOICES);
         String[] rates=new String[13];
         for(int i=0;i<rates.length;i++)rates[i]=String.format(java.util.Locale.US,"Tốc độ đọc · %.1f×",(8+i)/10f);
@@ -330,12 +430,14 @@ public class Play extends Activity {
         boolean readVoice=narration||options.getBoolean("voice",true);
         game.setText(options.getString("game","default"));
         language.setSelection(narration?5:1);
-        provider.setSelection(options.getBoolean("openAI",false)?2:options.getBoolean("gemini",false)?1:0);
+        provider.setSelection(options.getBoolean("groq",false)?3:options.getBoolean("openAI",false)?2:options.getBoolean("gemini",false)?1:0);
         voice.setChecked(readVoice);
         bilingual.setChecked(options.getBoolean("bilingual",false));
         speaker.setSelection(readVoice?options.getInt("speaker",0):0);
         speed.setSelection(Math.round(options.getFloat("speed",1f)*10)-8);
-        if(getIntent().getBooleanExtra("catalog",false))root.post(picker::show);
+        boolean catalogMode=getIntent().getBooleanExtra("catalog",false);
+        cleanLaunch=catalogMode||getIntent().getBooleanExtra("connectDashboard",false)||getIntent().getBooleanExtra("autoStart",false);
+        if(catalogMode)root.post(picker::show);
         Button settings=button("Tay cầm · Đổi nút và vùng chết");fields.addView(settings);
         settings.setOnClickListener(v->new PadSettings(this).edit(this));
         start=button("Bắt đầu chơi");fields.addView(start);start.setOnClickListener(v->{attempt=0;connect(false);});
@@ -346,13 +448,20 @@ public class Play extends Activity {
             SharedPreferences saved=getSharedPreferences("ps",0);
             boolean ps4=saved.contains("PS4:"+ip), ps5=saved.contains("PS5:"+ip);
             if(ps4&&!ps5)model.setSelection(1);
-            if(ps4!=ps5){status.setText("Đang kết nối…");root.post(()->{if(!isFinishing()&&!isDestroyed())start.performClick();});}
-            else status.setText(ps4?"Chọn PS4 hoặc PS5 để bắt đầu":"Ghép PlayStation trước khi bắt đầu");
+            if(ps4!=ps5){
+                status.setText("Đang kết nối…");
+                if(translationBar==null)showConnectingOverlay("Đang kết nối tới "+(ps5?"PS5":"PS4")+" · "+ip+"…");
+                root.post(()->{if(!isFinishing()&&!isDestroyed())start.performClick();});
+            }else status.setText(ps4?"Chọn PS4 hoặc PS5 để bắt đầu":"Ghép PlayStation trước khi bắt đầu");
         }
         Button forget=button("Quên máy đã ghép");fields.addView(forget);
         forget.setOnClickListener(v->{getSharedPreferences("ps",0).edit().remove(tag()).apply();status.setText("Đã xóa thông tin ghép");});
         if(getIntent().getBooleanExtra("pairWizard",false)){wizard(1);}
-        else{buildModernPanel();form.setVisibility(View.GONE);if(translationBar==null)modernPanel.setVisibility(View.VISIBLE);}
+        else{
+            buildModernPanel();
+            form.setVisibility(View.GONE);
+            if(translationBar==null&&!cleanLaunch)modernPanel.setVisibility(View.VISIBLE);
+        }
     }
     private ScrollView modernPanel;
     private TextView modernStatus,modernHost;
@@ -407,6 +516,7 @@ public class Play extends Activity {
             public void onTextChanged(CharSequence s,int st,int b,int c){}
             public void afterTextChanged(android.text.Editable s){
                 if(modernStatus!=null)modernStatus.setText(s);
+                if(connectingText!=null)connectingText.setText(s);
                 if(modernHost!=null&&host!=null&&model!=null){
                     String ip=host.getText().toString().trim();
                     modernHost.setText(model.getSelectedItem()+" · "+(ip.isEmpty()?"Chưa chọn máy":ip));
@@ -509,6 +619,7 @@ public class Play extends Activity {
     }
     private void wizard(int step){
         if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+        if(connectingOverlay!=null)connectingOverlay.setVisibility(View.GONE);
         form.setVisibility(View.VISIBLE);
         wizardPage=step;fields.removeAllViews();form.scrollTo(0,0);
         root.setBackgroundColor(0xff09090c);
@@ -617,10 +728,11 @@ public class Play extends Activity {
             status.setText("Chọn ngôn ngữ trước khi dịch");return;
         }
         if(!pairing&&provider.getSelectedItemPosition()!=0&&language.getSelectedItemPosition()!=5){
-            boolean anyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasDeepSeek(this)||CompatChat.hasOpenRouter(this);
+            boolean anyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasGroq(this);
             if(!anyKey){
-                boolean openAI=provider.getSelectedItemPosition()==2;
-                status.setText("Mở Cách dịch để thêm khóa "+(openAI?"OpenAI":"Gemini")+" hoặc chọn dịch trên máy.");
+                int pIdx=provider.getSelectedItemPosition();
+                String pName=pIdx==3?"Groq":pIdx==2?"OpenAI":"Gemini";
+                status.setText("Mở Cách dịch để thêm khóa "+pName+" hoặc chọn dịch trên máy.");
                 return;
             }
         }
@@ -1067,7 +1179,9 @@ public class Play extends Activity {
     void showVideo(int ticket,String ip,boolean ps5,byte[] key,int h,int fps,int rate){
         pad=new PadSettings(this);
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
-        playing=true;form.setVisibility(View.GONE);if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+        playing=true;form.setVisibility(View.GONE);
+        if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+        if(connectingOverlay!=null)connectingOverlay.setVisibility(View.GONE);
         applyOrientation();
         screen=new GameScreen(h*16/9,h);
         SurfaceView view=screen.video;
@@ -1088,11 +1202,14 @@ public class Play extends Activity {
             root.addView(screen,0,layout);
         }else root.addView(screen);
         int lang=language.getSelectedItemPosition();
-        boolean hasAnyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasDeepSeek(this)||CompatChat.hasOpenRouter(this);
-        boolean autoFromDashboard=(getIntent().getBooleanExtra("connectDashboard",false)||getIntent().getBooleanExtra("translate",false))&&hasAnyKey;
+        boolean hasAnyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasGroq(this);
+        boolean autoFromDashboard=(getIntent().getBooleanExtra("connectDashboard",false)||getIntent().getBooleanExtra("translate",false)||cleanLaunch)&&hasAnyKey;
         if(!ip.isEmpty()&&(provider.getSelectedItemPosition()!=0||autoFromDashboard)&&lang>0&&lang<5){
-            boolean preferOpenAI=provider.getSelectedItemPosition()==2||(!Gemini.has(this)&&OpenAI.has(this));
-            spoken=new Spoken(this,gameId(),preferOpenAI);
+            int pSel=provider.getSelectedItemPosition();
+            int mode=pSel==3?Spoken.MODE_GROQ:pSel==2?Spoken.MODE_OPENAI:pSel==1?Spoken.MODE_GEMINI
+                :(CompatChat.hasGroq(this)&&!Gemini.has(this)&&!OpenAI.has(this)?Spoken.MODE_GROQ
+                :!Gemini.has(this)&&OpenAI.has(this)?Spoken.MODE_OPENAI:Spoken.MODE_GEMINI);
+            spoken=new Spoken(this,gameId(),mode);
         }
         if(lang>0)live=new LiveText(this,view,screen.videoArea,lang,!ip.isEmpty()&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         if(translationBar!=null)return;
@@ -1123,7 +1240,10 @@ public class Play extends Activity {
 
         TextView exitBtn=glassCircle("✕",false,btnSz,d);
         exitBtn.setContentDescription("Kết thúc");
-        exitBtn.setOnClickListener(v->stopPlay());
+        exitBtn.setOnClickListener(v->{
+            stopPlay();
+            if(cleanLaunch)finish();
+        });
         topRow.addView(exitBtn,circleLp(btnSz,0,gap));
 
         final TextView padBtn=glassCircle("🎮",controls.getVisibility()==View.VISIBLE,btnSz,d);
@@ -1140,6 +1260,7 @@ public class Play extends Activity {
         String savedTitle=SettingsPanel.prefs(this).getString("title."+gameId(),"");
         String gameLabel=savedTitle.isEmpty()?(gameId().equals("default")?"Chọn game":gameId()):savedTitle;
         final TextView gamePill=new TextView(this);
+        liveGamePill=gamePill;
         gamePill.setText(gameLabel+"  ⌄");
         gamePill.setTextColor(0xfff4f2ed);gamePill.setTextSize(12);
         gamePill.setSingleLine(true);
@@ -1582,9 +1703,15 @@ public class Play extends Activity {
         if(wizardPage>0){
             form.setVisibility(View.VISIBLE);
             if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+            if(connectingOverlay!=null)connectingOverlay.setVisibility(View.GONE);
         }else{
             form.setVisibility(View.GONE);
-            if(modernPanel!=null)modernPanel.setVisibility(translationBar==null?View.VISIBLE:View.GONE);
+            if(cleanLaunch&&translationBar==null){
+                if(modernPanel!=null)modernPanel.setVisibility(View.GONE);
+                if(connectingOverlay!=null)connectingOverlay.setVisibility(View.VISIBLE);
+            }else if(modernPanel!=null){
+                modernPanel.setVisibility(translationBar==null?View.VISIBLE:View.GONE);
+            }
         }
         provider.setEnabled(true);start.setEnabled(true);pairButton.setEnabled(true);status.setText("Đã dừng");
     }
@@ -1633,7 +1760,7 @@ public class Play extends Activity {
             }
         }
     }
-    public void onBackPressed(){if(blackout!=null)toggleBlackout();else if(translationBar!=null&&editor==null)finish();else if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing)stopPlay();else super.onBackPressed();}
+    public void onBackPressed(){if(blackout!=null)toggleBlackout();else if(translationBar!=null&&editor==null)finish();else if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing){stopPlay();if(cleanLaunch)finish();}else super.onBackPressed();}
     protected void onStop(){super.onStop();if(android.os.Build.VERSION.SDK_INT<android.os.Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
     protected void onDestroy(){stopPlay();SettingsPanel.prefs(this).unregisterOnSharedPreferenceChangeListener(livePreferences);generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }

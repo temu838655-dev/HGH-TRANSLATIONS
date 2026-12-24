@@ -25,7 +25,31 @@ enum GameProfiles {
         UserDefaults.standard.dictionary(forKey:"hgh.cast."+id) as? [String:String]
             ?? catalogCast(id)
     }
-    static func nextVoice(_ index:Int) -> String {
+    private static let maleVoices = ["Minh Quân","Quang Sơn","Adam","Anh Khôi","Minh Đức","Mạnh Dũng","Phạm Tuyên","Thanh Bình","Xuân Vĩnh","Minh Triết","Thái Sơn","Đức Trí"]
+    private static let femaleVoices = ["Mai Anh","Ngọc Trân","Kim Thanh","Ngọc Huyền","Ngọc Linh","Quỳnh Anh","Trúc Ly","Đoan Trang","Mỹ Duyên","Thùy Dung","Thục Đoan"]
+    private static let femaleHints: Set<String> = [
+        "lucia","ellie","tess","melina","ranni","malenia","freya","yuna","aloy","lara","tifa","aerith","yuffie",
+        "ada","claire","jill","rebecca","ashley","grace","rose","mia","elena","chloe","nadine","sadie","abigail",
+        "mary","molly","karen","tilly","susan","ciri","yennefer","triss","keira","shani","ves","panam","judy",
+        "evelyn","alt","songbird","rogue","meredith","kassandra","eivor","naoe","bayonetta","jeanne","samus",
+        "zelda","midna","peach","daisy","rosalina","pauline","2b","a2","kaine","devola","popola","makoto","ann",
+        "futaba","haru","kasumi","yukari","mitsuru","aigis","chie","yukiko","rise","naoto","chun-li","cammy",
+        "juri","sakura","mai","kitana","mileena","sonya","jade","sindel","gwen","mj","selina","harley","kara",
+        "north","alice","max","rachel","amanda","senua","hornet","maelle","lune","sciel","hinako","atsu","eve",
+        "lily","clementine","cortana","kait","anya","jaina","sylvanas","mercy","tracer","kiriko","nami","robin"
+    ]
+    static func isLikelyFemale(_ name:String) -> Bool {
+        let clean = name.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+        if clean.isEmpty { return false }
+        if femaleHints.contains(clean) { return true }
+        let first = clean.split(whereSeparator:{ $0 == " " || $0 == "." || $0 == "_" || $0 == "-" }).first.map(String.init) ?? ""
+        return femaleHints.contains(first)
+    }
+    static func nextVoice(_ index:Int, for name:String = "") -> String {
+        if !name.isEmpty {
+            let pool = isLikelyFemale(name) ? femaleVoices : maleVoices
+            return pool[abs(index) % pool.count]
+        }
         let voice = DirectVoice.names[1 + index % (DirectVoice.names.count - 1)]
         return voice.components(separatedBy:" · ").last ?? "Minh Quân"
     }
@@ -36,8 +60,18 @@ enum GameProfiles {
         var seen = Set(cast.keys.map { $0.lowercased() })
         let featuredCast = featured.first { $0.id == id }?.cast ?? [:]
         let names = (GameArtwork.library[id]?.names ?? []) + featuredCast.keys.sorted()
+        var maleSlot = 0
+        var femaleSlot = 0
         for name in names where cast.count < 128 && seen.insert(name.lowercased()).inserted {
-            cast[name] = featuredCast[name] ?? nextVoice(cast.count)
+            if let preset = featuredCast[name] {
+                cast[name] = preset
+            } else if isLikelyFemale(name) {
+                cast[name] = femaleVoices[femaleSlot % femaleVoices.count]
+                femaleSlot += 1
+            } else {
+                cast[name] = maleVoices[maleSlot % maleVoices.count]
+                maleSlot += 1
+            }
         }
         return cast
     }
@@ -66,6 +100,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 @MainActor struct HGHSettings: View {
     let page: SettingsPage
     var embedded = false
+    var onPlayNow: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @StateObject private var live = Live()
     @AppStorage("hgh.narrate") private var narrate = false
@@ -145,7 +180,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     @ViewBuilder private func screen(_ item:SettingsPage) -> some View {
         if item == .catalog {
-            GamePicker(live: live)
+            GamePicker(live: live, onPlayNow: onPlayNow)
         } else {
             Form {
                 if [.translation,.profiles,.captions,.voice,.recognition].contains(item) {
@@ -189,7 +224,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     private var hub: some View {
         Group {
             Section {
-                row(.translation,"character.book.closed",engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy")
+                row(.translation,"character.book.closed",engine == "groq" ? "Groq · Siêu tốc" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy")
                 row(.voice,"waveform",String(format:"%.1f×",speed))
                 row(.captions,"captions.bubble")
                 row(.profiles,"gamecontroller",GameProfiles.title(game))
@@ -199,7 +234,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 row(.tv,"tv")
             }
             Section("HGH Translator") {
-                Text("Tìm game ngoại tuyến. Gemini dịch trực tiếp với khóa cá nhân.").font(.footnote).foregroundStyle(.secondary)
+                Text("Tìm game ngoại tuyến. Gemini, OpenAI và Groq dịch trực tiếp với khóa cá nhân.").font(.footnote).foregroundStyle(.secondary)
                 Link("Giấy phép dữ liệu Wikipedia",destination:URL(string:"https://creativecommons.org/licenses/by-sa/4.0/")!)
             }
         }
@@ -226,11 +261,14 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     Label("Dịch máy",systemImage:"iphone").tag("local")
                     Label("Google Gemini",systemImage:"sparkles").tag("gemini")
                     Label("OpenAI · PlayStation",systemImage:"character.bubble").tag("openai")
+                    Label("Groq · Siêu tốc",systemImage:"bolt.fill").tag("groq")
                 }.pickerStyle(.inline).labelsHidden()
-                Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. OpenAI áp dụng cho PlayStation. Có thể phát sinh phí dịch vụ.").font(.footnote).foregroundStyle(.secondary)
+                Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
                 if engine != "local" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...10) }
             }
-            if engine == "openai" {
+            if engine == "groq" {
+                PersonalGeminiSettings(configured:$live.groqKey, groq:true)
+            } else if engine == "openai" {
                 PersonalGeminiSettings(configured:$live.openAIKey,openAI:true)
             } else if engine == "gemini" {
                 PersonalGeminiSettings(configured:$live.personalKey)

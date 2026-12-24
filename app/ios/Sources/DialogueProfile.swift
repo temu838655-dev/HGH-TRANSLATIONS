@@ -111,6 +111,10 @@ struct CharacterTimbre: Codable {
             if let speaker = names.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }) {
                 return (result?.body ?? translation, all(game)[speaker] ?? Self(), GameProfiles.cast(game)[speaker])
             }
+            let h = abs(label.lowercased().unicodeScalars.reduce(5381) { (($0 << 5) &+ $0) &+ Int($1.value) })
+            let female = GameProfiles.isLikelyFemale(label)
+            let spread = female ? [1.06, 1.10, 1.14, 1.08, 1.12] : [0.86, 0.91, 0.95, 0.89, 0.98]
+            return (result?.body ?? translation, Self(identifier:"", pitch:spread[h % spread.count]), GameProfiles.nextVoice(h, for: label))
         }
         return (translation, Self(),nil)
     }
