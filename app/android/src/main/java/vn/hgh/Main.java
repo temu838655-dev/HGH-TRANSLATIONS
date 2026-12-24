@@ -262,6 +262,7 @@ public class Main extends Activity {
         tile(games,"profile","Hồ sơ game",true,v->SettingsPanel.show(this,"profiles")).setText("Tuỳ chỉnh");
         add(page,card("image","Dịch phụ đề từ ảnh hoặc văn bản",null,false,
                 v->startActivity(new Intent(this,Subtitles.class))),-1,-2,0,10);
+        AppUpdater.checkIfDue(this);
     }
     private void openPlay(boolean catalog){
         if(!catalog&&!host.isEmpty())prefs.edit().putString("connect.host",host).apply();
