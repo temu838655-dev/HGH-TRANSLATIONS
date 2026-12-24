@@ -306,6 +306,11 @@ public class Play extends Activity {
             }
         }
         bitrate=field("Bitrate kb/s · để trống để tự chọn");bitrate.setInputType(2);
+        if(getIntent().getBooleanExtra("connectDashboard",false)){
+            int[] kbpsMap={0,3000,6000,10000,15000};
+            int bIdx=SettingsPanel.prefs(this).getInt("connect.bitrate",0);
+            if(bIdx>0&&bIdx<kbpsMap.length)bitrate.setText(String.valueOf(kbpsMap[bIdx]));
+        }
         language=pick("Tắt dịch trực tiếp","Nguồn · Anh","Nguồn · Nhật","Nguồn · Trung","Nguồn · Hàn","Đọc Vietsub");
         band=pick("Phụ đề dưới","Phụ đề giữa","Phụ đề trên");
         bilingual=new CheckBox(this);bilingual.setText("Phụ đề OCR song ngữ");fields.addView(bilingual);
@@ -1092,6 +1097,8 @@ public class Play extends Activity {
         if(lang>0)live=new LiveText(this,view,screen.videoArea,lang,!ip.isEmpty()&&voice.isChecked(),new int[]{70,38,5}[band.getSelectedItemPosition()]);
         if(translationBar!=null)return;
         GoldPad controls=screen.controls;
+        int padAlphaPct=SettingsPanel.prefs(this).getInt("connect.padAlpha",55);
+        controls.setAlpha(Math.max(0.15f,Math.min(1f,padAlphaPct/100f)));
         final float d=getResources().getDisplayMetrics().density;
         final int btnSz=Math.round(38*d);
         final int gap=Math.round(6*d);

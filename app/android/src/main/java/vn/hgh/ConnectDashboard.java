@@ -171,35 +171,6 @@ public final class ConnectDashboard extends Activity {
    wan.addTextChangedListener(new SimpleWatcher(s->pref.edit().putString("connect.wan",s).apply()));
    vpn.addTextChangedListener(new SimpleWatcher(s->pref.edit().putString("connect.vpn",s).apply()));
   }
-  View div=new View(this);div.setBackgroundColor(0x22ffffff);
-  LinearLayout.LayoutParams dvp=new LinearLayout.LayoutParams(-1,Math.max(1,dp(.75f)));dvp.topMargin=dp(10);
-  location.addView(div,dvp);
-  LinearLayout playerRow=row();playerRow.setPadding(dp(2),dp(10),dp(2),dp(2));
-  TextView pLabel=text("Người chơi",14,MUTED,false);
-  playerRow.addView(pLabel,new LinearLayout.LayoutParams(0,-2,1));
-  int curPlayer=Math.max(1,Math.min(4,pref.getInt("connect.player",1)));
-  TextView pValue=text("Người chơi "+curPlayer+"  ▾",14,GOLD_LIGHT,true);
-  pValue.setPadding(dp(10),dp(6),dp(10),dp(6));
-  pValue.setOnClickListener(v->{
-   String[] items={"Người chơi 1","Người chơi 2","Người chơi 3","Người chơi 4"};
-   new AlertDialog.Builder(this).setTitle("Chọn người chơi").setItems(items,(d,i)->{
-    pref.edit().putInt("connect.player",i+1).apply();
-    pValue.setText("Người chơi "+(i+1)+"  ▾");
-   }).show();
-  });
-  playerRow.addView(pValue);
-  TextView pAdd=text("+",18,INK,true);pAdd.setGravity(Gravity.CENTER);
-  pAdd.setBackground(panel(true,false,16));
-  pAdd.setOnClickListener(v->{
-   int next=Math.min(4,pref.getInt("connect.player",1)+1);
-   if(next==pref.getInt("connect.player",1))next=1;
-   pref.edit().putInt("connect.player",next).apply();
-   pValue.setText("Người chơi "+next+"  ▾");
-   Toast.makeText(this,"Đã chuyển sang Người chơi "+next,Toast.LENGTH_SHORT).show();
-  });
-  LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(dp(30),dp(30));ap.leftMargin=dp(8);
-  playerRow.addView(pAdd,ap);
-  location.addView(playerRow);
   add(content,location,14);
 
   LinearLayout detailWrap=column();
@@ -227,8 +198,6 @@ public final class ConnectDashboard extends Activity {
   option(picture,"Tốc độ hình","connect.fps",new String[]{"Mặc định · 30 FPS","30 FPS","60 FPS"});
   option(picture,"Tốc độ mạng","connect.bitrate",new String[]{"Tự động","Thấp · 3 Mbps","Vừa · 6 Mbps","Cao · 10 Mbps","Rất cao · 15 Mbps"});
   option(picture,"Độ sáng","connect.brightness",new String[]{"Gốc","Sáng nhẹ","Sáng hơn","Dịu mắt"});
-  option(picture,"Làm nét hình","connect.sharpen",new String[]{"Tắt","Nhẹ","Mạnh"});
-  option(picture,"Hiển thị (Upscale)","connect.upscale",new String[]{"Gốc (tối đa 1080p)","2K (nâng nét)","4K (nâng nét)"});
   Switch shadowBoost=new Switch(this);shadowBoost.setText("Tăng sáng cảnh tối (rõ góc tối)");shadowBoost.setTextColor(WHITE);shadowBoost.setTextSize(14);
   shadowBoost.setMinHeight(dp(46));shadowBoost.setChecked(pref.getBoolean("connect.shadowBoost",false));
   shadowBoost.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.shadowBoost",on).apply());
@@ -237,24 +206,15 @@ public final class ConnectDashboard extends Activity {
   autoWake.setMinHeight(dp(46));autoWake.setChecked(pref.getBoolean("connect.autoWake",true));
   autoWake.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.autoWake",on).apply());
   add(picture,autoWake,4);
-  Switch hw=new Switch(this);hw.setText("Giải mã phần cứng");hw.setTextColor(WHITE);hw.setTextSize(14);
-  hw.setMinHeight(dp(46));hw.setChecked(pref.getBoolean("connect.hwDecode",true));
-  hw.setOnCheckedChangeListener((v,on)->pref.edit().putBoolean("connect.hwDecode",on).apply());
-  add(picture,hw,6);
-  add(picture,text("Remote Play PS5 phát gốc tối đa 1080p; chọn 2K/4K giúp tối ưu hiển thị và tăng độ nét. Chơi qua 5G cần mở port router (UDP 9295–9305, 9302) hoặc dùng VPN riêng (Tailscale).",12,MUTED,false),6);
+  add(picture,text("Remote Play PS5 phát gốc tối đa 1080p. Chơi qua 5G cần mở port router (UDP 9295–9305, 9302) hoặc dùng VPN riêng (Tailscale).",12,MUTED,false),6);
   add(detailWrap,picture,10);
 
   // Sub-card: Tay cầm
   LinearLayout pad=section("Tay cầm");
-  option(pad,"Độ rung","connect.vibration",new String[]{"Tắt","Nhẹ","Thường","Mạnh"});
   add(pad,action("Gán phím  ·  Tùy chỉnh  ›",()->{
    String gId=pref.getString("game","default");
    new PadSettings(this,gId).edit(this,gId);
   }),8);
-  String[] layoutNames={"Mặc định","Gọn hai bên","Ngón cái cao"};
-  String curLayoutName=layoutNames[Math.max(0,Math.min(layoutNames.length-1,pref.getInt("connect.padLayout",0)))];
-  add(pad,action("Bố cục nút ảo  ·  "+curLayoutName+"  ›",this::showPadLayout),8);
-  option(pad,"Cỡ nút ảo","connect.padSize",new String[]{"Nhỏ","Vừa","Lớn"});
   LinearLayout alphaRow=row();
   TextView alphaLbl=text("Độ rõ nút ảo",14,WHITE,false);
   int curAlpha=pref.getInt("connect.padAlpha",55);
@@ -444,6 +404,11 @@ public final class ConnectDashboard extends Activity {
    p.setColor(0xfff3dfb6);
    c.drawCircle(cx,cy,Math.max(3f,maxR*0.24f),p);
   }
+ }
+ @Override protected void onDestroy(){
+  if(activeDialog!=null&&activeDialog.isShowing())activeDialog.dismiss();
+  activeDialog=null;
+  super.onDestroy();
  }
  private static final class AmbientEmbers extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);

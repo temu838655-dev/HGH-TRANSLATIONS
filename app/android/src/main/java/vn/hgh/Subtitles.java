@@ -76,8 +76,8 @@ public class Subtitles extends Activity {
         button("Đọc bản dịch",()->{
             if(!ready){notice.setText("Cần cài giọng tiếng Việt");return;}
             if(output.length()==0){notice.setText("Hãy dịch câu trước");return;}
-            voice.setSpeechRate(.5f+rate.getProgress()/100f);
-            if(CharacterSpeech.speak(this,voice,output.getText().toString(),source.getText().toString(),"vi")<0)notice.setText("Không phát được âm thanh");
+            float r=.5f+rate.getProgress()/100f;
+            if(CharacterSpeech.speak(this,voice,output.getText().toString(),source.getText().toString(),"vi",r)<0)notice.setText("Không phát được âm thanh");
         });
         button("Dừng đọc",()->{generation++;stopAudio();});
     }

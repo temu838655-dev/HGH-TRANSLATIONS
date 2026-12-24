@@ -292,14 +292,15 @@ public final class XboxCaptions extends Service {
         if(!Settings.canDrawOverlays(this)){stopSelf();return;}
         recognizer.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
             if(closed||reader!=frames){busy.set(false);return;}
-            String line=task.isSuccessful()?task.getResult().getText().trim():"";
+            String raw=task.isSuccessful()?task.getResult().getText().trim():"";
+            String line=TextDedupe.filterHudLines(raw);
             if(line.isEmpty()||line.length()>900){
-                if(++misses>=2){caption.setText("");previous="";if(speaker!=null)speaker.stop();}
+                if(++misses>=2){caption.setText("");previous="";TvSender.clearCaption();if(speaker!=null)speaker.stop();}
                 busy.set(false);
                 return;
             }
             misses=0;
-            if(line.equals(previous)){busy.set(false);return;}
+            if(TextDedupe.sameSubtitle(line,previous)){busy.set(false);return;}
             if(!direct){local(reader,line);return;}
             // Keep draining the display buffer while a single text request is in flight.
             network.execute(()->{

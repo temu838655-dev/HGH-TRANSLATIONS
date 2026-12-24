@@ -785,8 +785,7 @@ final class SettingsPanel {
             int pos=installed.getSelectedItemPosition();
             if(!available.isEmpty())preview.setVoice(available.get(pos>0?pos-1:voices.getSelectedItemPosition()%available.size()));
             preview.setPitch((pitch.getProgress()+70)/100f);
-            CharacterSpeech.chooseLocal(owner,preview);
-                preview.setSpeechRate(p.getFloat("speed",1f));
+            preview.setSpeechRate(p.getFloat("speed",1f));
             preview.speak("Tôi là "+actor.getText()+". Đi cùng tôi nhé!",TextToSpeech.QUEUE_FLUSH,CharacterSpeech.params(owner),"cast");
         });
         action("Lưu giọng",()->{

@@ -173,14 +173,22 @@ final class WebTranslate {
                 try{return Gemini.translate(context,line,game,style);}
                 catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
             }
-            return null;
+        }else{
+            if(hasGemini){
+                try{return Gemini.translate(context,line,game,style);}
+                catch(Exception e){lastError=GeminiKeys.shortError(e);}
+            }
+            if(hasOpenAI){
+                try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
+                catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
+            }
         }
-        if(hasGemini){
-            try{return Gemini.translate(context,line,game,style);}
-            catch(Exception e){lastError=GeminiKeys.shortError(e);}
+        if(CompatChat.hasDeepSeek(context)){
+            try{return CompatChat.translateDeepSeek(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
+            catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
         }
-        if(hasOpenAI){
-            try{return OpenAI.translate(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
+        if(CompatChat.hasOpenRouter(context)){
+            try{return CompatChat.translateOpenRouter(context,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");}
             catch(Exception e){if(lastError.isEmpty())lastError=GeminiKeys.shortError(e);}
         }
         return null;
@@ -193,9 +201,9 @@ final class WebTranslate {
         SharedPreferences prefs=SettingsPanel.prefs(context);
         boolean hasGemini=Gemini.has(context);
         boolean hasOpenAI=OpenAI.has(context);
-        boolean hasAI=hasGemini||hasOpenAI;
+        boolean hasAI=hasGemini||hasOpenAI||CompatChat.hasDeepSeek(context)||CompatChat.hasOpenRouter(context);
         boolean preferOpenAI=prefs.getBoolean("openAI",false);
-        String label=preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":"OpenAI";
+        String label=preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasOpenAI?"OpenAI":CompatChat.hasDeepSeek(context)?"DeepSeek":"OpenRouter";
         String cacheKey=(ai||hasAI?"ai:":"ml:")+activeModelLang+":"+line;
         String game=prefs.getString("game","default");
         String style=prefs.getString("style."+game,"natural");

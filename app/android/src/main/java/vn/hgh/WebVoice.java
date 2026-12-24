@@ -54,10 +54,10 @@ final class WebVoice {
                 return;
             }
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-                @Override public void onStart(String id){ui.post(()->{if(!closed)quiet.on(true);});}
-                @Override public void onDone(String id){ui.post(()->{if(!closed)quiet.on(false);});}
-                @Override public void onError(String id){ui.post(()->{if(!closed)quiet.on(false);});}
-                @Override public void onStop(String id,boolean interrupted){ui.post(()->{if(!closed)quiet.on(false);});}
+                @Override public void onStart(String id){ui.post(()->{if(!closed&&("web-"+utterance).equals(id))quiet.on(true);});}
+                @Override public void onDone(String id){ui.post(()->{if(!closed&&("web-"+utterance).equals(id))quiet.on(false);});}
+                @Override public void onError(String id){ui.post(()->{if(!closed&&("web-"+utterance).equals(id))quiet.on(false);});}
+                @Override public void onStop(String id,boolean interrupted){ui.post(()->{if(!closed&&("web-"+utterance).equals(id))quiet.on(false);});}
             });
         }));
     }
@@ -159,7 +159,7 @@ final class WebVoice {
 
     private void local(String text,String original){
         if(!ready||closed)return;
-        CharacterSpeech.speak(context,tts,text,original,"web",rate());
+        CharacterSpeech.speak(context,tts,text,original,"web-"+utterance,rate());
     }
 
     private void play(byte[] wav,int ticket,float volumeMul,float pitchMul,Runnable fallback){
