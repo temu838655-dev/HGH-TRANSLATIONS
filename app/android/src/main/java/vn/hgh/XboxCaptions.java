@@ -77,6 +77,7 @@ public final class XboxCaptions extends Service {
             promote();
             game=prefs.getString("game","default");
             style=prefs.getString("style."+game,"natural");
+            GameDatabase.preload(this,game);
             voiceEnabled=prefs.getBoolean("narration",false)||prefs.getBoolean("voice",true);
             speaker=new WebVoice(this,new WebVoice.Quiet(){
                 @Override public void on(boolean quiet){}
@@ -302,6 +303,17 @@ public final class XboxCaptions extends Service {
             }
             misses=0;
             if(TextDedupe.sameSubtitle(line,previous)){busy.set(false);return;}
+            if(GameDatabase.isEnabled(this)){
+                GameDatabase.LookupResult dbHit=GameDatabase.lookup(this,game,line);
+                if(dbHit.fullHit){
+                    previous=line;
+                    caption.setText(dbHit.text);
+                    TvSender.send(this,dbHit.text);
+                    if(voiceEnabled&&speaker!=null)speaker.say(dbHit.text,line);
+                    busy.set(false);
+                    return;
+                }
+            }
             if(!direct){local(reader,line);return;}
             // Keep draining the display buffer while a single text request is in flight.
             network.execute(()->{
@@ -315,17 +327,18 @@ public final class XboxCaptions extends Service {
                     String text=null;
                     for(int mode:order){
                         if(mode==0&&Gemini.has(ctx)){
-                            try{text=Gemini.translate(ctx,line,game,style);if(text!=null&&!text.trim().isEmpty())break;}
+                            try{GameDatabase.recordAiCall();text=Gemini.translate(ctx,line,game,style);if(text!=null&&!text.trim().isEmpty())break;}
                             catch(Exception ignored){}
                         }else if(mode==1&&OpenAI.has(ctx)){
-                            try{text=OpenAI.translate(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
+                            try{GameDatabase.recordAiCall();text=OpenAI.translate(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
                             catch(Exception ignored){}
                         }else if(mode==2&&CompatChat.hasGroq(ctx)){
-                            try{text=CompatChat.translateGroq(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
+                            try{GameDatabase.recordAiCall();text=CompatChat.translateGroq(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
                             catch(Exception ignored){}
                         }
                     }
                     if(text==null||text.trim().isEmpty())throw new java.io.IOException();
+                    GameDatabase.learn(ctx,game,line,text);
                     final String finalText=text;
                     main.post(()->{
                         if(!closed&&reader==frames){

@@ -1568,6 +1568,9 @@ public class Play extends Activity {
         });
         menu.add("Phụ đề trên TV").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"tv");return true;});
         menu.add("Kiểu chữ và viền…").setOnMenuItemClickListener(v->{SettingsPanel.show(this,"captions");return true;});
+        GameDatabase.Stats dbStats=GameDatabase.stats(this,gameId());
+        menu.add("Dữ liệu game · "+dbStats.sessionDbHits+" câu 0 token / "+dbStats.sessionAiCalls+" AI")
+            .setOnMenuItemClickListener(v->{SettingsPanel.show(this,"profiles");return true;});
         for(int size:new int[]{14,18,22,26}){
             menu.add("Cỡ chữ · "+size).setOnMenuItemClickListener(v->{SettingsPanel.prefs(this).edit().putInt("size",Math.round(size*100f/17)).apply();return true;});
         }

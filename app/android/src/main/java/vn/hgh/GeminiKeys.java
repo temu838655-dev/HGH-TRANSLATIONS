@@ -22,7 +22,7 @@ final class GeminiKeys {
     static final int MAX=8;
     private final String alias;
     private final SharedPreferences prefs;
-    private static GeminiKeys shared,openAIKeys,elevenKeys,groqKeys;
+    private static GeminiKeys shared,openAIKeys,elevenKeys,groqKeys,githubKeys;
     static synchronized GeminiKeys openAI(Context c){
         if(openAIKeys==null)openAIKeys=new GeminiKeys(c.getApplicationContext(),"hgh.openai.personal.v1");
         return openAIKeys;
@@ -34,6 +34,10 @@ final class GeminiKeys {
     static synchronized GeminiKeys groq(Context c){
         if(groqKeys==null)groqKeys=new GeminiKeys(c.getApplicationContext(),"hgh.groq.personal.v1");
         return groqKeys;
+    }
+    static synchronized GeminiKeys github(Context c){
+        if(githubKeys==null)githubKeys=new GeminiKeys(c.getApplicationContext(),"hgh.github.sync.v1");
+        return githubKeys;
     }
     static synchronized GeminiKeys get(Context c){
         if(shared==null)shared=new GeminiKeys(c.getApplicationContext(),"hgh.gemini.personal.v1");

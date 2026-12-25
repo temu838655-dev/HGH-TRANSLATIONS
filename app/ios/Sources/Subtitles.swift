@@ -90,14 +90,24 @@ struct Subtitles: View {
         request = nil
         remoteID = id
         target = ""
+        let game = UserDefaults.standard.string(forKey:"hgh.game") ?? "default"
+        if GameDictionary.isEnabled {
+            let hit = GameDictionary.shared.lookup(game: game, text: source)
+            if hit.fullHit {
+                target = hit.text
+                message = "Từ điển game · 0 token AI"
+                return
+            }
+        }
         let label = activeProviderLabel
         message = "Đang dịch với \(label)…"
         do {
-            let game = UserDefaults.standard.string(forKey:"hgh.game") ?? "default"
+            GameDictionary.shared.recordAICall()
             let text = try await PersonalGemini.translate(source, source:language, game:game, openAI:engine == "openai", groq:engine == "groq")
             guard remoteID == id else { return }
+            GameDictionary.shared.learn(game: game, source: source, translation: text)
             target = text
-            message = "Bản dịch từ \(label)"
+            message = "Bản dịch từ \(label) (đã lưu vào dữ liệu game)"
         } catch {
             guard remoteID == id else { return }
             local()
@@ -167,10 +177,21 @@ struct Subtitles: View {
         if language == "vi" {
             target = source
             message = "Phụ đề tiếng Việt"
-        } else if #available(iOS 18.0, *) {
-            message = "Đang chuẩn bị mô hình và dịch…"
-            request = UUID()
-        } else { message = "Dịch trên thiết bị cần iOS 18 trở lên." }
+        } else {
+            let game = UserDefaults.standard.string(forKey:"hgh.game") ?? "default"
+            if GameDictionary.isEnabled {
+                let hit = GameDictionary.shared.lookup(game: game, text: source)
+                if hit.fullHit {
+                    target = hit.text
+                    message = "Từ điển game · 0 token AI"
+                    return
+                }
+            }
+            if #available(iOS 18.0, *) {
+                message = "Đang chuẩn bị mô hình và dịch…"
+                request = UUID()
+            } else { message = "Dịch trên thiết bị cần iOS 18 trở lên." }
+        }
     }
 }
 

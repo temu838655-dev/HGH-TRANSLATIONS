@@ -11,6 +11,7 @@ final class Spoken {
     void changeGame(String id){
         seq++;pending=null;recent.clear();cache.evictAll();
         game=id;style=SettingsPanel.prefs(owner).getString("style."+id,"natural");
+        GameDatabase.preload(owner,id);
     }
     private String pending;
     private String lastSubmitted="";
@@ -36,6 +37,7 @@ final class Spoken {
         this.game=game;
         contextSize=Math.max(0,Math.min(10,SettingsPanel.prefs(owner).getInt("context",4)));
         style=SettingsPanel.prefs(owner).getString("style."+game,"natural");
+        GameDatabase.preload(owner,game);
     }
     void submit(String line,LiveText output){
         target=output;
@@ -68,8 +70,10 @@ final class Spoken {
             :new int[]{MODE_GEMINI,MODE_GROQ,MODE_OPENAI};
         for(int mode:order){
             if(!hasProvider(ctx,mode))continue;
-            try{return callProvider(ctx,mode,line,game,style,history);}
-            catch(Exception e){if(first==null)first=e;}
+            try{
+                GameDatabase.recordAiCall();
+                return callProvider(ctx,mode,line,game,style,history);
+            }catch(Exception e){if(first==null)first=e;}
         }
         throw first!=null?first:new java.io.IOException("Chưa có khóa AI nào");
     }
@@ -87,6 +91,17 @@ final class Spoken {
         java.util.List<String> key=new java.util.ArrayList<>(history);
         key.add(game);key.add(style);key.add(promptNote);
         key.add(providerMode==MODE_GROQ?CompatChat.selectedGroqModel(owner):providerMode==MODE_OPENAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
+        final boolean useGameDb="Tiếng Việt".equals(destination)&&GameDatabase.isEnabled(owner);
+        GameDatabase.LookupResult fastDb=null;
+        if(useGameDb&&GameDatabase.isLoaded(game)){
+            fastDb=GameDatabase.lookup(owner,game,line);
+            if(fastDb.fullHit){
+                pending=null;
+                lastSubmitted=line;
+                display(line,fastDb.text);
+                return;
+            }
+        }
         String cached=cache.get(key);
         if(cached==null){
             cached=TranslationCache.get(owner,game,destination,cacheStyle,line);
@@ -115,12 +130,37 @@ final class Spoken {
         lastSubmitted=line;
         active++;
         nextAllowedAt=nowMono+450L;
+        final GameDatabase.LookupResult precheckedDb=fastDb;
         pool.execute(()->{
-            String result;
+            String result=null;
             String errHint=null;
             long waitMs=0;
-            try{result=translateWithFallback(line,game,style,history);}
-            catch(Exception e){
+            boolean fromDbOnly=false;
+            try{
+                GameDatabase.LookupResult db=precheckedDb;
+                if(useGameDb&&db==null){
+                    db=GameDatabase.lookup(owner,game,line);
+                }
+                if(db!=null&&db.fullHit){
+                    result=db.text;
+                    fromDbOnly=true;
+                }else if(db!=null&&db.partialHit){
+                    String missingBlock=db.missingTextForAi();
+                    String aiMissing=translateWithFallback(missingBlock,game,style,history);
+                    String merged=db.mergeAiLines(aiMissing);
+                    if(merged!=null){
+                        result=merged;
+                        String[] aiParts=aiMissing.split("\\r?\\n");
+                        for(int i=0;i<db.missingIndices.length&&i<aiParts.length;i++){
+                            GameDatabase.learn(owner,game,db.originalLines[db.missingIndices[i]],aiParts[i].trim());
+                        }
+                    }else{
+                        result=translateWithFallback(line,game,style,history);
+                    }
+                }else{
+                    result=translateWithFallback(line,game,style,history);
+                }
+            }catch(Exception e){
                 result=null;
                 errHint=GeminiKeys.shortError(e);
                 if(e instanceof GeminiKeys.Refusal){
@@ -131,19 +171,24 @@ final class Spoken {
                     waitMs=6000L;
                 }
             }
-            if(result!=null){
+            if(result!=null&&!fromDbOnly){
                 TranslationCache.put(owner,game,destination,cacheStyle,line,result);
+                if("Tiếng Việt".equals(destination)){
+                    GameDatabase.learn(owner,game,line,result);
+                }
             }
             String text=result;
             String errorText=errHint;
             long backoff=waitMs;
+            final boolean wasDbHit=fromDbOnly;
             owner.runOnUiThread(()->{
                 active=Math.max(0,active-1);
-                if(backoff>0)nextAllowedAt=android.os.SystemClock.elapsedRealtime()+backoff;
+                if(wasDbHit)nextAllowedAt=0;
+                else if(backoff>0)nextAllowedAt=android.os.SystemClock.elapsedRealtime()+backoff;
                 if(closed)return;
                 if(current==seq){
                     if(text!=null){
-                        cache.put(key,text);
+                        if(!wasDbHit)cache.put(key,text);
                         display(line,text);
                     }else{
                         lastSubmitted="";

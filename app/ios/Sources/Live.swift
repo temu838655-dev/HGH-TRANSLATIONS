@@ -79,6 +79,7 @@ import Translation
             if oldValue != game {
                 resetScan()
                 recent.removeAll(); answers.removeAll(); order.removeAll()
+                GameDictionary.shared.preload(game: game)
             }
         }
     }
@@ -114,6 +115,7 @@ import Translation
             band = 5
         }
         game = d.string(forKey:"hgh.game") ?? "default"
+        GameDictionary.shared.preload(game: game)
         let narrate = d.bool(forKey:"hgh.narrate")
         let engine = d.string(forKey:"hgh.engine") ?? "local"
         useGroq = engine == "groq"
@@ -284,12 +286,23 @@ import Translation
         previous = line
         pending = ""
         if hold == 0 { text = "" }
+        if source != "vi" && destination == "Tiếng Việt" && GameDictionary.isEnabled {
+            let dbHit = GameDictionary.shared.lookup(game: game, text: line)
+            if dbHit.fullHit {
+                publish(dbHit.text)
+                return
+            }
+            if sendText && (personalKey || openAIKey || groqKey) {
+                direct(line, partial: dbHit.partialHit ? dbHit : nil)
+                return
+            }
+        }
         if sendText && (personalKey || openAIKey || groqKey) {
-            if source == "vi" { publish(line) } else { direct(line) }
+            if source == "vi" { publish(line) } else { direct(line, partial: nil) }
         }
         else { translateLocally(line) }
     }
-    private func direct(_ line: String) {
+    private func direct(_ line: String, partial: GameDictionary.LookupResult? = nil) {
         request?.cancel()
         seq += 1
         let id = seq
@@ -308,11 +321,30 @@ import Translation
                     answer = stored
                 } else {
                     try await Task.sleep(nanoseconds: 20_000_000)
-                    answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
+                    if let p = partial, p.partialHit {
+                        GameDictionary.shared.recordAICall()
+                        let missingAI = try await PersonalGemini.translate(p.missingTextForAI, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
+                        if let merged = p.mergeAILines(missingAI) {
+                            answer = merged
+                            let aiParts = missingAI.components(separatedBy: .newlines)
+                            for (i, idx) in p.missingIndices.enumerated() where i < aiParts.count {
+                                GameDictionary.shared.learn(game: game, source: p.originalLines[idx], translation: aiParts[i])
+                            }
+                        } else {
+                            GameDictionary.shared.recordAICall()
+                            answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
+                        }
+                    } else {
+                        GameDictionary.shared.recordAICall()
+                        answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
+                    }
                     guard id == seq, tag == epoch, !Task.isCancelled else { return }
                     if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
                     answers[key] = answer
                     order.append(key)
+                    if destination == "Tiếng Việt" {
+                        GameDictionary.shared.learn(game: game, source: line, translation: answer)
+                    }
                 }
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }
                 recent.append(String(answer.prefix(200)))

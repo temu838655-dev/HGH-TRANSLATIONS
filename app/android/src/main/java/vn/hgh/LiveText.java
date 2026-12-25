@@ -317,6 +317,7 @@ final class LiveText implements Runnable {
         holdMillis=settings.getBoolean("hold",true)?settings.getInt("seconds",4)*1000:0;
         activity=owner;view=surface;
         cloud=owner.spoken;
+        GameDatabase.preload(owner,owner.gameId());
         bilingual=owner.bilingual.isChecked();
         overlay=new CaptionView(owner);
         overlay.setTag("captions");
@@ -448,6 +449,10 @@ final class LiveText implements Runnable {
                 previous=line;
                 if(cloud!=null){cloud.submit(line,this);next();return;}
                 if(translator==null){show(line);return;}
+                if(GameDatabase.isEnabled(activity)){
+                    GameDatabase.LookupResult dbHit=GameDatabase.lookup(activity,activity.gameId(),line);
+                    if(dbHit.fullHit){show(dbHit.text);return;}
+                }
                 translator.translate(line).addOnCompleteListener(t->{
                     if(closed)return;
                     if(snapshot!=revision){next();return;}

@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.util.LruCache;
 import android.view.Gravity;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -22,40 +24,63 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
-/** Bound work and pixel memory even during a fast scroll through a large list. */
+/** Smooth, high-clarity poster cover with bounded memory cache and soft fade-in. */
 final class CatalogCover extends FrameLayout {
     private static final ThreadPoolExecutor workers=new ThreadPoolExecutor(
-        3,3,20,TimeUnit.SECONDS,new ArrayBlockingQueue<>(20),new ThreadPoolExecutor.DiscardOldestPolicy());
+        3,3,20,TimeUnit.SECONDS,new ArrayBlockingQueue<>(24),new ThreadPoolExecutor.DiscardOldestPolicy());
     // Offline covers must not wait behind network retries on a weak connection.
     private static final ThreadPoolExecutor offline=new ThreadPoolExecutor(
-        1,1,20,TimeUnit.SECONDS,new ArrayBlockingQueue<>(20),new ThreadPoolExecutor.DiscardOldestPolicy());
-    private static final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(8*1024*1024){
+        2,2,20,TimeUnit.SECONDS,new ArrayBlockingQueue<>(24),new ThreadPoolExecutor.DiscardOldestPolicy());
+    private static final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(18*1024*1024){
         protected int sizeOf(String key,Bitmap value){return value.getAllocationByteCount();}
     };
+    private static final DecelerateInterpolator SMOOTH=new DecelerateInterpolator(1.6f);
     private final ImageView image;
+    private final View sheen;
     private final TextView initials;
     private volatile String key;
     private String description;
 
     CatalogCover(Context context){
         super(context);
+        float d=context.getResources().getDisplayMetrics().density;
         initials=new TextView(context);
-        initials.setTextColor(0xffffe5b5);
-        initials.setTextSize(21);
-        initials.setTypeface(Typeface.DEFAULT_BOLD);
+        initials.setTextColor(0xfff5dfb2);
+        initials.setTextSize(26);
+        initials.setLetterSpacing(0.06f);
+        initials.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         initials.setGravity(Gravity.CENTER);
         addView(initials,new LayoutParams(-1,-1));
+
         image=new ImageView(context);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         addView(image,new LayoutParams(-1,-1));
+
+        // Soft ambient top sheen + subtle bottom vignette + hairline gold glass border
+        sheen=new View(context);
+        GradientDrawable glass=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x22ffffff,0x00000000,0x00000000,0x4409080c});
+        glass.setCornerRadius(16*d);
+        glass.setStroke(Math.max(1,Math.round(0.9f*d)),0x38f2d8a2);
+        sheen.setBackground(glass);
+        addView(sheen,new LayoutParams(-1,-1));
+
         setClipToOutline(true);
+        setElevation(6*d);
     }
     void bind(String title,JSONObject entry){
-        int[] palette={0xff2f5863,0xff803e35,0xff513e68,0xff806031,0xff304b71};
-        GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{palette[Math.floorMod(title.hashCode(),palette.length)],0xff171520});
+        int[][] palettes={
+            {0xff284654,0xff131922},
+            {0xff5e2f2d,0xff1a1216},
+            {0xff3f2e59,0xff151220},
+            {0xff604726,0xff191410},
+            {0xff253b5e,0xff101622},
+            {0xff244c44,0xff101c1a}
+        };
+        int[] pair=palettes[Math.floorMod(title.hashCode(),palettes.length)];
+        GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,pair);
         float density=getResources().getDisplayMetrics().density;
-        background.setCornerRadius(9*density);
+        background.setCornerRadius(16*density);
         setBackground(background);
         StringBuilder letters=new StringBuilder();
         for(String word:title.split("\\s+")){
@@ -64,6 +89,8 @@ final class CatalogCover extends FrameLayout {
         }
         initials.setText(letters);
         initials.setVisibility(VISIBLE);
+        image.animate().cancel();
+        image.setAlpha(1f);
         image.setImageDrawable(null);
         image.setContentDescription(null);
         description="Ảnh bìa "+title;
@@ -74,7 +101,7 @@ final class CatalogCover extends FrameLayout {
         if(target.isEmpty())return;
         key=target;
         Bitmap hit=cache.get(target);
-        if(hit!=null){show(hit);return;}
+        if(hit!=null){show(hit,false);return;}
         WeakReference<CatalogCover> ref=new WeakReference<>(this);
         Context app=getContext().getApplicationContext();
         (file.isEmpty()?workers:offline).execute(()->{
@@ -88,13 +115,20 @@ final class CatalogCover extends FrameLayout {
             }
             Bitmap result=loaded;
             CatalogCover after=ref.get();
-            if(after!=null)after.post(()->{if(target.equals(after.key))after.show(result);});
+            if(after!=null)after.post(()->{if(target.equals(after.key))after.show(result,true);});
         });
     }
-    private void show(Bitmap bitmap){
+    private void show(Bitmap bitmap,boolean animate){
         initials.setVisibility(GONE);
         image.setImageBitmap(bitmap);
         image.setContentDescription(description);
+        if(animate){
+            image.animate().cancel();
+            image.setAlpha(0f);
+            image.animate().alpha(1f).setDuration(220).setInterpolator(SMOOTH).start();
+        }else{
+            image.setAlpha(1f);
+        }
     }
     private static Bitmap load(Context context,String file,String url,String wiki){
         if(file.matches("[A-Za-z0-9_.-]{1,128}")){
@@ -128,7 +162,7 @@ final class CatalogCover extends FrameLayout {
         if(options.outHeight<=0||options.outWidth<=0||options.outHeight>8192||options.outWidth>8192)return null;
         options.inJustDecodeBounds=false;
         options.inSampleSize=1;
-        while(Math.max(options.outHeight,options.outWidth)/options.inSampleSize>512)options.inSampleSize*=2;
+        while(Math.max(options.outHeight,options.outWidth)/options.inSampleSize>768)options.inSampleSize*=2;
         return BitmapFactory.decodeByteArray(data,0,data.length,options);
     }
     private static byte[] fetch(String address,int max)throws IOException{

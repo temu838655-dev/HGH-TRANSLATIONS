@@ -15,7 +15,7 @@ struct GameArtwork: Decodable {
 
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
-        cache.totalCostLimit = 18 * 1024 * 1024
+        cache.totalCostLimit = 28 * 1024 * 1024
         return cache
     }()
 
@@ -40,7 +40,7 @@ struct GameArtwork: Decodable {
     private func thumbnail(_ data: Data) -> UIImage? {
         let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
                                        kCGImageSourceCreateThumbnailWithTransform:true,
-                                       kCGImageSourceThumbnailMaxPixelSize:440]
+                                       kCGImageSourceThumbnailMaxPixelSize:680]
         guard let source = CGImageSourceCreateWithData(data as CFData,nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary)
         else { return nil }
@@ -76,25 +76,54 @@ struct GameCover: View {
     let id: String
     let title: String
     var width: CGFloat
+    var cornerRadius: CGFloat = 16
     @State private var cover: UIImage?
+
+    private var placeholderColors: [Color] {
+        let palettes: [[Color]] = [
+            [Color(red:0.19,green:0.31,blue:0.38), Color(red:0.08,green:0.10,blue:0.14)],
+            [Color(red:0.40,green:0.21,blue:0.20), Color(red:0.11,green:0.07,blue:0.09)],
+            [Color(red:0.27,green:0.20,blue:0.39), Color(red:0.09,green:0.08,blue:0.14)],
+            [Color(red:0.42,green:0.30,blue:0.16), Color(red:0.11,green:0.08,blue:0.06)],
+            [Color(red:0.17,green:0.26,blue:0.41), Color(red:0.07,green:0.09,blue:0.15)]
+        ]
+        let hash = title.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        return palettes[abs(hash) % palettes.count]
+    }
 
     var body: some View {
         ZStack {
+            LinearGradient(colors:placeholderColors, startPoint:.topLeading, endPoint:.bottomTrailing)
             if let cover {
-                Image(uiImage:cover).resizable().scaledToFill()
+                Image(uiImage:cover)
+                    .resizable()
+                    .scaledToFill()
+                    .transition(.opacity)
             } else {
-                LinearGradient(colors:[Color(red:0.45,green:0.29,blue:0.16),Color(white:0.09)],
-                               startPoint:.topLeading,endPoint:.bottomTrailing)
-                VStack(spacing:5) {
-                    Image(systemName:"gamecontroller.fill").font(.system(size:width * 0.33))
-                    Text(title).font(.system(size:width * 0.16,weight:.heavy))
-                        .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.67)
-                }.foregroundStyle(.white).padding(4)
+                VStack(spacing:6) {
+                    Image(systemName:"gamecontroller.fill")
+                        .font(.system(size:width * 0.28, weight:.light))
+                        .foregroundStyle(Color(red:0.95,green:0.84,blue:0.60).opacity(0.85))
+                    Text(title)
+                        .font(.system(size:max(11, width * 0.14), weight:.semibold, design:.rounded))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.72)
+                        .foregroundStyle(.white.opacity(0.92))
+                }.padding(8)
             }
+            LinearGradient(colors:[.white.opacity(0.14), .clear, .clear, .black.opacity(0.28)],
+                           startPoint:.top, endPoint:.bottom)
+                .allowsHitTesting(false)
         }
-        .frame(width:width,height:width * 1.36)
-        .clipShape(RoundedRectangle(cornerRadius:10))
-        .overlay(RoundedRectangle(cornerRadius:10).stroke(.white.opacity(0.15)))
+        .frame(width:width, height:width * 1.36)
+        .clipShape(RoundedRectangle(cornerRadius:cornerRadius, style:.continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius:cornerRadius, style:.continuous)
+                .stroke(Color(red:0.95,green:0.84,blue:0.60).opacity(0.26), lineWidth:0.8)
+        )
+        .shadow(color:.black.opacity(0.45), radius:8, y:4)
+        .animation(.easeOut(duration:0.24), value:cover != nil)
         .accessibilityElement(children:.ignore)
         .accessibilityLabel("Bìa " + title)
         .accessibilityIdentifier(cover == nil ? "coverPlaceholder" : "gameCover")

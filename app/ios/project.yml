@@ -36,6 +36,9 @@ targets:
         buildPhase: resources
       - path: ../catalog/games.json
         buildPhase: resources
+      - path: ../catalog/game_datasets
+        type: folder
+        buildPhase: resources
       - path: ../mobile-assets/tv-pair.html
         buildPhase: resources
       - path: ../mobile-assets/xbox.html

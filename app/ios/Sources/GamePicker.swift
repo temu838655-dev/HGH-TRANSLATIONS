@@ -147,32 +147,83 @@ struct GamePicker: View {
 
     private func row(_ game: CatalogGame) -> some View {
         let names = GameProfiles.catalogCast(game.id)
+        let hasData = GameDictionary.shared.hasDedicatedDataset(gameId: game.id, title: game.title)
+        let systemTag = platform == "ps4" ? "PS4" : "PS5"
         return Button {
             detail = game
         } label: {
-            HStack(spacing:14) {
-                GameCover(id:game.id, title:game.title, width:58)
-                VStack(alignment:.leading,spacing:6) {
-                    Text(game.title).font(.headline).foregroundStyle(.white).lineLimit(2)
+            HStack(spacing:16) {
+                GameCover(id:game.id, title:game.title, width:96, cornerRadius:16)
+                VStack(alignment:.leading,spacing:8) {
+                    Text(game.title)
+                        .font(.system(size:19, weight:.semibold, design:.rounded))
+                        .foregroundStyle(Color(red:0.98,green:0.97,blue:0.95))
+                        .lineSpacing(3)
+                        .lineLimit(2)
                     if !names.isEmpty {
                         Text((game.names.isEmpty ? names.keys.sorted() : game.names).prefix(3).joined(separator:" · "))
-                            .font(.subheadline).foregroundStyle(libraryGold).lineLimit(1)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.70))
+                            .lineLimit(2)
                     } else if let characters = game.characters {
-                        Text(characters).font(.caption).foregroundStyle(libraryGold).lineLimit(2)
+                        Text(characters)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.70))
+                            .lineLimit(2)
                     } else {
-                        Label("Xem hồ sơ",systemImage:"person.2").font(.caption).foregroundStyle(.secondary)
+                        Text("Chạm để xem hồ sơ và tự áp giọng đọc")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(2)
+                    }
+                    HStack(spacing:6) {
+                        Text(systemTag)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(libraryGold)
+                            .padding(.horizontal,8).padding(.vertical,3)
+                            .background(libraryGold.opacity(0.16), in:Capsule())
+                            .overlay(Capsule().stroke(libraryGold.opacity(0.32), lineWidth:0.6))
+                        if !names.isEmpty {
+                            Text("\(names.count) nhân vật")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.86))
+                                .padding(.horizontal,8).padding(.vertical,3)
+                                .background(.white.opacity(0.10), in:Capsule())
+                        }
+                    }
+                    if hasData {
+                        Text("✦ Có dữ liệu dịch")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal,8).padding(.vertical,3)
+                            .background(Color.green.opacity(0.15), in:Capsule())
+                            .overlay(Capsule().stroke(Color.green.opacity(0.35), lineWidth:0.6))
                     }
                 }
                 Spacer(minLength:2)
                 Image(systemName:live.game == game.id ? "checkmark.circle.fill" : "chevron.right")
-                    .foregroundStyle(libraryGold).font(.subheadline.bold())
+                    .foregroundStyle(libraryGold.opacity(live.game == game.id ? 1 : 0.72))
+                    .font(.body.weight(.semibold))
             }
-            .padding(.vertical,4).contentShape(Rectangle())
+            .padding(14)
+            .background(
+                LinearGradient(colors:[Color(red:0.12,green:0.115,blue:0.15), Color(red:0.08,green:0.078,blue:0.105)],
+                               startPoint:.topLeading, endPoint:.bottomTrailing),
+                in:RoundedRectangle(cornerRadius:20, style:.continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius:20, style:.continuous)
+                    .stroke(libraryGold.opacity(live.game == game.id ? 0.55 : 0.20), lineWidth:0.9)
+            )
+            .shadow(color:.black.opacity(0.32), radius:8, y:4)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(game.title)
         .accessibilityIdentifier("catalogRow." + game.id)
-        .listRowBackground(Color(white:0.13))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top:6, leading:12, bottom:6, trailing:12))
     }
 }
 
@@ -226,6 +277,7 @@ private struct GameDetail: View {
                 } footer: {
                     Text("Tự áp giọng riêng cho từng nhân vật khi chọn game. Chạm vào tên nếu muốn tùy chỉnh lại giọng.")
                 }
+                GameDatasetSection(gameId: game.id, gameTitle: game.title)
                 lookupSection
                 if let text = game.characters, !text.isEmpty {
                     Section("Bối cảnh") { Text(text) }
@@ -243,7 +295,7 @@ private struct GameDetail: View {
             }
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.immediately)
-            .background(LinearGradient(colors:[Color(red:0.21,green:0.15,blue:0.10),Color(white:0.065)],
+            .background(LinearGradient(colors:[Color(red:0.16,green:0.125,blue:0.10),Color(red:0.06,green:0.06,blue:0.08)],
                                        startPoint:.topLeading,endPoint:.center))
             .navigationTitle("Hồ sơ game").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -256,16 +308,31 @@ private struct GameDetail: View {
     }
 
     private var hero: some View {
-        HStack(spacing:18) {
-            GameCover(id:game.id,title:game.title,width:108)
-                .shadow(color:.black.opacity(0.4),radius:7,y:4)
+        HStack(alignment:.center, spacing:18) {
+            GameCover(id:game.id,title:game.title,width:128,cornerRadius:18)
+                .shadow(color:.black.opacity(0.55),radius:12,y:6)
             VStack(alignment:.leading,spacing:10) {
-                Text(systemName).font(.subheadline.bold()).foregroundStyle(libraryGold)
-                Text(game.title).font(.title2.bold()).fixedSize(horizontal:false, vertical:true)
+                HStack(spacing:6) {
+                    Text(systemName)
+                        .font(.caption.bold()).foregroundStyle(libraryGold)
+                        .padding(.horizontal,9).padding(.vertical,3)
+                        .background(libraryGold.opacity(0.18), in:Capsule())
+                    if GameDictionary.shared.hasDedicatedDataset(gameId: game.id, title: game.title) {
+                        Text("✦ Dữ liệu dịch")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.green)
+                            .padding(.horizontal,9).padding(.vertical,3)
+                            .background(Color.green.opacity(0.16), in:Capsule())
+                    }
+                }
+                Text(game.title)
+                    .font(.system(size:23, weight:.bold, design:.rounded))
+                    .foregroundStyle(.white)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal:false, vertical:true)
                 if canPlayNow {
                     Button(action:{ save(); choose(true) }) {
                         Label("Chọn & Chơi ngay",systemImage:"play.fill").font(.subheadline.bold())
-                            .frame(maxWidth:.infinity,minHeight:32)
+                            .frame(maxWidth:.infinity,minHeight:34)
                     }.buttonStyle(.borderedProminent).foregroundStyle(.black)
                     Button(action:{ save(); choose(false) }) {
                         Text("Chỉ chọn game").font(.caption.weight(.semibold))
@@ -274,11 +341,11 @@ private struct GameDetail: View {
                 } else {
                     Button(action:{ save(); choose(false) }) {
                         Text("Chọn game này").font(.subheadline.bold())
-                            .frame(maxWidth:.infinity,minHeight:30)
+                            .frame(maxWidth:.infinity,minHeight:32)
                     }.buttonStyle(.borderedProminent).foregroundStyle(.black)
                 }
             }
-        }.padding(.vertical,8)
+        }.padding(.vertical,10).padding(.horizontal,4)
     }
 
     private func save() {

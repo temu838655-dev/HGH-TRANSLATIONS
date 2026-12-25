@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "common": "common/localization_vi.json",
+  "commonCount": 287,
+  "games": [
+    {
+      "slug": "it_takes_two",
+      "title": "It Takes Two",
+      "ids": [
+        "ps5-090ee581947486af",
+        "ps4-090ee581947486af",
+        "it-takes-two",
+        "it_takes_two"
+      ],
+      "aliases": [
+        "it takes two"
+      ],
+      "file": "it_takes_two/localization_vi.json",
+      "count": 96,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "gow_ragnarok",
+      "title": "God of War Ragnarök",
+      "ids": [
+        "gow-ragnarok",
+        "ps4-4beb2041bc5c0a2b",
+        "ps4-aac15dd51e42f123"
+      ],
+      "aliases": [
+        "god of war"
+      ],
+      "file": "gow_ragnarok/localization_vi.json",
+      "count": 50,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "elden_ring",
+      "title": "Elden Ring",
+      "ids": [
+        "elden-ring",
+        "ps5-67820cb6b931f53d",
+        "ps4-67820cb6b931f53d"
+      ],
+      "aliases": [
+        "elden ring"
+      ],
+      "file": "elden_ring/localization_vi.json",
+      "count": 61,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "rdr2",
+      "title": "Red Dead Redemption 2",
+      "ids": [
+        "rdr2"
+      ],
+      "aliases": [
+        "red dead redemption"
+      ],
+      "file": "rdr2/localization_vi.json",
+      "count": 61,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "gta5",
+      "title": "Grand Theft Auto V",
+      "ids": [
+        "gta5",
+        "ps5-d4499ff432ee1603",
+        "ps5-12b7d96e3d3243bb",
+        "ps4-12b7d96e3d3243bb"
+      ],
+      "aliases": [
+        "grand theft auto v",
+        "grand theft auto online",
+        "gta v",
+        "gta 5"
+      ],
+      "file": "gta5/localization_vi.json",
+      "count": 32,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "gta6",
+      "title": "Grand Theft Auto VI",
+      "ids": [
+        "ps5-e61570a30d1d0773",
+        "gta6"
+      ],
+      "aliases": [
+        "grand theft auto vi",
+        "gta vi",
+        "gta 6"
+      ],
+      "file": "gta6/localization_vi.json",
+      "count": 20,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "tlou1",
+      "title": "The Last of Us",
+      "ids": [
+        "tlou1",
+        "ps5-314bfe8081eb6397",
+        "ps4-7d3688b1f9ef66b9",
+        "ps4-baa85aa589b5efce",
+        "ps4-6e742208b4fa5fa1"
+      ],
+      "aliases": [
+        "the last of us"
+      ],
+      "file": "tlou1/localization_vi.json",
+      "count": 41,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "ghost_tsushima",
+      "title": "Ghost of Tsushima",
+      "ids": [
+        "ghost-tsushima",
+        "ps5-e4e1c32e3a352a94",
+        "ps5-5680f298c35cc9d3"
+      ],
+      "aliases": [
+        "ghost of tsushima"
+      ],
+      "file": "ghost_tsushima/localization_vi.json",
+      "count": 40,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "cyberpunk_2077",
+      "title": "Cyberpunk 2077",
+      "ids": [
+        "ps5-890db5fbb696fce8",
+        "ps4-890db5fbb696fce8"
+      ],
+      "aliases": [
+        "cyberpunk 2077",
+        "cyberpunk"
+      ],
+      "file": "cyberpunk_2077/localization_vi.json",
+      "count": 37,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "witcher_3",
+      "title": "The Witcher 3: Wild Hunt",
+      "ids": [
+        "ps5-1e2fd2d0adc97a27",
+        "ps4-1e2fd2d0adc97a27"
+      ],
+      "aliases": [
+        "the witcher 3",
+        "witcher 3"
+      ],
+      "file": "witcher_3/localization_vi.json",
+      "count": 35,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "black_myth_wukong",
+      "title": "Black Myth: Wukong",
+      "ids": [
+        "ps5-ccc3d06185521cdb"
+      ],
+      "aliases": [
+        "black myth: wukong",
+        "black myth wukong",
+        "wukong"
+      ],
+      "file": "black_myth_wukong/localization_vi.json",
+      "count": 37,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "baldurs_gate_3",
+      "title": "Baldur's Gate III",
+      "ids": [
+        "ps5-a859ba5b777a898f"
+      ],
+      "aliases": [
+        "baldur's gate 3",
+        "baldur's gate iii",
+        "baldurs gate 3"
+      ],
+      "file": "baldurs_gate_3/localization_vi.json",
+      "count": 41,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "resident_evil_4",
+      "title": "Resident Evil 4",
+      "ids": [
+        "ps5-dbe73ce6af87abb0",
+        "ps4-1368e1a6941251ca",
+        "ps4-dbe73ce6af87abb0"
+      ],
+      "aliases": [
+        "resident evil 4"
+      ],
+      "file": "resident_evil_4/localization_vi.json",
+      "count": 34,
+      "datasetVersion": 1
+    },
+    {
+      "slug": "spider_man_2",
+      "title": "Marvel's Spider-Man",
+      "ids": [
+        "ps5-2929d77adf900ca8",
+        "ps5-801ce574ddea92a3",
+        "ps5-8a0ecb3bec5222ef",
+        "ps4-9031b085db60dcab",
+        "ps4-518f9cc3845be0fd"
+      ],
+      "aliases": [
+        "spider-man",
+        "spider man"
+      ],
+      "file": "spider_man_2/localization_vi.json",
+      "count": 27,
+      "datasetVersion": 1
+    }
+  ],
+  "datasetVersion": 1,
+  "repository": "temu838655-dev/HGH-TRANSLATIONS",
+  "downloadBase": "https://raw.githubusercontent.com/temu838655-dev/HGH-TRANSLATIONS/main/app/catalog/game_datasets/"
+}

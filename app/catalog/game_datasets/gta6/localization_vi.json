@@ -1,0 +1,27 @@
+{
+  "game": "gta6",
+  "title": "Grand Theft Auto VI",
+  "language": "vi",
+  "entries": {
+    "Vice City": "Thành phố Vice City",
+    "Leonida": "Bang Leonida",
+    "Lucia": "Lucia",
+    "Jason": "Jason",
+    "Map": "Bản đồ",
+    "Brief": "Tóm tắt",
+    "Messages": "Tin nhắn",
+    "Contacts": "Danh bạ",
+    "Missions": "Nhiệm vụ",
+    "Mission Passed": "Hoàn thành nhiệm vụ",
+    "Mission Failed": "Nhiệm vụ thất bại",
+    "Wasted": "Bị hạ gục",
+    "Busted": "Bị bắt giữ",
+    "Wanted Level": "Mức truy nã",
+    "Lose the Cops": "Cắt đuôi cảnh sát",
+    "Switch to Lucia": "Chuyển sang Lucia",
+    "Switch to Jason": "Chuyển sang Jason",
+    "Trust?": "Tin tưởng nhau chứ?",
+    "Trust.": "Tin tưởng.",
+    "Bad luck, I guess.": "Chắc do xui xẻo thôi."
+  }
+}

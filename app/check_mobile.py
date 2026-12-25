@@ -59,3 +59,16 @@ connect = (root / "android/src/main/java/vn/hgh/ConnectDashboard.java").read_tex
 assert "if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}" in connect
 assert "dialog.setOnDismissListener" in connect
 assert "if(value.equals(pref.getString(\"connect.location\",\"home\")))return;" in connect
+
+# Validate bundled game localization datasets.
+ds_root = root / "catalog/game_datasets"
+manifest = json.loads((ds_root / "manifest.json").read_text())
+assert manifest.get("version") == 1 and manifest.get("common") and manifest.get("games")
+common_ds = json.loads((ds_root / manifest["common"]).read_text())
+assert isinstance(common_ds.get("entries"), dict) and len(common_ds["entries"]) >= 100
+for g in manifest["games"]:
+    rel = g["file"]
+    data = json.loads((ds_root / rel).read_text())
+    assert isinstance(data.get("entries"), dict) and len(data["entries"]) > 0, rel
+print(len(manifest["games"]), "game datasets,", len(common_ds["entries"]), "common glossary entries")
+

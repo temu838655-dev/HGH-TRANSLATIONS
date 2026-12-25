@@ -114,15 +114,24 @@ public class Subtitles extends Activity {
         int selected=language.getSelectedItemPosition();
         if(line.isEmpty()){notice.setText("Chưa có câu gốc");return;}
         if("vi".equals(codes[selected])){translate();return;}
+        android.content.SharedPreferences settings=SettingsPanel.prefs(this);
+        String game=settings.getString("game","default");
+        if(GameDatabase.isEnabled(this)){
+            GameDatabase.LookupResult hit=GameDatabase.lookup(this,game,line);
+            if(hit.fullHit){
+                stopAudio();
+                output.setText(hit.text);
+                notice.setText("Từ điển game · 0 token AI");
+                return;
+            }
+        }
         boolean hasGemini=Gemini.has(this), hasOpenAI=OpenAI.has(this), hasGroq=CompatChat.hasGroq(this);
         if(hasGemini||hasOpenAI||hasGroq){
             int request=++generation;
-            android.content.SharedPreferences settings=SettingsPanel.prefs(this);
             boolean preferGroq=settings.getBoolean("groq",false);
             boolean preferOpenAI=settings.getBoolean("openAI",false);
             String label=preferGroq&&hasGroq?"Groq":preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasGroq?"Groq":"OpenAI";
             output.setText("");stopAudio();notice.setText("Đang dịch với "+label+"…");
-            String game=settings.getString("game","default");
             String style=settings.getString("style."+game,"natural");
             new Thread(()->{
                 String result=null, used=label;
@@ -130,16 +139,17 @@ public class Subtitles extends Activity {
                 int[] order=preferGroq?new int[]{2,0,1}:preferOpenAI?new int[]{1,0,2}:new int[]{0,2,1};
                 for(int mode:order){
                     if(mode==0&&hasGemini){
-                        try{result=Gemini.translate(this,line,game,style);used="Gemini";break;}
+                        try{GameDatabase.recordAiCall();result=Gemini.translate(this,line,game,style);used="Gemini";break;}
                         catch(Exception e){if(first==null)first=e;}
                     }else if(mode==1&&hasOpenAI){
-                        try{result=OpenAI.translate(this,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");used="OpenAI";break;}
+                        try{GameDatabase.recordAiCall();result=OpenAI.translate(this,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");used="OpenAI";break;}
                         catch(Exception e){if(first==null)first=e;}
                     }else if(mode==2&&hasGroq){
-                        try{result=CompatChat.translateGroq(this,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");used="Groq";break;}
+                        try{GameDatabase.recordAiCall();result=CompatChat.translateGroq(this,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");used="Groq";break;}
                         catch(Exception e){if(first==null)first=e;}
                     }
                 }
+                if(result!=null)GameDatabase.learn(this,game,line,result);
                 final String finalResult=result, finalUsed=used;
                 final String errMsg=first==null?"":GeminiKeys.shortError(first);
                 runOnUiThread(()->{
@@ -148,7 +158,7 @@ public class Subtitles extends Activity {
                         if(!line.equals(source.getText().toString().trim())||selected!=language.getSelectedItemPosition()){
                             notice.setText("Câu đã thay đổi. Hãy dịch lại.");return;
                         }
-                        output.setText(finalResult);notice.setText("Bản dịch "+finalUsed);
+                        output.setText(finalResult);notice.setText("Bản dịch "+finalUsed+" (đã lưu vào dữ liệu game)");
                     }else{
                         notice.setText(label+" chưa dịch được"+(errMsg.isEmpty()?".":" ("+errMsg+")."));
                     }
@@ -165,6 +175,11 @@ public class Subtitles extends Activity {
         output.setText("");stopAudio();
         if(line.isEmpty()){notice.setText("Chưa có câu gốc");return;}
         if(from.equals("vi")){output.setText(line);notice.setText("Phụ đề tiếng Việt");return;}
+        String game=SettingsPanel.prefs(this).getString("game","default");
+        if(GameDatabase.isEnabled(this)){
+            GameDatabase.LookupResult hit=GameDatabase.lookup(this,game,line);
+            if(hit.fullHit){output.setText(hit.text);notice.setText("Từ điển game · 0 token AI");return;}
+        }
         notice.setText("Đang chuẩn bị mô hình và dịch…");
         Translator client=Translation.getClient(new TranslatorOptions.Builder()
             .setSourceLanguage(from).setTargetLanguage("vi").build());

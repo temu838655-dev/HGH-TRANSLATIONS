@@ -348,6 +348,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     }
                 }
             }
+            GameDatasetSection(gameId: live.game, gameTitle: GameProfiles.title(live.game), showToggles: true, showChangeGameLink: true)
+            GitHubSyncSettingsSection()
             translationStyle
             castEditor
         }

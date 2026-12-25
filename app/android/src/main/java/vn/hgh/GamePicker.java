@@ -33,17 +33,35 @@ final class GamePicker {
     private String system;
     private static final int LOCAL_PAGE_SIZE=40;
     private JSONObject catalog,library;
-    private static final int GOLD=0xffffd28b,WHITE=0xfffaf7f2,SOFT=0xffc7c0bb;
+    private static final int GOLD=0xffe8c680,GOLD_DEEP=0xffb99047,WHITE=0xfffaf7f2,SOFT=0xffbcb7b1,EMERALD=0xff34c77b;
     private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
     private TextView text(String value,int sp,int color,boolean bold){
         TextView t=new TextView(owner);
         t.setText(value);t.setTextSize(sp);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(bold?Typeface.create("sans-serif-medium",Typeface.NORMAL):Typeface.DEFAULT);
         return t;
     }
     private GradientDrawable surface(int color,int line){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(15));
-        d.setStroke(dp(1),line);return d;
+        return surface(color,line,16);
+    }
+    private GradientDrawable surface(int color,int line,int radiusDp){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radiusDp));
+        d.setStroke(Math.max(1,dp(1)),line);return d;
+    }
+    private android.graphics.drawable.Drawable cardBg(){
+        GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff1d1c24,0xff14131a,0xff111016});
+        fill.setCornerRadius(dp(20));
+        fill.setStroke(Math.max(1,dp(1)),0x30e8c680);
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x28e8c680),fill,null);
+    }
+    private TextView chip(String label,int textColor,int fillColor,int strokeColor){
+        TextView v=text(label,11,textColor,true);
+        v.setSingleLine(true);
+        v.setBackground(surface(fillColor,strokeColor,12));
+        v.setPadding(dp(9),dp(3),dp(9),dp(3));
+        return v;
     }
     private LinearLayout column(){
         LinearLayout panel=new LinearLayout(owner);
@@ -55,8 +73,8 @@ final class GamePicker {
         control.setTextColor(GOLD);
         control.setMinWidth(0);
         control.setTextSize(14);
-        control.setBackground(surface(0xff302822,0xff584435));
-        control.setPadding(dp(12),dp(6),dp(12),dp(6));
+        control.setBackground(surface(0xff232028,0x44e8c680,16));
+        control.setPadding(dp(14),dp(8),dp(14),dp(8));
         return control;
     }
     private final HashMap<String,JSONObject> profiles=new HashMap<>();
@@ -71,22 +89,29 @@ final class GamePicker {
 
     void show(){
         LinearLayout body=column();
-        body.setBackgroundColor(0xff121115);
-        body.setPadding(dp(14),dp(12),dp(14),dp(8));
+        body.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff14131b,0xff0b0b10,0xff08080c}));
+        body.setPadding(dp(14),dp(14),dp(14),dp(8));
         LinearLayout header=new LinearLayout(owner);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(text("Kho game",25,WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
+        TextView headTitle=text("Kho game",26,WHITE,true);
+        headTitle.setLetterSpacing(-0.01f);
+        header.addView(headTitle,new LinearLayout.LayoutParams(0,-2,1));
         Button close=action("Đóng");
         close.setOnClickListener(v->dialog.dismiss());
         header.addView(close);
         body.addView(header);
         LinearLayout tabs=new LinearLayout(owner);
-        tabs.setPadding(0,dp(12),0,dp(8));
+        tabs.setBackground(surface(0xff14131a,0x28ffffff,18));
+        tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
+        LinearLayout.LayoutParams tabsLp=new LinearLayout.LayoutParams(-1,-2);
+        tabsLp.topMargin=dp(12);tabsLp.bottomMargin=dp(10);
         selectedPlatform=owner.model.getSelectedItemPosition()==0?1:0;
         for(int i=0;i<PLATFORMS.length;i++){
             Button tab=action(PLATFORMS[i].toUpperCase(Locale.ROOT));
+            tab.setMinimumHeight(dp(40));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-            if(i>0)lp.leftMargin=dp(8);
+            if(i>0)lp.leftMargin=dp(6);
             tabs.addView(tab,lp);
             int index=i;
             tab.setOnClickListener(v->{
@@ -96,13 +121,17 @@ final class GamePicker {
             });
         }
         markTab(tabs);
-        body.addView(tabs);
+        body.addView(tabs,tabsLp);
         LinearLayout controls=new LinearLayout(owner);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         query=new EditText(owner);
         query.setSingleLine(true);
         query.setHint("Tìm tên game");
-        query.setTextSize(16);
+        query.setTextColor(WHITE);
+        query.setHintTextColor(0xff8e8a88);
+        query.setTextSize(15);
+        query.setBackground(surface(0xff191820,0x38e8c680,22));
+        query.setPadding(dp(16),dp(11),dp(16),dp(11));
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         query.setOnEditorActionListener((v,action,event)->{
             if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;
@@ -130,7 +159,7 @@ final class GamePicker {
         next=action("Sau ›");
         next.setOnClickListener(v->go(page+1));
         navigation.addView(previous);
-        navigation.setPadding(0,dp(8),0,dp(8));
+        navigation.setPadding(0,dp(10),0,dp(10));
         status=text("",13,SOFT,false);
         status.setGravity(android.view.Gravity.CENTER);
         navigation.addView(status,new LinearLayout.LayoutParams(0,-2,1));
@@ -138,7 +167,11 @@ final class GamePicker {
         body.addView(navigation);
         rows=new ListView(owner);
         rows.setDivider(new android.graphics.drawable.ColorDrawable(0));
-        rows.setDividerHeight(dp(8));
+        rows.setDividerHeight(dp(12));
+        rows.setClipToPadding(false);
+        rows.setPadding(0,dp(2),0,dp(10));
+        rows.setSelector(android.R.color.transparent);
+        rows.setVerticalScrollBarEnabled(false);
         body.addView(rows,new LinearLayout.LayoutParams(-1,0,1));
         TextView attribution=new TextView(owner);
         attribution.setGravity(android.view.Gravity.CENTER);
@@ -175,9 +208,16 @@ final class GamePicker {
             Button tab=(Button)tabs.getChildAt(i);
             boolean active=i==selectedPlatform;
             tab.setSelected(active);
-            tab.setTextColor(active?0xff231c16:GOLD);
-            tab.setBackground(active?surface(GOLD,0xffffe6b5):surface(0xff231f22,0xff403738));
-            tab.setTypeface(Typeface.DEFAULT_BOLD);
+            tab.setTextColor(active?0xff16120b:SOFT);
+            if(active){
+                GradientDrawable pill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        new int[]{0xfff5dfb2,GOLD,GOLD_DEEP});
+                pill.setCornerRadius(dp(14));
+                tab.setBackground(pill);
+            }else{
+                tab.setBackgroundColor(0);
+            }
+            tab.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         }
     }
 
@@ -300,22 +340,46 @@ final class GamePicker {
     }
 
     private final class GameRow extends LinearLayout {
-        final TextView title=text("",16,WHITE,true),info=text("",13,GOLD,false);
+        final TextView title=text("",19,WHITE,true),preview=text("",13,SOFT,false);
+        final LinearLayout badges=new LinearLayout(owner);
+        final TextView badgePlatform,badgeCast,badgeDataset;
         final CatalogCover cover;
         GameRow(){
             super(owner);
             setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(dp(10),dp(10),dp(12),dp(10));
-            setBackground(surface(0xff231f22,0xff403738));
+            setPadding(dp(14),dp(14),dp(14),dp(14));
+            setBackground(cardBg());
+            setElevation(dp(4));
             cover=new CatalogCover(owner);
-            addView(cover,new LinearLayout.LayoutParams(dp(57),dp(76)));
+            addView(cover,new LinearLayout.LayoutParams(dp(96),dp(132)));
             LinearLayout labels=column();
-            labels.setPadding(dp(13),0,dp(8),0);
+            labels.setPadding(dp(16),dp(2),dp(10),dp(2));
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setLineSpacing(dp(3),1.04f);
+            title.setLetterSpacing(-0.01f);
             labels.addView(title);
-            info.setPadding(0,dp(5),0,0);
-            labels.addView(info);
+            preview.setMaxLines(2);
+            preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            preview.setLineSpacing(dp(2),1f);
+            preview.setPadding(0,dp(6),0,dp(8));
+            labels.addView(preview);
+            badges.setOrientation(LinearLayout.HORIZONTAL);
+            badges.setGravity(Gravity.CENTER_VERTICAL);
+            badgePlatform=chip("PS5",GOLD,0x22e8c680,0x48e8c680);
+            badgeCast=chip("",WHITE,0x1cffffff,0x28ffffff);
+            badgeDataset=chip("✦ Có dữ liệu dịch",EMERALD,0x1e34c77b,0x5534c77b);
+            LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(-2,-2);p1.rightMargin=dp(6);
+            badges.addView(badgePlatform,p1);
+            badges.addView(badgeCast);
+            labels.addView(badges);
+            LinearLayout.LayoutParams dsLp=new LinearLayout.LayoutParams(-2,-2);
+            dsLp.topMargin=dp(6);
+            labels.addView(badgeDataset,dsLp);
             addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-            addView(text("›",24,GOLD,false));
+            TextView chevron=text("›",26,GOLD,false);
+            chevron.setAlpha(0.75f);
+            addView(chevron);
         }
         void bind(JSONObject game){
             String name=game.optString("title"),id=game.optString("id");
@@ -323,8 +387,24 @@ final class GamePicker {
             title.setText(name);
             cover.bind(name,metadata);
             String platform=system.toUpperCase(Locale.ROOT);
-            int count=roster(game).size();
-            info.setText(platform+(count>0?"  ·  "+count+" nhân vật":"  ·  Xem hồ sơ"));
+            badgePlatform.setText(platform);
+            LinkedHashSet<String> names=roster(game);
+            int count=names.size();
+            if(count>0){
+                ArrayList<String> top=new ArrayList<>();
+                for(String n:names){top.add(n);if(top.size()>=3)break;}
+                preview.setText(String.join(" · ",top));
+                preview.setVisibility(View.VISIBLE);
+                badgeCast.setText(count+" nhân vật");
+                badgeCast.setVisibility(View.VISIBLE);
+            }else{
+                String story=game.optString("characters","").trim();
+                preview.setText(story.isEmpty()?"Chạm để xem hồ sơ và tự áp giọng đọc":story);
+                preview.setVisibility(View.VISIBLE);
+                badgeCast.setVisibility(View.GONE);
+            }
+            boolean hasData=GameDatabase.hasDedicatedDataset(owner,id,name);
+            badgeDataset.setVisibility(hasData?View.VISIBLE:View.GONE);
         }
     }
 
@@ -384,9 +464,14 @@ final class GamePicker {
         }
         ed.apply();
         SettingsPanel.select(owner,id,title);
+        GameDatabase.preload(owner,id);
         owner.game.setText(id);
         int n=cast.length();
-        Toast.makeText(owner,n>0?"Đã chọn "+title+" · tự áp giọng "+n+" nhân vật":"Đã chọn "+title,Toast.LENGTH_SHORT).show();
+        boolean hasData=GameDatabase.hasDedicatedDataset(owner,id,title);
+        StringBuilder toastMsg=new StringBuilder("Đã chọn ").append(title);
+        if(n>0)toastMsg.append(" · tự áp giọng ").append(n).append(" nhân vật");
+        if(hasData)toastMsg.append(" · sẵn dữ liệu dịch");
+        Toast.makeText(owner,toastMsg.toString(),Toast.LENGTH_SHORT).show();
         handoffDone=true;
         dialog.dismiss();
         if(openCastEditor){
@@ -407,24 +492,43 @@ final class GamePicker {
         String id=game.optString("id"),title=game.optString("title");
         LinkedHashSet<String> names=roster(game);
         LinearLayout body=column();
-        body.setBackgroundColor(0xff19171a);
-        body.setPadding(dp(18),dp(18),dp(18),dp(18));
+        body.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff221c18,0xff131218,0xff0b0b10}));
+        body.setPadding(dp(18),dp(16),dp(18),dp(18));
         LinearLayout hero=new LinearLayout(owner);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         CatalogCover cover=new CatalogCover(owner);
         cover.bind(title,library.optJSONObject(id));
-        hero.addView(cover,new LinearLayout.LayoutParams(dp(81),dp(108)));
-        TextView heading=text(title,21,WHITE,true);
-        heading.setPadding(dp(16),0,0,0);hero.addView(heading);
+        hero.addView(cover,new LinearLayout.LayoutParams(dp(116),dp(158)));
+        LinearLayout heroMeta=column();
+        heroMeta.setPadding(dp(16),0,0,0);
+        LinearLayout heroChips=new LinearLayout(owner);
+        heroChips.setOrientation(LinearLayout.HORIZONTAL);
+        TextView sysChip=chip(system.toUpperCase(Locale.ROOT),GOLD,0x26e8c680,0x55e8c680);
+        heroChips.addView(sysChip);
+        if(GameDatabase.hasDedicatedDataset(owner,id,title)){
+            TextView dsChip=chip("✦ Dữ liệu dịch",EMERALD,0x1e34c77b,0x5534c77b);
+            LinearLayout.LayoutParams dLp=new LinearLayout.LayoutParams(-2,-2);dLp.leftMargin=dp(6);
+            heroChips.addView(dsChip,dLp);
+        }
+        heroMeta.addView(heroChips);
+        TextView heading=text(title,23,WHITE,true);
+        heading.setLineSpacing(dp(3),1.05f);
+        heading.setPadding(0,dp(8),0,dp(4));
+        heroMeta.addView(heading);
+        if(!names.isEmpty()){
+            heroMeta.addView(text(names.size()+" nhân vật đã nhận diện",13,SOFT,false));
+        }
+        hero.addView(heroMeta,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(hero);
         TextView label=text("Nhân vật & giọng tự áp",16,GOLD,true);
-        label.setPadding(0,dp(18),0,dp(8));
+        label.setPadding(0,dp(14),0,dp(8));
         body.addView(label);
         TextView actors=text("",15,WHITE,false);
         actors.setTag("gameCharacters");
         actors.setLineSpacing(dp(3),1);
-        actors.setBackground(surface(0xff2a2424,0xff514238));
-        actors.setPadding(dp(12),dp(12),dp(12),dp(12));
+        actors.setBackground(surface(0xff1d1c24,0x33e8c680,16));
+        actors.setPadding(dp(14),dp(12),dp(14),dp(12));
         body.addView(actors);
         Runnable update=()->{
             String story=game.optString("characters","").trim();
@@ -467,6 +571,49 @@ final class GamePicker {
         add.addView(insert);
         add.setPadding(0,dp(10),0,dp(10));
         body.addView(add);
+        // Per-game localization dataset section (token-saving hybrid lookup)
+        TextView dbHeader=text("Dữ liệu dịch của «"+title+"» (Tiết kiệm token AI)",16,GOLD,true);
+        dbHeader.setPadding(0,dp(12),0,dp(6));
+        body.addView(dbHeader);
+        GameDatabase.Stats dbStats=GameDatabase.stats(owner,id);
+        String dbSummary=(dbStats.bundledCount>0||dbStats.importedCount>0||dbStats.learnedCount>0)
+            ?"Dữ liệu riêng: "+dbStats.bundledCount+" có sẵn · "+dbStats.importedCount+" file đã nạp · "+dbStats.learnedCount+" AI tự học\nThuật ngữ game chung: "+dbStats.commonCount+" mục.\nKhi chơi app ưu tiên khớp dữ liệu trước (0 token), câu chưa có mới gọi AI rồi tự lưu lại."
+            :"Chưa có gói riêng cho game này (vẫn dùng "+dbStats.commonCount+" thuật ngữ game chung + AI tự học từng câu để lần sau không tốn token).";
+        TextView dbInfo=text(dbSummary,13,SOFT,false);
+        dbInfo.setBackground(surface(0xff231f22,0xff403738));
+        dbInfo.setPadding(dp(12),dp(10),dp(12),dp(10));
+        body.addView(dbInfo);
+        Button importPack=action("Nhập dataset cho «"+title+"» (.json / .csv / .po / .txt)");
+        LinearLayout.LayoutParams impLp=new LinearLayout.LayoutParams(-1,-2);
+        impLp.topMargin=dp(8);
+        body.addView(importPack,impLp);
+        importPack.setOnClickListener(v->DatasetImportActivity.launch(owner,id,title));
+        Button pullPack=action("Tải cập nhật dataset «"+title+"» từ GitHub");
+        LinearLayout.LayoutParams pullLp=new LinearLayout.LayoutParams(-1,-2);
+        pullLp.topMargin=dp(6);
+        body.addView(pullPack,pullLp);
+        pullPack.setOnClickListener(v->{
+            pullPack.setEnabled(false);
+            pullPack.setText("Đang kiểm tra dataset trên GitHub…");
+            new Thread(()->{
+                try{
+                    GitHubDatasetSync.PullResult pr=GitHubDatasetSync.pullLatestFromGitHub(owner,id,title);
+                    owner.runOnUiThread(()->{
+                        pullPack.setEnabled(true);
+                        pullPack.setText("Tải cập nhật dataset «"+title+"» từ GitHub");
+                        dbInfo.setText("✓ Đã tải "+pr.addedCount+" mục (v"+pr.remoteVersion+") cho "+pr.datasetTitle+" từ GitHub và sẵn sàng dùng ngay!");
+                        Toast.makeText(owner,"Đã tải "+pr.addedCount+" mục cho "+pr.datasetTitle,Toast.LENGTH_LONG).show();
+                    });
+                }catch(Exception err){
+                    String msg=err.getMessage()==null?"Không tải được từ GitHub":err.getMessage();
+                    owner.runOnUiThread(()->{
+                        pullPack.setEnabled(true);
+                        pullPack.setText("Tải cập nhật dataset «"+title+"» từ GitHub");
+                        Toast.makeText(owner,msg,Toast.LENGTH_LONG).show();
+                    });
+                }
+            },"PullDataset").start();
+        });
         ScrollView scroll=new ScrollView(owner);
         scroll.addView(body);
         AlertDialog detail=new AlertDialog.Builder(owner).setView(scroll)

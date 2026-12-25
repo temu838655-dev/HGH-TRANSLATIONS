@@ -759,8 +759,9 @@ final class SettingsPanel {
     }
     private void profiles(){
         String id=p.getString("game","default");
+        String activeTitle=p.getString("gameTitle","Mặc định");
         card("HỒ SƠ ĐANG DÙNG");
-        group.addView(label(p.getString("gameTitle","Mặc định"),18,WHITE));action("Thêm hồ sơ",()->{
+        group.addView(label(activeTitle,18,WHITE));action("Thêm hồ sơ",()->{
             EditText name=new EditText(owner);name.setHint("Tên game");
             new AlertDialog.Builder(owner).setTitle("Thêm hồ sơ").setView(name).setNegativeButton("Hủy",null)
                 .setPositiveButton("Thêm",(d,w)->{
@@ -768,6 +769,159 @@ final class SettingsPanel {
                     if(title.isEmpty()){toast("Cần nhập tên game");return;}
                     select(owner,"custom-"+UUID.randomUUID(),title);sheet.dismiss();show(owner,"profiles");
                 }).show();
+        });
+        card("DỮ LIỆU DỊCH THEO GAME · TIẾT KIỆM TOKEN AI");
+        TextView dbStatus=label("Đang kiểm tra dữ liệu game…",13,0xff34c77b);
+        group.addView(dbStatus);
+        Runnable refreshDb=()->{
+            GameDatabase.Stats st=GameDatabase.stats(owner,id);
+            StringBuilder sb=new StringBuilder();
+            if(!st.datasetTitle.isEmpty())sb.append("● Bộ dữ liệu sẵn có: ").append(st.datasetTitle).append("\n");
+            sb.append("• Riêng game: ").append(st.bundledCount).append(" có sẵn · ")
+              .append(st.importedCount).append(" file đã nạp · ")
+              .append(st.learnedCount).append(" AI tự học\n")
+              .append("• Thuật ngữ game chung: ").append(st.commonCount).append(" mục\n")
+              .append("• Phiên này: ").append(st.sessionDbHits).append(" câu khớp dữ liệu (0 token) · ")
+              .append(st.sessionAiCalls).append(" lượt gọi AI");
+            if(st.sessionDbHits+st.sessionAiCalls>0)sb.append(" (tiết kiệm ").append(st.savedPercent()).append("%)");
+            dbStatus.setText(sb.toString());
+        };
+        refreshDb.run();
+        SharedPreferences.OnSharedPreferenceChangeListener dbWatch=(sp,k)->{
+            if(GameDatabase.PREF_UPDATED_AT.equals(k))owner.runOnUiThread(()->{if(sheet.isShowing())refreshDb.run();});
+        };
+        p.registerOnSharedPreferenceChangeListener(dbWatch);
+        sheet.setOnDismissListener(d->{
+            p.unregisterOnSharedPreferenceChangeListener(dbWatch);
+            generation++;if(sample!=null){sample.release();sample=null;}if(preview!=null){preview.shutdown();preview=null;}
+        });
+        toggle("Ưu tiên dữ liệu game trước khi gọi AI",GameDatabase.PREF_ENABLED,true);
+        toggle("Tự lưu bản dịch AI vào dữ liệu game",GameDatabase.PREF_AUTO_LEARN,true);
+        help("App ưu tiên khớp chính xác/khớp mờ chịu lỗi OCR trước (0 token AI). Phải chọn đúng game trước khi nhập dataset — không nạp nhầm sang game khác.");
+        if(id.equals("default")){
+            action("Chọn game trong Kho game để nhập dataset   ›",()->{
+                sheet.dismiss();
+                if(owner instanceof Play&&((Play)owner).currentPicker!=null)((Play)owner).chooseLiveGame();
+                else owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));
+            });
+        }else{
+            action("Nhập dataset cho «"+activeTitle+"» (.json / .csv / .po / .txt)",()->DatasetImportActivity.launch(owner,id,activeTitle));
+            action("Chọn game khác để nhập dataset   ›",()->{
+                sheet.dismiss();
+                if(owner instanceof Play&&((Play)owner).currentPicker!=null)((Play)owner).chooseLiveGame();
+                else owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));
+            });
+            action("Tải cập nhật dataset «"+activeTitle+"» từ GitHub",()->{
+                toast("Đang kiểm tra dataset trên GitHub…");
+                new Thread(()->{
+                    try{
+                        GitHubDatasetSync.PullResult pr=GitHubDatasetSync.pullLatestFromGitHub(owner,id,activeTitle);
+                        owner.runOnUiThread(()->{if(sheet.isShowing())refreshDb.run();toast("Đã tải "+pr.addedCount+" mục (v"+pr.remoteVersion+") cho "+pr.datasetTitle);});
+                    }catch(Exception e){
+                        String err=e.getMessage()==null?"Không tải được":e.getMessage();
+                        owner.runOnUiThread(()->toast(err));
+                    }
+                },"PullDataset").start();
+            });
+            action("Đồng bộ dataset «"+activeTitle+"» lên GitHub (Tạo PR)",()->{
+                LinkedHashMap<String,String> data=GameDatabase.readImported(owner,id);
+                if(data.isEmpty()){toast("Chưa có dataset đã nạp cho «"+activeTitle+"»");return;}
+                if(!GitHubDatasetSync.isConfigured(owner)){toast("Cấu hình Đồng bộ GitHub bên dưới trước khi tạo PR");return;}
+                toast("Đang tạo nhánh & Pull Request lên GitHub…");
+                new Thread(()->{
+                    try{
+                        GitHubDatasetSync.SyncResult sync=GitHubDatasetSync.syncToGitHub(owner,id,activeTitle,data,false);
+                        owner.runOnUiThread(()->new AlertDialog.Builder(owner)
+                            .setTitle("Đã tạo Pull Request trên GitHub")
+                            .setMessage("Nhánh: "+sync.branch+"\nTổng mục: "+sync.totalEntries+"\n\nKiểm tra & gộp PR vào nhánh main trên GitHub.")
+                            .setPositiveButton("Mở PR",(d,w)->{try{owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(sync.prUrl)));}catch(Exception ignored){}})
+                            .setNegativeButton("Đóng",null).show());
+                    }catch(Exception e){
+                        String err=e.getMessage()==null?"Không đồng bộ được":e.getMessage();
+                        owner.runOnUiThread(()->toast("Lỗi đồng bộ: "+err));
+                    }
+                },"SyncDataset").start();
+            });
+            action("Xóa dữ liệu AI tự học của «"+activeTitle+"»",()->{
+                GameDatabase.clearLearned(owner,id);refreshDb.run();toast("Đã xóa dữ liệu tự học của "+activeTitle);
+            });
+            action("Xóa file Việt hóa đã nạp của «"+activeTitle+"»",()->{
+                GameDatabase.clearImported(owner,id);refreshDb.run();toast("Đã xóa file Việt hóa đã nạp của "+activeTitle);
+            });
+        }
+        card("ĐỒNG BỘ GITHUB AN TOÀN (TẠO NHÁNH & PR)");
+        if(sheet.getWindow()!=null)sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        TextView ghStatus=label(GitHubDatasetSync.statusLabel(owner),13,GitHubDatasetSync.isConfigured(owner)?0xff34c77b:SUB);
+        group.addView(ghStatus);
+        toggle("Tự tạo nhánh & Pull Request sau khi nhập dataset",GitHubDatasetSync.PREF_AUTO_SYNC,true);
+        help("Không nhúng token GitHub trong APK. Luôn nhập vào máy dùng trước; khi có mạng sẽ tạo nhánh dataset/<tên-game> riêng và mở Pull Request kiểm tra trước khi nhập vào main (không ghi đè bừa bãi).");
+        EditText backendField=new EditText(owner);
+        backendField.setHint("URL Backend / GitHub App (https://… · tùy chọn)");
+        backendField.setSingleLine(true);
+        backendField.setText(GitHubDatasetSync.backendUrl(owner));
+        group.addView(backendField);
+        action("Lưu URL Backend đồng bộ",()->{
+            String url=backendField.getText().toString().trim();
+            if(!url.isEmpty()&&!url.startsWith("https://")){backendField.setError("Chỉ chấp nhận HTTPS");return;}
+            p.edit().putString(GitHubDatasetSync.PREF_BACKEND_URL,url).apply();
+            ghStatus.setText(GitHubDatasetSync.statusLabel(owner));
+            ghStatus.setTextColor(GitHubDatasetSync.isConfigured(owner)?0xff34c77b:SUB);
+            toast(url.isEmpty()?"Đã xóa URL Backend":"Đã lưu URL Backend đồng bộ");
+        });
+        EditText ghToken=new EditText(owner);
+        ghToken.setHint("Hoặc Fine-Grained Token GitHub (chỉ lưu trong Android Keystore)");
+        ghToken.setSingleLine(true);
+        ghToken.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        ghToken.setSaveEnabled(false);
+        ghToken.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        group.addView(ghToken);
+        action("Lưu khóa GitHub (Android Keystore)",()->{
+            String raw=GeminiKeys.normalize(ghToken.getText().toString());
+            if(!GeminiKeys.validFormat(raw)){ghToken.setError("Token cần 16–512 ký tự ASCII");return;}
+            ghToken.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    GeminiKeys store=GeminiKeys.github(owner);
+                    store.clear();
+                    store.add(raw);
+                    owner.runOnUiThread(()->{
+                        ghStatus.setText(GitHubDatasetSync.statusLabel(owner));
+                        ghStatus.setTextColor(0xff34c77b);
+                        toast("Đã lưu khóa GitHub an toàn trong Android Keystore");
+                    });
+                }catch(Exception e){owner.runOnUiThread(()->toast("Không lưu được khóa GitHub"));}
+            });
+        });
+        action("Kiểm tra kết nối GitHub",()->{
+            toast("Đang kiểm tra kết nối GitHub…");
+            keyWorker.execute(()->{
+                try{
+                    String report=GitHubDatasetSync.testConnection(owner);
+                    owner.runOnUiThread(()->{
+                        if(sheet.isShowing())ghStatus.setText(report);
+                        toast(report);
+                    });
+                }catch(Exception e){
+                    String err=e.getMessage()==null?"Lỗi kết nối GitHub":e.getMessage();
+                    owner.runOnUiThread(()->{
+                        if(sheet.isShowing()){ghStatus.setText("✕ "+err);ghStatus.setTextColor(0xffff6b6b);}
+                        toast(err);
+                    });
+                }
+            });
+        });
+        action("Xóa khóa GitHub đã lưu",()->{
+            ghToken.getText().clear();
+            keyWorker.execute(()->{
+                try{
+                    GeminiKeys.github(owner).clear();
+                    owner.runOnUiThread(()->{
+                        ghStatus.setText(GitHubDatasetSync.statusLabel(owner));
+                        ghStatus.setTextColor(GitHubDatasetSync.isConfigured(owner)?0xff34c77b:SUB);
+                        toast("Đã xóa khóa GitHub");
+                    });
+                }catch(Exception e){owner.runOnUiThread(()->toast("Không xóa được khóa GitHub"));}
+            });
         });
         card("PHONG CÁCH DỊCH");
         Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Anh–em","Bụi bặm","Cao bồi","Podcast","Thuyết minh","Tin tức","Học tập","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
