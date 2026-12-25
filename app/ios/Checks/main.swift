@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 // Local-only checks. Dummy keys, simulated HTTP errors, deterministic clock.
 let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -112,4 +113,86 @@ precondition(GameDictionary.slugifyTitle("God of War Ragnarök", fallbackId: "go
 let updatedManifest = try GameDictionary.updateManifestJSON("{\"version\":1,\"games\":[]}", slug: "it_takes_two", gameId: "ps5-090ee581947486af", gameTitle: "It Takes Two", entryCount: 8491)
 precondition(updatedManifest.contains("\"it_takes_two\"") && updatedManifest.contains("8491"))
 print("GameDictionary exact/fuzzy matching, parser and manifest checks passed")
+
+// OcrRegion default 90% x 30% centered with 5% bottom margin (X=5%, Y=65%)
+let defBox = OcrRegion.defaultBottom
+precondition(abs(defBox.minX - 0.05) < 0.0001 && abs(defBox.minY - 0.65) < 0.0001)
+precondition(abs(defBox.width - 0.90) < 0.0001 && abs(defBox.height - 0.30) < 0.0001)
+precondition(abs(1.0 - defBox.maxY - 0.05) < 0.0001)
+let px720 = OcrRegion.pixelRect(for: defBox, frameWidth: 1280, frameHeight: 720)
+precondition(px720 == CGRect(x: 64, y: 468, width: 1152, height: 216))
+let px1080 = OcrRegion.pixelRect(for: defBox, frameWidth: 1920, frameHeight: 1080)
+precondition(px1080 == CGRect(x: 96, y: 702, width: 1728, height: 324))
+let px4k = OcrRegion.pixelRect(for: defBox, frameWidth: 3840, frameHeight: 2160)
+precondition(px4k == CGRect(x: 192, y: 1404, width: 3456, height: 648))
+
+// Letterbox, pillarbox, and dark-scene safeguard
+let lb = OcrRegion.detectContentBounds(width: 1920, height: 1080) { _, y in (y < 140 || y >= 940) ? 2 : 120 }
+precondition(lb.minY >= 0.11 && lb.minY <= 0.15 && lb.maxY >= 0.85 && lb.maxY <= 0.89)
+let mappedLb = OcrRegion.pixelRect(for: defBox, frameWidth: 1920, frameHeight: 1080, contentBounds: lb)
+precondition(mappedLb.maxY <= 940 && mappedLb.minY >= 600)
+let pb = OcrRegion.detectContentBounds(width: 1920, height: 1080) { x, _ in (x < 240 || x >= 1680) ? 3 : 110 }
+precondition(pb.minX >= 0.11 && pb.minX <= 0.14 && pb.maxX >= 0.86 && pb.maxX <= 0.89)
+let dark = OcrRegion.detectContentBounds(width: 1920, height: 1080) { _, _ in 8 }
+precondition(dark == OcrRegion.fullFrame)
+
+// AutoTracker: prolonged silence, 2-hit mid-dialogue confirmation, user-custom non-override, unlock
+let tracker = OcrRegion.AutoTracker()
+for _ in 0..<30 {
+    _ = tracker.nextScanBox(autoEnabled: true, userHasCustom: false, baseBox: defBox)
+    tracker.onEmptyFrame()
+}
+precondition(!tracker.isLockedNonDefault)
+tracker.reset()
+for _ in 0..<OcrRegion.AutoTracker.probeAfterEmpty {
+    _ = tracker.nextScanBox(autoEnabled: true, userHasCustom: false, baseBox: defBox)
+    tracker.onEmptyFrame()
+}
+let p1 = tracker.nextScanBox(autoEnabled: true, userHasCustom: false, baseBox: defBox)
+precondition(tracker.isProbing && abs(p1.minY - 0.36) < 0.001)
+tracker.onDialogueFound(scannedBox: p1, relTop: 0.35, relBottom: 0.65)
+precondition(!tracker.isLockedNonDefault && tracker.isConfirming)
+let p2 = tracker.nextScanBox(autoEnabled: true, userHasCustom: false, baseBox: defBox)
+precondition(abs(p2.minY - p1.minY) < 0.001)
+tracker.onDialogueFound(scannedBox: p2, relTop: 0.35, relBottom: 0.65)
+precondition(tracker.isLockedNonDefault)
+let userBox = CGRect(x: 0.10, y: 0.10, width: 0.80, height: 0.20)
+precondition(tracker.nextScanBox(autoEnabled: true, userHasCustom: true, baseBox: userBox) == userBox)
+for _ in 0..<OcrRegion.AutoTracker.unlockAfterEmpty {
+    _ = tracker.nextScanBox(autoEnabled: true, userHasCustom: false, baseBox: defBox)
+    tracker.onEmptyFrame()
+}
+precondition(!tracker.isLockedNonDefault)
+
+// HUD noise filter vs 2-line / left-offset / numbered-choice dialogue
+precondition(OcrRegion.filterHudLines("HP 100/100").isEmpty)
+precondition(OcrRegion.filterHudLines("$1,250").isEmpty)
+precondition(OcrRegion.filterHudLines("30 / 120").isEmpty)
+precondition(OcrRegion.filterHudLines("N NE E").isEmpty)
+precondition(OcrRegion.filterHudLines("Press X to Jump").isEmpty)
+let filtered = OcrRegion.extractDialogue(blocks: [
+    OcrRegion.DetectedBlock(text: "HP 100/100", rect: CGRect(x: 0.02, y: 0.05, width: 0.15, height: 0.10)),
+    OcrRegion.DetectedBlock(text: "Quest", rect: CGRect(x: 0.02, y: 0.04, width: 0.12, height: 0.10)),
+    OcrRegion.DetectedBlock(text: "Arthur: Stay close to the ridge.", rect: CGRect(x: 0.06, y: 0.45, width: 0.45, height: 0.18)),
+    OcrRegion.DetectedBlock(text: "Storm is rolling in fast.", rect: CGRect(x: 0.20, y: 0.68, width: 0.55, height: 0.18))
+], probeMode: true)
+precondition(filtered.text == "Arthur: Stay close to the ridge.\nStorm is rolling in fast.")
+let choices = OcrRegion.extractDialogue(blocks: [
+    OcrRegion.DetectedBlock(text: "1. Tell the truth.", rect: CGRect(x: 0.10, y: 0.25, width: 0.45, height: 0.15)),
+    OcrRegion.DetectedBlock(text: "2. Stay silent.", rect: CGRect(x: 0.10, y: 0.50, width: 0.40, height: 0.15))
+], probeMode: false)
+precondition(choices.text == "1. Tell the truth.\n2. Stay silent.")
+
+// Per-game ROI isolation in UserDefaults
+let suite = "vn.hgh.ocrtest.\(UUID().uuidString)"
+let ud = UserDefaults(suiteName: suite)!
+let customGameRect = CGRect(x: 0.08, y: 0.52, width: 0.84, height: 0.34)
+OcrRegion.save(customGameRect, forGame: "elden-ring", defaults: ud)
+precondition(OcrRegion.loadSaved(forGame: "elden-ring", defaults: ud) == customGameRect)
+precondition(OcrRegion.loadSaved(forGame: "gow-ragnarok", defaults: ud) == nil)
+OcrRegion.clear(forGame: "elden-ring", defaults: ud)
+precondition(OcrRegion.loadSaved(forGame: "elden-ring", defaults: ud) == nil)
+ud.removePersistentDomain(forName: suite)
+print("OcrRegion 90x30 geometry, letterbox, AutoTracker, HUD filter and per-game ROI checks passed")
+
 

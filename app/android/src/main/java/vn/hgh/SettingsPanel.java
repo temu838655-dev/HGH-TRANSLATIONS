@@ -484,10 +484,11 @@ final class SettingsPanel {
     }
     private void recognition(){
         card("NHẬN DIỆN CHỮ");
+        toggle("Tự động tìm vị trí phụ đề (ưu tiên vùng đáy 90% × 30%)",OcrRegion.PREF_AUTO_DETECT,true);
         slider("Số lần quét mỗi giây","frequency",1,10,3,"");
         toggle("Chữ hiện dần · đợi hai lần đọc giống nhau","progressive",false);
         toggle("Giữ câu hiện nhanh (Beta)","quickLine",false);
-        help("Trong Remote Play, khi đọc trùng hai lần, ứng dụng chờ thêm tối đa 2 giây để nhận bản dịch nếu chữ biến mất. Câu mới vẫn được ưu tiên.");
+        help("Mặc định quét vùng đáy rộng 90%, cao 30% (cách đáy 5%). Tự mở rộng tìm phụ đề giữa/trên nếu không thấy chữ, và không bao giờ ghi đè khung bạn tự chỉnh riêng cho từng game.");
         help("Mặc định 3 lần/giây. Thử 4, 6 hoặc 10 cho thoại nhanh. Giảm khi máy nóng. Câu mới luôn thay thế câu trước ngay khi dịch xong.");
     }
     private void voice(){

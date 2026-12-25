@@ -19,16 +19,10 @@ final class RoiEditor extends FrameLayout {
     private final boolean liveMode;
 
     static RectF preset(int band){
-        if(band==-1)return new RectF(0,0,1,1);
-        if(band==-2)return new RectF(.1f,.1f,.9f,.9f);
-        float top=band/100f;
-        return new RectF(1/12f,top,11/12f,top+.25f);
+        return OcrRegion.Box.preset(band).toRectF();
     }
     static Rect pixels(RectF area,int width,int height){
-        int left=Math.max(0,Math.min(width-1,Math.round(area.left*width)));
-        int top=Math.max(0,Math.min(height-1,Math.round(area.top*height)));
-        return new Rect(left,top,Math.max(left+1,Math.min(width,Math.round(area.right*width))),
-            Math.max(top+1,Math.min(height,Math.round(area.bottom*height))));
+        return OcrRegion.Box.fromRectF(area).toAndroidRect(width,height,OcrRegion.Box.fullFrame());
     }
     RoiEditor(Context context,RectF source,View anchor,Bitmap preview,Result callback){
         super(context);
@@ -44,16 +38,19 @@ final class RoiEditor extends FrameLayout {
         commands.setGravity(Gravity.CENTER_VERTICAL);
         commands.setBackgroundColor(0xec111116);
         commands.setClickable(true);
-        Button cancel=command("Hủy",false), apply=command("Xong",true);
+        Button cancel=command("Hủy",false), reset=command("Đặt lại",false), apply=command("Xong",true);
         cancel.setOnClickListener(v->finish(false));
+        reset.setOnClickListener(v->{draft.set(OcrRegion.Box.defaultBottom().toRectF());moveToolbar();canvas.invalidate();});
         apply.setOnClickListener(v->finish(true));
         TextView help=new TextView(context);
         help.setText(liveMode?"Kéo khung khớp phụ đề · Chạm ngoài để phát/chơi tiếp":"Kéo khung để di chuyển · kéo góc để đổi cỡ");
         help.setTextSize(12);help.setGravity(Gravity.CENTER);help.setTextColor(0xffe8cb93);
         help.setMaxLines(2);
-        commands.addView(cancel,new LinearLayout.LayoutParams(dp(66),dp(46)));
+        commands.addView(cancel,new LinearLayout.LayoutParams(dp(56),dp(46)));
+        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(dp(64),dp(46));rlp.leftMargin=dp(4);
+        commands.addView(reset,rlp);
         commands.addView(help,new LinearLayout.LayoutParams(0,-2,1));
-        commands.addView(apply,new LinearLayout.LayoutParams(dp(72),dp(46)));
+        commands.addView(apply,new LinearLayout.LayoutParams(dp(64),dp(46)));
         addView(commands,new LayoutParams(-1,dp(48),Gravity.TOP));
         moveToolbar();
     }

@@ -74,12 +74,14 @@ final class TextDedupe {
     private static final java.util.regex.Pattern HUD_PROMPT =
             java.util.regex.Pattern.compile(
                     "^\\s*(?:\\[[a-z0-9+\\-/ △○□×]{1,8}\\]|\\([a-z0-9+\\-/ △○□×]{1,8}\\)|[△○□×]+|"
-                            + "(?:press|hold|tap|nhấn|giữ)\\s+(?:to\\s+skip|\\[?[a-z0-9△○□×]{1,6}\\]?|cross|circle|square|triangle|any\\s+button)|"
+                            + "(?:press|hold|tap|nhấn|giữ)\\s+(?:to\\s+skip|(?:\\[?[a-z0-9△○□×]{1,6}\\]?|cross|circle|square|triangle|any\\s+button)(?:\\s+to\\s+[a-z]{2,14})?)|"
                             + "(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift|options|share|touchpad|select|start|menu)(?:\\s*[+/]\\s*(?:l1|l2|l3|r1|r2|r3|esc|tab|ctrl|alt|shift|x|y|a|b))?|"
-                            + "(?:hp|mp|sp|xp|lv\\.?|fps|ping)\\s*[:=]?\\s*\\d[\\d.,/ %]*|"
+                            + "(?:hp|mp|sp|ap|fp|ep|xp|exp|lv\\.?|lvl\\.?|fps|ping|ammo|score|pts|gold|gil|cash|money|souls|runes)\\s*[:=]?\\s*\\d[\\d.,/ %]*|"
+                            + "[$€£¥₫]\\s*\\d[\\d.,]*|\\d[\\d.,]*\\s*(?:pts|points|xp|exp|gp|g|gold|gil|runes|souls|credits|eddies|caps)|"
+                            + "(?:[nswe]|ne|nw|se|sw)(?:\\s+(?:[nswe]|ne|nw|se|sw|\\d{1,3}°?)){1,7}|"
                             + "(?:open|talk|pickup|pick\\s+up|loot|skip|interact|examine|search|climb|jump|dodge|sprint|reload|save|load|mở|nói\\s+chuyện|nhặt|bỏ\\s+qua|tương\\s+tác)|"
-                            + "\\d{1,2}:\\d{2}(?::\\d{2})?|[x×]\\d{1,4}|\\d+/\\d+|"
-                            + "\\d+(?:\\.\\d+)?\\s*(?:s|ms|m|km|%|/\\d+)|"
+                            + "\\d{1,2}:\\d{2}(?::\\d{2})?|[x×]\\d{1,4}|\\d{1,4}\\s*/\\s*\\d{1,4}|"
+                            + "\\d+(?:\\.\\d+)?\\s*(?:s|ms|fps|m|km|%|/\\d+)|"
                             + "[+\\-]?\\d{1,5}\\s*(?:dmg|damage|heal|gold|xp|gp)?)\\s*$",
                     java.util.regex.Pattern.CASE_INSENSITIVE);
 

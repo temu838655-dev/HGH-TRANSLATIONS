@@ -463,17 +463,20 @@ final class TvSender {
         ocrNote.setText("Chọn vùng chữ trên màn hình game sẽ quét và gửi lên TV. Khi đang chơi vẫn kéo chỉnh trực tiếp được.");
         ocrNote.setTextColor(TV_SUB);ocrNote.setTextSize(12);ocrNote.setPadding(0,px(owner,4),0,px(owner,8));
         ocrCard.addView(ocrNote);
-        String[] presetLabels={"Phụ đề dưới","Phụ đề giữa","Phụ đề trên","Dịch menu","Toàn màn hình"};
+        String activeGame=prefs.getString("game","default");
+        String[] presetLabels={"Phụ đề dưới (mặc định 90% × 30%)","Phụ đề giữa","Phụ đề trên","Dịch menu","Toàn màn hình"};
         int[] presetBands={70,38,5,-2,-1};
         Button presetBtn=secondaryBtn(owner,ocrCard,"");
         Runnable refreshPreset=()->{
-            String saved=prefs.getString("liveRegion","");
+            android.graphics.RectF savedRect=OcrRegion.loadSavedForGame(prefs,activeGame);
             String label="Tùy chỉnh";
-            if(saved.isEmpty())label="Phụ đề dưới";
-            else for(int i=0;i<presetBands.length;i++){
-                android.graphics.RectF r=RoiEditor.preset(presetBands[i]);
-                String key=r.left+","+r.top+","+r.right+","+r.bottom;
-                if(key.equals(saved)){label=presetLabels[i];break;}
+            if(savedRect==null)label="Phụ đề dưới (mặc định 90% × 30%)";
+            else{
+                String saved=OcrRegion.Box.fromRectF(savedRect).serialize();
+                for(int i=0;i<presetBands.length;i++){
+                    String key=OcrRegion.Box.preset(presetBands[i]).serialize();
+                    if(key.equals(saved)){label=presetLabels[i];break;}
+                }
             }
             presetBtn.setText("Vùng quét OCR: "+label+"  ▾");
         };
@@ -481,8 +484,8 @@ final class TvSender {
         presetBtn.setOnClickListener(v->new android.app.AlertDialog.Builder(owner)
                 .setTitle("Chọn vùng quét OCR cho TV")
                 .setItems(presetLabels,(d,i)->{
-                    android.graphics.RectF r=RoiEditor.preset(presetBands[i]);
-                    prefs.edit().putString("liveRegion",r.left+","+r.top+","+r.right+","+r.bottom).apply();
+                    if(i==0)OcrRegion.clearForGame(prefs,activeGame);
+                    else OcrRegion.saveForGame(prefs,activeGame,RoiEditor.preset(presetBands[i]));
                     refreshPreset.run();
                 }).show());
         secondaryBtn(owner,ocrCard,"Cài đặt nhận diện / Tần suất quét OCR…").setOnClickListener(v->SettingsPanel.show(owner,"ocr"));

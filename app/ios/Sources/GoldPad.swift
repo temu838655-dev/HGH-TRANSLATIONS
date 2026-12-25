@@ -176,6 +176,7 @@ struct GoldPlayBar: View {
     @State private var tvSheet = false
     @State private var openEditor = false
     @State private var help = false
+    @AppStorage(OcrRegion.prefAutoDetect) private var autoDetectRoi = true
 
     private func icon(_ name: String, active: Bool = false) -> some View {
         Image(systemName:name)
@@ -212,6 +213,12 @@ struct GoldPlayBar: View {
                             } label: {
                                 Label("Chỉnh vùng quét",systemImage:"crop")
                             }
+                            Button {
+                                live.resetToDefaultRegion()
+                            } label: {
+                                Label("Khôi phục vùng mặc định (90% × 30%)",systemImage:"arrow.counterclockwise")
+                            }
+                            Toggle("Tự động tìm vị trí phụ đề",isOn:$autoDetectRoi)
                             Picker("Vùng quét",selection:$live.band) {
                                 Text("Phía dưới").tag(0)
                                 Text("Ở giữa").tag(1)

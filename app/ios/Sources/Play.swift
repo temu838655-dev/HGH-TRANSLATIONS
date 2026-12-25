@@ -424,7 +424,7 @@ struct PlayView: View {
             Monitor(surface:player.surface)
                 .overlay { ScanEditor(draft:$draft,live:player.live) }
             HStack {
-                Button("Đặt lại") { draft = CGRect(x:0.08,y:0.70,width:0.84,height:0.25) }
+                Button("Đặt lại") { draft = OcrRegion.defaultBottom }
                 Button("Hủy") { finishScan(false) }.buttonStyle(.bordered)
                 Spacer()
                 Text("Kéo khung để di chuyển, kéo góc vàng để đổi cỡ.")
@@ -456,6 +456,7 @@ struct PlayView: View {
     @State private var showingFrame = false
     @State private var tvTab = false
     @AppStorage("hgh.progressive") private var progressive = false
+    @AppStorage(OcrRegion.prefAutoDetect) private var autoDetectRoi = true
     @AppStorage("hgh.game") private var currentGame = "default"
     @AppStorage("hgh.tv.size") private var tvScale = 1.0
     private var frameTools: some View {
@@ -487,11 +488,11 @@ struct PlayView: View {
                                     player.live.resetScan()
                                     editingScan = true
                                 }.disabled(!player.hasPicture)
-                                Button("Đặt lại khung") {
-                                    UserDefaults.standard.removeObject(forKey:"hgh.scanArea")
-                                    player.live.band = 0
+                                Button("Đặt lại vùng OCR mặc định (90% × 30%)") {
+                                    player.live.resetToDefaultRegion()
                                 }
-                                Text("Kéo góc khung để vừa 2–3 dòng thoại.").font(.footnote)
+                                Toggle("Tự động tìm vị trí phụ đề", isOn: $autoDetectRoi)
+                                Text("Mặc định rộng 90%, cao 30% (cách đáy 5%), tự bù viền đen và lưu riêng theo từng game.").font(.footnote)
                             }
                             Section("Chữ đọc được trong khung") {
                                 Text(player.live.detected)
@@ -540,6 +541,7 @@ struct PlayView: View {
                 Button(GameProfiles.title(currentGame)) { panel = .catalog }.lineLimit(1)
                 Spacer()
                 Menu("Vùng quét") {
+                    Button("Khôi phục mặc định (90% × 30%)"){ player.live.resetToDefaultRegion() }
                     Button("Phụ đề dưới"){ player.live.band = 0 }
                     Button("Giữa"){ player.live.band = 1 }
                     Button("Trên"){ player.live.band = 2 }

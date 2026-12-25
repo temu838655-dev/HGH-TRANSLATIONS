@@ -14,22 +14,45 @@ import Translation
     @Published var band = 0 { didSet { if band != oldValue { resetScan() } } }
     @Published var videoAspect: CGFloat = 16.0 / 9.0
     var editingScan = false
-    private var custom = CGRect(x:0.08,y:0.70,width:0.84,height:0.25)
+    private var custom = OcrRegion.defaultBottom
+    private let autoTracker = OcrRegion.AutoTracker()
+    private var contentBounds = OcrRegion.fullFrame
+    private var contentCheckTick = 0
+    private var stableHudKey = ""
+    private var stableHudSince = 0.0
+    private var staticHudCooldown: [String: Double] = [:]
     var scanArea: CGRect {
-        switch band {
-        case 3: return CGRect(x:0,y:0,width:1,height:1)
-        case 4: return CGRect(x:0.02,y:0.08,width:0.96,height:0.84)
-        case 5: return custom
-        default:
-            let idx = max(0, min(2, band))
-            return CGRect(x:0.08,y:[0.70,0.375,0.05][idx],width:0.84,height:0.25)
-        }
+        if band == 5 { return custom }
+        if band < 3, let locked = autoTracker.lockedRegion { return locked }
+        return OcrRegion.preset(band: band)
     }
     func confirmScan(_ area: CGRect) {
-        custom = area
-        UserDefaults.standard.set(try? JSONEncoder().encode(area),forKey:"hgh.scanArea")
+        custom = OcrRegion.sanitize(area)
+        OcrRegion.save(custom, forGame: game)
+        autoTracker.reset()
         band = 5
         resetScan()
+    }
+    func resetToDefaultRegion() {
+        OcrRegion.clear(forGame: game)
+        custom = OcrRegion.defaultBottom
+        autoTracker.reset()
+        band = 0
+        resetScan()
+    }
+    func reloadGameRegion(_ gameId: String) {
+        autoTracker.reset()
+        staticHudCooldown.removeAll()
+        stableHudKey = ""; stableHudSince = 0
+        if let saved = OcrRegion.loadSaved(forGame: gameId) {
+            custom = saved
+            if band != 5 { band = 5 } else { resetScan() }
+        } else if band == 5 {
+            custom = OcrRegion.defaultBottom
+            band = 0
+        } else {
+            resetScan()
+        }
     }
     var detected: String { previous.isEmpty ? "Chưa nhận diện được chữ" : previous }
     private var expiry: Task<Void,Never>?
@@ -77,7 +100,7 @@ import Translation
     @Published var game = "default" {
         didSet {
             if oldValue != game {
-                resetScan()
+                reloadGameRegion(game)
                 recent.removeAll(); answers.removeAll(); order.removeAll()
                 GameDictionary.shared.preload(game: game)
             }
@@ -109,12 +132,11 @@ import Translation
     private var contextSize = 4
     init() {
         let d = UserDefaults.standard
-        if let data = d.data(forKey:"hgh.scanArea"), let area = try? JSONDecoder().decode(CGRect.self,from:data),
-           !area.isEmpty, CGRect(x:0,y:0,width:1,height:1).contains(area) {
-            custom = area
+        game = d.string(forKey:"hgh.game") ?? "default"
+        if let saved = OcrRegion.loadSaved(forGame: game) {
+            custom = saved
             band = 5
         }
-        game = d.string(forKey:"hgh.game") ?? "default"
         GameDictionary.shared.preload(game: game)
         let narrate = d.bool(forKey:"hgh.narrate")
         let engine = d.string(forKey:"hgh.engine") ?? "local"
@@ -139,6 +161,8 @@ import Translation
         seq += 1
         request?.cancel(); request = nil
         expiry?.cancel(); candidate = ""; reads = 0; quickUntil = 0; waiting.removeAll()
+        autoTracker.reset(); contentBounds = OcrRegion.fullFrame; contentCheckTick = 0
+        stableHudKey = ""; stableHudSince = 0
         voiceTask?.cancel(); voiceTask = nil; remote?.stop(); voice.stopSpeaking(at:.immediate)
         older = ""; lastTranslation = ""; previous = ""; pending = ""; text = ""
         epoch = UUID(); analyzing = false
@@ -221,6 +245,30 @@ import Translation
         view = output
         output.frameHandler = { [weak self] buffer in self?.frame(buffer) }
     }
+    nonisolated static func detectPixelBufferBounds(_ image: CVPixelBuffer) -> CGRect {
+        CVPixelBufferLockBaseAddress(image, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+        if CVPixelBufferIsPlanar(image) {
+            let w = CVPixelBufferGetWidthOfPlane(image, 0)
+            let h = CVPixelBufferGetHeightOfPlane(image, 0)
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+            guard w >= 32, h >= 32, let base = CVPixelBufferGetBaseAddressOfPlane(image, 0) else { return OcrRegion.fullFrame }
+            let bytes = base.assumingMemoryBound(to: UInt8.self)
+            return OcrRegion.detectContentBounds(width: w, height: h) { x, y in
+                Int(bytes[y * stride + x])
+            }
+        }
+        let w = CVPixelBufferGetWidth(image)
+        let h = CVPixelBufferGetHeight(image)
+        let stride = CVPixelBufferGetBytesPerRow(image)
+        guard w >= 32, h >= 32, stride >= w * 4, let base = CVPixelBufferGetBaseAddress(image) else { return OcrRegion.fullFrame }
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        return OcrRegion.detectContentBounds(width: w, height: h) { x, y in
+            let off = y * stride + x * 4
+            let b = Int(bytes[off]), g = Int(bytes[off + 1]), r = Int(bytes[off + 2])
+            return (r * 77 + g * 150 + b * 29) >> 8
+        }
+    }
     func frame(_ image: CVPixelBuffer) {
         view?.duck = remote?.isPlaying == true || voice.isSpeaking
         let now = CACurrentMediaTime()
@@ -232,32 +280,70 @@ import Translation
         if videoAspect != aspect { videoAspect = aspect }
         guard !editingScan else { return }
         analyzing = true
-        let area = scanArea
-        // Vision uses the lower-left corner of the decoded frame as its origin.
-        let rect = CGRect(x:area.minX,y:max(0,1-area.maxY),width:area.width,height:area.height)
+        let isFullOrMenu = (band == 3 || band == 4)
+        let userCustom = (band == 5)
+        let autoOn = OcrRegion.isAutoDetectEnabled()
+        let baseBox = userCustom ? custom : OcrRegion.preset(band: band)
+        let scanBox = (!isFullOrMenu && !userCustom)
+            ? autoTracker.nextScanBox(autoEnabled: autoOn, userHasCustom: false, baseBox: baseBox)
+            : baseBox
+        let probing = (!isFullOrMenu && !userCustom && autoTracker.isProbing)
+        let checkBounds = (!isFullOrMenu && !userCustom && contentCheckTick % 25 == 0)
+        contentCheckTick += 1
+        let fallbackBounds = (isFullOrMenu || userCustom) ? OcrRegion.fullFrame : contentBounds
         let quick = fast
         let code = source
         let tag = epoch
         DispatchQueue.global(qos: .utility).async {
+            let effectiveBounds = checkBounds ? Self.detectPixelBufferBounds(image) : fallbackBounds
+            let mapped = (isFullOrMenu || userCustom) ? scanBox : OcrRegion.mapRect(scanBox, intoContentBounds: effectiveBounds)
+            let rect = OcrRegion.toVisionRegionOfInterest(mapped)
             let ocr = VNRecognizeTextRequest()
             ocr.recognitionLevel = quick ? .fast : .accurate
             ocr.regionOfInterest = rect
             if let languages = try? ocr.supportedRecognitionLanguages(),
                let language = languages.first(where: { $0.hasPrefix(code) }) { ocr.recognitionLanguages = [language] }
             try? VNImageRequestHandler(cvPixelBuffer: image, options: [:]).perform([ocr])
-            let value = (ocr.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:" ")
+            var blocks: [OcrRegion.DetectedBlock] = []
+            for obs in ocr.results ?? [] {
+                guard let txt = obs.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !txt.isEmpty else { continue }
+                let bb = obs.boundingBox
+                let topLeft = CGRect(x: bb.minX, y: max(0, 1 - bb.maxY), width: bb.width, height: bb.height)
+                blocks.append(OcrRegion.DetectedBlock(text: txt, rect: topLeft))
+            }
+            let dlg = OcrRegion.extractDialogue(blocks: blocks, probeMode: probing)
             DispatchQueue.main.async {
                 guard tag == self.epoch else { return }
+                if checkBounds { self.contentBounds = effectiveBounds }
                 self.analyzing = false
-                self.update(value)
+                if !isFullOrMenu && !userCustom && autoOn {
+                    if dlg.text.isEmpty { self.autoTracker.onEmptyFrame() }
+                    else { self.autoTracker.onDialogueFound(scannedBox: scanBox, relTop: dlg.minTop, relBottom: dlg.maxBottom) }
+                }
+                self.update(dlg.text)
             }
         }
     }
+    private static func isStaticHudCandidate(_ line: String) -> Bool {
+        line.count <= 22 && !line.contains("\n") && !line.contains(".") && !line.contains("?") && !line.contains("!") && !line.contains(":")
+    }
+    private func trackStaticHud(_ line: String, now: Double) {
+        guard band < 3, Self.isStaticHudCandidate(line) else { stableHudKey = ""; stableHudSince = 0; return }
+        let key = line.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        if key != stableHudKey { stableHudKey = key; stableHudSince = now; return }
+        if now - stableHudSince >= 12.0 {
+            if staticHudCooldown.count >= 32, let oldest = staticHudCooldown.min(by: { $0.value < $1.value })?.key {
+                staticHudCooldown.removeValue(forKey: oldest)
+            }
+            staticHudCooldown[key] = now + 45.0
+        }
+    }
     func update(_ raw: String) {
-        let line = raw.components(separatedBy:.newlines).map { row in
-            row.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
-        }.filter { !$0.isEmpty }.joined(separator:"\n")
+        let line = OcrRegion.filterHudLines(raw)
         if line.isEmpty {
+            stableHudKey = ""; stableHudSince = 0
             candidate = ""; reads = 0
             empty += 1
             if empty >= 2 && text.isEmpty && request == nil && pending.isEmpty { previous = "" }
@@ -270,18 +356,28 @@ import Translation
             }
             return
         }
+        let now = CACurrentMediaTime()
+        if band < 3 && Self.isStaticHudCandidate(line) {
+            let key = line.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            if let until = staticHudCooldown[key] {
+                if now < until { return }
+                staticHudCooldown.removeValue(forKey: key)
+            }
+        }
         empty = 0
         if UserDefaults.standard.bool(forKey:"hgh.progressive") && candidate != line {
             candidate = line
             return
         }
         if previous == line {
+            trackStaticHud(line, now: now)
             if reads == 1 && UserDefaults.standard.bool(forKey:"hgh.quickLine") {
-                quickUntil = CACurrentMediaTime() + 2
+                quickUntil = now + 2
             }
             reads = 2
             return
         }
+        trackStaticHud(line, now: now)
         reads = 1; quickUntil = 0
         previous = line
         pending = ""

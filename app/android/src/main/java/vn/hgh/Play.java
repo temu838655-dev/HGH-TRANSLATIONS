@@ -289,7 +289,7 @@ public class Play extends Activity {
     }
     void onGameChanged(String id){
         if(spoken!=null)spoken.changeGame(id);
-        if(live!=null)live.resetDialogue();
+        if(live!=null)live.reloadGameRegion(id);
         String title=SettingsPanel.prefs(this).getString("title."+id,id.equals("default")?"Chọn game":id);
         if(gameTitle!=null)gameTitle.setText(title);
         if(liveGamePill!=null)liveGamePill.setText(title+"  ⌄");
@@ -866,9 +866,9 @@ public class Play extends Activity {
         heading.setTextColor(0xfff7f4ee);heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         TextView resetBtn=tool("Đặt lại",v->{
-            prefs.edit().remove("liveRegion").apply();
-            if(live!=null)live.setRegion(70);
-            Toast.makeText(this,"Đã đặt lại vùng quét mặc định",Toast.LENGTH_SHORT).show();
+            if(live!=null)live.resetToDefaultRegion();
+            else OcrRegion.clearForGame(prefs,gameId());
+            Toast.makeText(this,"Đã khôi phục vùng OCR mặc định (90% × 30%)",Toast.LENGTH_SHORT).show();
         });
         resetBtn.setTextSize(13);resetBtn.setTextColor(0xfff4f2ed);
         resetBtn.setBackground(sheetBox(0xff23232b,0x26ffffff,16));resetBtn.setPadding(px(14),px(0),px(14),px(0));
@@ -919,7 +919,7 @@ public class Play extends Activity {
         frameTag.setTextColor(0xff16120b);frameTag.setBackground(goldPill(5));
         frameTag.setPadding(px(6),px(2),px(6),px(2));
         frameHint.addView(frameTag,new LinearLayout.LayoutParams(-2,-2));
-        TextView frameDesc=new TextView(this);frameDesc.setText("Vùng quét OCR · chừa đủ chỗ cho 2–3 dòng thoại");
+        TextView frameDesc=new TextView(this);frameDesc.setText("Vùng mặc định 90% × 30% (cách đáy 5%) · tự tìm vị trí phụ đề");
         frameDesc.setTextSize(12);frameDesc.setTextColor(0xffe8cb93);frameDesc.setPadding(0,px(4),0,0);
         frameHint.addView(frameDesc);
         LinearLayout.LayoutParams flp=new LinearLayout.LayoutParams(-1,-2);flp.topMargin=px(12);
@@ -954,6 +954,7 @@ public class Play extends Activity {
         read.setPadding(0,px(4),0,px(6));
         read.setText(live!=null&&hasPicture?live.detected():"Đang chờ hình từ PlayStation.");
         readCard.addView(read);
+        readCard.addView(goldSwitch("Tự động tìm vị trí phụ đề",OcrRegion.PREF_AUTO_DETECT,true,prefs));
         readCard.addView(goldSwitch("Chữ hiện dần","progressive",false,prefs));
         LinearLayout.LayoutParams rclp=new LinearLayout.LayoutParams(-1,-2);rclp.topMargin=px(10);
         scan.addView(readCard,rclp);
@@ -1103,7 +1104,10 @@ public class Play extends Activity {
             gameTitle.setText(prefs.getString("gameTitle","Chọn game"));
             game.setText(id);
             if(spoken!=null)spoken.changeGame(id);
-            if(live!=null)live.resetDialogue();
+            if(live!=null){
+                if(key.equals("game"))live.reloadGameRegion(id);
+                else live.resetDialogue();
+            }
         }
         if(key.equals("voice")){
             voice.setChecked(prefs.getBoolean(key,false));
@@ -1400,7 +1404,7 @@ public class Play extends Activity {
                     live.scanNow();
                     Toast.makeText(this,"Dịch hết chữ: BẬT",Toast.LENGTH_SHORT).show();
                 }else{
-                    live.setRegion(new int[]{70,38,5}[band.getSelectedItemPosition()]);
+                    live.restoreGameOrBandRegion(new int[]{70,38,5}[band.getSelectedItemPosition()]);
                     live.scanNow();
                     Toast.makeText(this,"Dịch hết chữ: TẮT",Toast.LENGTH_SHORT).show();
                 }
@@ -1425,7 +1429,7 @@ public class Play extends Activity {
                     live.scanNow();
                     Toast.makeText(this,"Dịch menu: BẬT",Toast.LENGTH_SHORT).show();
                 }else{
-                    live.setRegion(new int[]{70,38,5}[band.getSelectedItemPosition()]);
+                    live.restoreGameOrBandRegion(new int[]{70,38,5}[band.getSelectedItemPosition()]);
                     live.scanNow();
                     Toast.makeText(this,"Dịch menu: TẮT",Toast.LENGTH_SHORT).show();
                 }
@@ -1550,7 +1554,20 @@ public class Play extends Activity {
         Menu menu=popup.getMenu();
         boolean visible=captions.getVisibility()==View.VISIBLE;
         if(live!=null){
+            SharedPreferences sp=SettingsPanel.prefs(this);
+            boolean autoDetect=OcrRegion.isAutoDetectEnabled(sp);
             menu.add("Chỉnh vùng quét").setOnMenuItemClickListener(v->{editScanArea();return true;});
+            menu.add("Khôi phục vùng mặc định (90% × 30%)").setOnMenuItemClickListener(v->{
+                if(live!=null){live.resetToDefaultRegion();live.setVisible(true);}
+                Toast.makeText(this,"Đã khôi phục vùng OCR mặc định (90% × 30%)",Toast.LENGTH_SHORT).show();
+                return true;
+            });
+            menu.add("Tự động tìm vị trí phụ đề").setCheckable(true).setChecked(autoDetect).setOnMenuItemClickListener(v->{
+                boolean nextVal=!OcrRegion.isAutoDetectEnabled(sp);
+                sp.edit().putBoolean(OcrRegion.PREF_AUTO_DETECT,nextVal).apply();
+                Toast.makeText(this,nextVal?"Đã bật tự động tìm vị trí phụ đề":"Đã tắt tự động tìm vị trí phụ đề",Toast.LENGTH_SHORT).show();
+                return true;
+            });
             String[] labels={"Dịch hết chữ","Dịch menu","Phụ đề dưới","Phụ đề giữa","Phụ đề trên"};
             int[] regions={-1,-2,70,38,5};
             for(int i=0;i<labels.length;i++){

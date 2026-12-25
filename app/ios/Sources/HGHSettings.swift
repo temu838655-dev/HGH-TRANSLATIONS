@@ -126,6 +126,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     @AppStorage("hgh.localVoice") private var localVoice = ""
     @AppStorage("hgh.historyLine") private var historyLine = false
     @AppStorage("hgh.adaptiveHold") private var adaptiveHold = true
+    @AppStorage(OcrRegion.prefAutoDetect) private var autoDetectRoi = true
     @State private var adding = false
     @State private var newName = ""
     @State private var installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
@@ -313,6 +314,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     Text("Nhanh").tag(true)
                 }
                 Stepper("Quét \(scan) lần mỗi giây",value:$scan,in:1...10)
+                Toggle("Tự động tìm vị trí phụ đề",isOn:$autoDetectRoi)
+                Text("Mặc định quét vùng rộng 90% × cao 30% (cách đáy 5%), tự bù viền đen. Khi chưa có chữ ở đáy, tự dò phụ đề giữa/trên mà không ghi đè vùng bạn đã chỉnh riêng.").font(.footnote).foregroundStyle(.secondary)
                 Toggle("Giữ câu hiện nhanh (Beta)",isOn:$quickLine)
                 Text("Nếu đọc trùng hai lần, chờ bản dịch tối đa 2 giây khi chữ biến mất. Câu mới vẫn được ưu tiên.").font(.footnote).foregroundStyle(.secondary)
                 Text("Tần suất thấp giúp tiết kiệm pin. Tăng tần suất khi phụ đề biến mất quá nhanh.").font(.footnote).foregroundStyle(.secondary)

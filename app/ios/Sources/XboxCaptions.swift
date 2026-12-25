@@ -17,7 +17,7 @@ import CoreVideo
 
     init() {
         live.source = "en"
-        if live.band != 0 { live.band = 0 }
+        if live.band != 0 && live.band != 5 { live.band = 0 }
         applyBand()
     }
 
@@ -61,14 +61,25 @@ import CoreVideo
 
     private func applyBand() {
         let index = min(2, max(0, band))
-        if live.band != index { live.band = index }
+        if index == 0 && OcrRegion.loadSaved(forGame: live.game) != nil {
+            if live.band != 5 { live.reloadGameRegion(live.game) }
+        } else if live.band != index {
+            live.band = index
+        }
         let fast = UserDefaults.standard.bool(forKey: "hgh.fast")
         let hz = UserDefaults.standard.object(forKey: "hgh.scan") as? Int ?? 3
+        let autoOn = OcrRegion.isAutoDetectEnabled()
+        let isCustom = (live.band == 5)
         config.lock.lock()
         config.area = live.scanArea
+        config.isCustom = isCustom
+        config.autoDetect = autoOn
         config.fast = fast
         config.language = "en"
         config.interval = 1.0 / Double(max(1, min(10, hz)))
+        config.autoTracker.reset()
+        config.contentBounds = OcrRegion.fullFrame
+        config.contentFrameCount = 0
         config.lock.unlock()
     }
 
@@ -91,13 +102,13 @@ import CoreVideo
         let config = self.config
         recorder.startCapture { sample, kind, error in
             guard error == nil, kind == .video, let image = CMSampleBufferGetImageBuffer(sample),
-                  let job = config.take() else { return }
-            let line = XboxOCR.read(image, area: job.area, fast: job.fast, language: job.language,
-                                     orientation: XboxOCR.orientation(sample))
-            config.finish()
+                  let job = config.take(image: image) else { return }
+            let dlg = XboxOCR.read(image, area: job.mappedArea, fast: job.fast, language: job.language,
+                                   orientation: XboxOCR.orientation(sample), probeMode: job.probing)
+            config.finish(scanBox: job.scanBox, dialogue: dlg, updateTracker: !job.isCustom && job.autoDetect)
             DispatchQueue.main.async {
                 guard token == self.generation, self.on else { return }
-                self.live.update(line)
+                self.live.update(dlg.text)
             }
         } completionHandler: { error in
             DispatchQueue.main.async {
@@ -129,24 +140,58 @@ import CoreVideo
 
 private final class ScanConfig: @unchecked Sendable {
     let lock = NSLock()
-    var area = CGRect(x: 0.08, y: 0.70, width: 0.84, height: 0.25)
+    var area = OcrRegion.defaultBottom
+    var isCustom = false
+    var autoDetect = true
     var fast = false
     var language = "en"
     var interval = 1.0 / 3.0
+    let autoTracker = OcrRegion.AutoTracker()
+    var contentBounds = OcrRegion.fullFrame
+    var contentFrameCount = 0
     private var last = 0.0
     private var busy = false
 
-    func take() -> (area: CGRect, fast: Bool, language: String)? {
+    func take(image: CVPixelBuffer) -> (scanBox: CGRect, mappedArea: CGRect, probing: Bool, isCustom: Bool, autoDetect: Bool, fast: Bool, language: String)? {
         lock.lock()
-        defer { lock.unlock() }
         let now = CACurrentMediaTime()
-        guard !busy, now - last >= interval else { return nil }
+        guard !busy, now - last >= interval else {
+            lock.unlock()
+            return nil
+        }
         busy = true
         last = now
-        return (area, fast, language)
+        let checkBounds = !isCustom && (contentFrameCount % 25 == 0)
+        contentFrameCount += 1
+        let baseArea = area
+        let customFlag = isCustom
+        let autoFlag = autoDetect
+        let fastFlag = fast
+        let lang = language
+        let currentBounds = contentBounds
+        let scanBox = customFlag ? baseArea : autoTracker.nextScanBox(autoEnabled: autoFlag, userHasCustom: false, baseBox: baseArea)
+        let probing = !customFlag && autoTracker.isProbing
+        lock.unlock()
+
+        let effectiveBounds = checkBounds ? Live.detectPixelBufferBounds(image) : currentBounds
+        if checkBounds {
+            lock.lock()
+            contentBounds = effectiveBounds
+            lock.unlock()
+        }
+        let mapped = customFlag ? scanBox : OcrRegion.mapRect(scanBox, intoContentBounds: effectiveBounds)
+        return (scanBox, mapped, probing, customFlag, autoFlag, fastFlag, lang)
     }
-    func finish() {
+
+    func finish(scanBox: CGRect, dialogue: OcrRegion.FilteredDialogue, updateTracker: Bool) {
         lock.lock()
+        if updateTracker {
+            if dialogue.text.isEmpty {
+                autoTracker.onEmptyFrame()
+            } else {
+                autoTracker.onDialogueFound(scannedBox: scanBox, relTop: dialogue.minTop, relBottom: dialogue.maxBottom)
+            }
+        }
         busy = false
         lock.unlock()
     }
@@ -154,7 +199,7 @@ private final class ScanConfig: @unchecked Sendable {
 
 enum XboxOCR {
     static func read(_ image: CVPixelBuffer, area: CGRect, fast: Bool, language: String,
-                     orientation: CGImagePropertyOrientation) -> String {
+                     orientation: CGImagePropertyOrientation, probeMode: Bool = false) -> OcrRegion.FilteredDialogue {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = fast ? .fast : .accurate
         request.regionOfInterest = visionRect(area)
@@ -163,16 +208,20 @@ enum XboxOCR {
             request.recognitionLanguages = [match]
         }
         try? VNImageRequestHandler(cvPixelBuffer: image, orientation: orientation, options: [:]).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        var blocks: [OcrRegion.DetectedBlock] = []
+        for obs in request.results ?? [] {
+            guard let txt = obs.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !txt.isEmpty else { continue }
+            let bb = obs.boundingBox
+            let topLeft = CGRect(x: bb.minX, y: max(0, 1 - bb.maxY), width: bb.width, height: bb.height)
+            blocks.append(OcrRegion.DetectedBlock(text: txt, rect: topLeft))
+        }
+        return OcrRegion.extractDialogue(blocks: blocks, probeMode: probeMode)
     }
 
     /// SwiftUI rects start at the top. Vision regions start at the lower left.
     static func visionRect(_ area: CGRect) -> CGRect {
-        let x = min(1, max(0, area.minX))
-        let y = min(1, max(0, area.minY))
-        let width = min(1 - x, max(0, area.width))
-        let height = min(1 - y, max(0, area.height))
-        return CGRect(x: x, y: max(0, 1 - (y + height)), width: width, height: height)
+        OcrRegion.toVisionRegionOfInterest(area)
     }
 
     static func orientation(_ sample: CMSampleBuffer) -> CGImagePropertyOrientation {

@@ -58,6 +58,11 @@ public final class XboxCaptions extends Service {
     private boolean listening,direct;
     private String game,style;
     private final java.util.concurrent.ExecutorService network=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final OcrRegion.AutoTracker autoTracker=new OcrRegion.AutoTracker();
+    private volatile OcrRegion.Box contentBounds=OcrRegion.Box.fullFrame();
+    private volatile OcrRegion.Box lastScanBox=OcrRegion.Box.defaultBottom();
+    private volatile boolean lastWasProbe;
+    private int contentFrameCount;
     private int band,misses;
     private long last;
     private String previous="";
@@ -78,6 +83,8 @@ public final class XboxCaptions extends Service {
             game=prefs.getString("game","default");
             style=prefs.getString("style."+game,"natural");
             GameDatabase.preload(this,game);
+            RectF savedRoi=OcrRegion.loadSavedForGame(prefs,game);
+            if(savedRoi!=null)custom=savedRoi;
             voiceEnabled=prefs.getBoolean("narration",false)||prefs.getBoolean("voice",true);
             speaker=new WebVoice(this,new WebVoice.Quiet(){
                 @Override public void on(boolean quiet){}
@@ -130,7 +137,7 @@ public final class XboxCaptions extends Service {
         Notification note=new Notification.Builder(this,CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setContentTitle("Đang chia sẻ hình ảnh để dịch")
-                .setContentText(direct?"Đang gửi chữ tới Google Gemini · không gửi hình":"Anh → Việt trên điện thoại · không lưu hình")
+                .setContentText(direct?"Đang gửi chữ tới AI · không gửi hình":"Anh → Việt trên điện thoại · không lưu hình")
                 .setOngoing(true).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Dừng",action).build();
         if(Build.VERSION.SDK_INT>=29)startForeground(81,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         else startForeground(81,note);
@@ -139,7 +146,7 @@ public final class XboxCaptions extends Service {
     private void showControls(){
         int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_SECURE;
         Button stop=new Button(this);
-        stop.setText(direct?"Gemini · Dừng dịch":"Dừng dịch");
+        stop.setText(direct?"AI · Dừng dịch":"Dừng dịch");
         stop.setAllCaps(false);
         stop.setOnClickListener(v->stopSelf());
         WindowManager.LayoutParams button=new WindowManager.LayoutParams(-2,-2,
@@ -189,7 +196,8 @@ public final class XboxCaptions extends Service {
         resetPreview();
         editor=new RoiEditor(this,custom==null?RoiEditor.preset(band):custom,null,snapshot,selection->{
             if(selection!=null){
-                custom=selection;previous="";misses=0;
+                custom=selection;autoTracker.reset();previous="";misses=0;
+                OcrRegion.saveForGame(SettingsPanel.prefs(this),game,selection);
                 caption.setText("");
             }
             wm.removeViewImmediate(editor);
@@ -239,6 +247,8 @@ public final class XboxCaptions extends Service {
                 display.resize(width,height,density);
                 display.setSurface(next.getSurface());
             }
+            contentBounds=OcrRegion.Box.fullFrame();
+            contentFrameCount=0;
             previous="";
             if(ready)caption.setText("");
         }catch(RuntimeException e){fail("Không thể đổi kích thước vùng dịch");}
@@ -251,18 +261,34 @@ public final class XboxCaptions extends Service {
             long now=SystemClock.elapsedRealtime();
             if(image==null||!ready||now-last<350||busy.get())return;
             last=now;
-            int w=image.getWidth(),h=image.getHeight(),y=h*band/100;
+            int w=image.getWidth(),h=image.getHeight();
             Image.Plane plane=image.getPlanes()[0];
             if(plane.getPixelStride()!=4||h<8||w<8)return;
+            ByteBuffer buf=plane.getBuffer();
+            int stride=plane.getRowStride();
             if(wantPreview){
-                Bitmap snapshot=cropRect(plane.getBuffer(),plane.getRowStride(),new Rect(0,0,w,h));
+                Bitmap snapshot=cropRect(buf,stride,new Rect(0,0,w,h));
                 busy.set(true);
                 main.post(()->openEditor(reader,snapshot));
                 return;
             }
+            if(contentFrameCount++%25==0){
+                final ByteBuffer probe=buf.duplicate();
+                contentBounds=OcrRegion.detectContentBounds((px,py)->{
+                    int off=py*stride+4*px;
+                    int r=probe.get(off)&0xff,g=probe.get(off+1)&0xff,b=probe.get(off+2)&0xff;
+                    return (r*77+g*150+b*29)>>8;
+                },w,h);
+            }
             RectF area=custom;
-            Bitmap crop=area==null?cropBand(plane.getBuffer(),plane.getRowStride(),w,h,y):
-                    cropRect(plane.getBuffer(),plane.getRowStride(),RoiEditor.pixels(area,w,h));
+            boolean autoOn=OcrRegion.isAutoDetectEnabled(SettingsPanel.prefs(this));
+            OcrRegion.Box scanBox=area!=null
+                    ?OcrRegion.Box.fromRectF(area)
+                    :autoTracker.nextScanBox(autoOn,false,OcrRegion.Box.preset(band));
+            lastScanBox=scanBox;
+            lastWasProbe=area==null&&autoTracker.isProbing();
+            Rect roi=scanBox.toAndroidRect(w,h,area==null?contentBounds:OcrRegion.Box.fullFrame());
+            Bitmap crop=cropRect(buf,stride,roi);
             busy.set(true);
             main.post(()->recognize(reader,crop));
         }catch(RuntimeException e){
@@ -292,16 +318,33 @@ public final class XboxCaptions extends Service {
     private void recognize(ImageReader reader,Bitmap bitmap){
         if(closed||reader!=frames){busy.set(false);return;}
         if(!Settings.canDrawOverlays(this)){stopSelf();return;}
+        final OcrRegion.Box scannedBox=lastScanBox;
+        final boolean probeMode=lastWasProbe;
+        final int bw=Math.max(1,bitmap.getWidth()),bh=Math.max(1,bitmap.getHeight());
         recognizer.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
             if(closed||reader!=frames){busy.set(false);return;}
-            String raw=task.isSuccessful()?task.getResult().getText().trim():"";
-            String line=TextDedupe.filterHudLines(raw);
+            String line="";
+            float minTop=0f,maxBot=1f;
+            if(task.isSuccessful()&&task.getResult()!=null){
+                java.util.ArrayList<OcrRegion.DetectedBlock> blocks=new java.util.ArrayList<>();
+                for(Text.TextBlock tb:task.getResult().getTextBlocks()){
+                    Rect br=tb.getBoundingBox();
+                    String txt=tb.getText()==null?"":tb.getText().trim().replaceAll("[ \\t]+"," ");
+                    if(txt.isEmpty())continue;
+                    if(br!=null)blocks.add(new OcrRegion.DetectedBlock(txt,br.left/(float)bw,br.top/(float)bh,br.right/(float)bw,br.bottom/(float)bh));
+                    else blocks.add(new OcrRegion.DetectedBlock(txt,0f,0f,1f,1f));
+                }
+                OcrRegion.FilteredDialogue dlg=OcrRegion.extractDialogue(blocks,probeMode);
+                line=dlg.text;minTop=dlg.minTop;maxBot=dlg.maxBottom;
+            }
             if(line.isEmpty()||line.length()>900){
+                autoTracker.onEmptyFrame();
                 if(++misses>=2){caption.setText("");previous="";TvSender.clearCaption();if(speaker!=null)speaker.stop();}
                 busy.set(false);
                 return;
             }
             misses=0;
+            autoTracker.onDialogueFound(scannedBox,minTop,maxBot);
             if(TextDedupe.sameSubtitle(line,previous)){busy.set(false);return;}
             if(GameDatabase.isEnabled(this)){
                 GameDatabase.LookupResult dbHit=GameDatabase.lookup(this,game,line);

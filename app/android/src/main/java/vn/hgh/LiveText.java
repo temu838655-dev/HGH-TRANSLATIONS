@@ -21,15 +21,56 @@ final class LiveText implements Runnable {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final TextRecognizer reader;
     private final Translator translator;
-    private final Bitmap strip=Bitmap.createBitmap(800,216,Bitmap.Config.ARGB_8888);
+    private final Bitmap strip=Bitmap.createBitmap(960,320,Bitmap.Config.ARGB_8888);
     private Bitmap large,customBitmap;
     private RectF custom;
-    RectF region(){return custom==null?RoiEditor.preset(band):new RectF(custom);}
+    private final OcrRegion.AutoTracker autoTracker=new OcrRegion.AutoTracker();
+    RectF region(){
+        if(custom!=null)return new RectF(custom);
+        if(band>=0&&autoTracker.isLockedNonDefault())return autoTracker.lockedRegion().toRectF();
+        return RoiEditor.preset(band);
+    }
     void setRegion(RectF selected){
         setRegion(-3);
         custom=new RectF(selected);
-        SettingsPanel.prefs(activity).edit().putString("liveRegion",selected.left+","+selected.top+","+selected.right+","+selected.bottom).apply();
+        autoTracker.reset();
+        OcrRegion.saveForGame(SettingsPanel.prefs(activity),activity.gameId(),selected);
         setVisible(true);
+    }
+    void resetToDefaultRegion(){
+        OcrRegion.clearForGame(SettingsPanel.prefs(activity),activity.gameId());
+        autoTracker.reset();
+        setRegion(70);
+    }
+    private Bitmap probeBitmap;
+    private volatile OcrRegion.Box contentBounds=OcrRegion.Box.fullFrame();
+    private int contentCheckTick;
+    private String stableHudKey="";
+    private long stableHudSince;
+    private final java.util.LinkedHashMap<String,Long> staticHudCooldown=new java.util.LinkedHashMap<>();
+    void reloadGameRegion(String gameId){
+        autoTracker.reset();
+        staticHudCooldown.clear();
+        stableHudKey="";stableHudSince=0L;
+        RectF saved=OcrRegion.loadSavedForGame(SettingsPanel.prefs(activity),gameId);
+        if(saved!=null){
+            setRegion(-3);
+            custom=new RectF(saved);
+        }else{
+            setRegion((band==-1||band==-2)?band:70);
+        }
+    }
+    void restoreGameOrBandRegion(int fallbackBand){
+        RectF saved=OcrRegion.loadSavedForGame(SettingsPanel.prefs(activity),activity.gameId());
+        if(saved!=null){
+            setRegion(-3);
+            custom=new RectF(saved);
+        }else{
+            setRegion(fallbackBand);
+        }
+    }
+    private static boolean isStaticHudCandidate(String line){
+        return line.length()<=22&&!line.contains("\n")&&!line.contains(".")&&!line.contains("?")&&!line.contains("!")&&!line.contains(":");
     }
     private int interval,holdMillis;
     private boolean voiceEnabled,warnedNoVoice;
@@ -104,7 +145,7 @@ final class LiveText implements Runnable {
         overlay.setVisibility(visible&&!hide?View.VISIBLE:View.GONE);
     }
     void setRegion(int value){
-        waiting.clear();stopSpeech();custom=null;candidate="";band=value;signature=0;previous="";lastSpokenNorm="";lastSpokenAt=0;misses=0;revision++;
+        waiting.clear();stopSpeech();custom=null;autoTracker.reset();contentBounds=OcrRegion.Box.fullFrame();contentCheckTick=0;stableHudKey="";stableHudSince=0L;candidate="";band=value;signature=0;previous="";lastSpokenNorm="";lastSpokenAt=0;misses=0;revision++;
         overlay.setMaxLines(value<0?10:5);
         lastTranslation="";captionVersion++;overlay.setText("");
         TvSender.clearCaption();
@@ -332,14 +373,10 @@ final class LiveText implements Runnable {
             default:reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         }
         voiceEnabled=speak;
-        if(owner.getIntent().getBooleanExtra("translate",false)){
-            String[] area=settings.getString("liveRegion","").split(",");
-            if(area.length==4){
-                try{
-                    float l=Float.parseFloat(area[0]),t=Float.parseFloat(area[1]),r=Float.parseFloat(area[2]),b=Float.parseFloat(area[3]);
-                    if(l>=0f&&t>=0f&&r<=1f&&b<=1f&&r>l&&b>t)setRegion(new RectF(l,t,r,b));
-                }catch(NumberFormatException ignored){}
-            }
+        RectF savedRoi=OcrRegion.loadSavedForGame(settings,owner.gameId());
+        if(savedRoi!=null){
+            this.band=-3;
+            custom=new RectF(savedRoi);
         }
         if((speak||owner.getIntent().getBooleanExtra("translate",false))&&(cloud==null||cloud.destination.equals("Tiếng Việt")))ensureTts();
         if(language==5){translator=null;next();}
@@ -371,6 +408,30 @@ final class LiveText implements Runnable {
         int delay=(band<0||custom!=null)?Math.min(interval,200):interval;
         ui.postDelayed(this,delay);
     }
+    private void refreshContentBounds(int w,int h){
+        if(closed||w<64||h<64||!view.getHolder().getSurface().isValid())return;
+        if(probeBitmap==null)probeBitmap=Bitmap.createBitmap(160,90,Bitmap.Config.ARGB_8888);
+        try{
+            PixelCopy.request(view,new Rect(0,0,w,h),probeBitmap,res->{
+                if(!closed&&res==PixelCopy.SUCCESS){
+                    contentBounds=OcrRegion.detectContentBounds(probeBitmap);
+                }
+            },ui);
+        }catch(IllegalArgumentException ignored){}
+    }
+    private void trackStaticHud(String line,long nowMs){
+        if(!isStaticHudCandidate(line)){stableHudKey="";stableHudSince=0L;return;}
+        String key=TextDedupe.normalize(line);
+        if(key.isEmpty())return;
+        if(!key.equals(stableHudKey)){stableHudKey=key;stableHudSince=nowMs;return;}
+        if(nowMs-stableHudSince>=12000L){
+            if(staticHudCooldown.size()>=32){
+                java.util.Iterator<String> it=staticHudCooldown.keySet().iterator();
+                if(it.hasNext()){it.next();it.remove();}
+            }
+            staticHudCooldown.put(key,nowMs+45000L);
+        }
+    }
     public void run(){
         if(closed)return;
         if(!activity.hasPicture){next();return;}
@@ -387,8 +448,15 @@ final class LiveText implements Runnable {
         int snapshot=revision;
         boolean full=band<0;
         if(w<=0||h<=0){next();return;}
+        boolean autoOn=OcrRegion.isAutoDetectEnabled(prefs);
+        if(!full&&custom==null&&(contentCheckTick++%30==0))refreshContentBounds(w,h);
         if(full&&custom==null&&large==null)large=Bitmap.createBitmap(1120,630,Bitmap.Config.ARGB_8888);
-        Rect roi=RoiEditor.pixels(region(),w,h);
+        final OcrRegion.Box scanBox=(!full&&custom==null)
+            ?autoTracker.nextScanBox(autoOn,false,OcrRegion.Box.preset(band))
+            :OcrRegion.Box.fromRectF(region());
+        final boolean probing=!full&&custom==null&&autoTracker.isProbing();
+        OcrRegion.Box mapBounds=(full||custom!=null)?OcrRegion.Box.fullFrame():contentBounds;
+        Rect roi=scanBox.toAndroidRect(w,h,mapBounds);
         if(custom!=null){
             float scale=Math.min(1f,1120f/Math.max(roi.width(),roi.height()));
             int cw=Math.max(1,Math.round(roi.width()*scale)),ch=Math.max(1,Math.round(roi.height()*scale));
@@ -403,9 +471,13 @@ final class LiveText implements Runnable {
             if(closed)return;
             if(snapshot!=revision){next();return;}
             if(result!=PixelCopy.SUCCESS){overlay.setContentDescription("PixelCopy "+result);next();return;}
-            long hash=17;
+            long hash=17L*31+Float.floatToIntBits(scanBox.top);
+            hash=hash*31+Float.floatToIntBits(scanBox.left);
+            hash=hash*31+Float.floatToIntBits(scanBox.bottom);
             for(int j=2;j<bitmap.getHeight();j+=6)for(int i=2;i<bitmap.getWidth();i+=7)hash=hash*31+(bitmap.getPixel(i,j)&0xe0e0e0);
-            if(hash==signature&&(!quick||reads!=1)){
+            if(hash==signature&&(!quick||reads!=1)&&!autoTracker.isConfirming()){
+                if(!full&&custom==null&&autoOn&&previous.isEmpty())autoTracker.onEmptyFrame();
+                else if(!full&&custom==null&&!previous.isEmpty())trackStaticHud(previous,SystemClock.elapsedRealtime());
                 if(full&&custom==null&&!lastTranslation.isEmpty()&&!prefs.getBoolean("fixedCaption",false)
                         &&SystemClock.elapsedRealtime()-lastShown>=6000L){
                     previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
@@ -417,10 +489,31 @@ final class LiveText implements Runnable {
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 if(snapshot!=revision){next();return;}
-                String rawLine=task.isSuccessful()?task.getResult().getText().trim().replaceAll("[ \\t]+"," "):"";
-                String line=TextDedupe.filterHudLines(rawLine);
+                String line="";
+                float minTop=0f,maxBottom=1f;
+                if(task.isSuccessful()&&task.getResult()!=null){
+                    java.util.List<Text.TextBlock> textBlocks=task.getResult().getTextBlocks();
+                    if(textBlocks!=null&&!textBlocks.isEmpty()){
+                        java.util.ArrayList<OcrRegion.DetectedBlock> blocks=new java.util.ArrayList<>(textBlocks.size());
+                        float bw=Math.max(1f,bitmap.getWidth()),bh=Math.max(1f,bitmap.getHeight());
+                        for(Text.TextBlock tb:textBlocks){
+                            String txt=tb.getText().trim().replaceAll("[ \\t]+"," ");
+                            if(txt.isEmpty())continue;
+                            Rect br=tb.getBoundingBox();
+                            if(br!=null)blocks.add(new OcrRegion.DetectedBlock(txt,br.left/bw,br.top/bh,br.right/bw,br.bottom/bh));
+                            else blocks.add(new OcrRegion.DetectedBlock(txt,0f,0f,1f,1f));
+                        }
+                        OcrRegion.FilteredDialogue dlg=OcrRegion.extractDialogue(blocks,probing);
+                        line=dlg.text;minTop=dlg.minTop;maxBottom=dlg.maxBottom;
+                    }else{
+                        String rawLine=task.getResult().getText().trim().replaceAll("[ \\t]+"," ");
+                        line=TextDedupe.filterHudLines(rawLine);
+                    }
+                }
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
+                    if(!full&&custom==null&&autoOn)autoTracker.onEmptyFrame();
+                    stableHudKey="";stableHudSince=0L;
                     candidate="";signature=0;
                     reads=0;
                     misses++;
@@ -437,14 +530,26 @@ final class LiveText implements Runnable {
                     }
                     next();return;
                 }
+                if(!full&&custom==null&&autoOn)autoTracker.onDialogueFound(scanBox,minTop,maxBottom);
+                long nowMs=SystemClock.elapsedRealtime();
+                if(!full&&custom==null&&isStaticHudCandidate(line)){
+                    String normKey=TextDedupe.normalize(line);
+                    Long coolUntil=staticHudCooldown.get(normKey);
+                    if(coolUntil!=null){
+                        if(nowMs<coolUntil){next();return;}
+                        staticHudCooldown.remove(normKey);
+                    }
+                }
                 misses=0;
                 if(!full&&custom==null&&prefs.getBoolean("progressive",false)&&!TextDedupe.sameSubtitle(line,candidate)){
                     candidate=line;signature=0;next();return;
                 }
                 if(TextDedupe.sameSubtitle(line,previous)){
-                    if(quick&&reads==1)quickUntil=SystemClock.elapsedRealtime()+2000;
+                    if(!full&&custom==null)trackStaticHud(line,nowMs);
+                    if(quick&&reads==1)quickUntil=nowMs+2000;
                     reads=2;next();return;
                 }
+                if(!full&&custom==null)trackStaticHud(line,nowMs);
                 reads=1;quickUntil=0;
                 previous=line;
                 if(cloud!=null){cloud.submit(line,this);next();return;}
@@ -520,6 +625,6 @@ final class LiveText implements Runnable {
     }
     void close(){
         closed=true;waiting.clear();stopSpeech();speech.shutdownNow();clips.evictAll();ui.removeCallbacksAndMessages(null);reader.close();if(translator!=null)translator.close();
-        if(tts!=null)tts.shutdown();activity.duck=false;
+        if(tts!=null)tts.shutdown();if(probeBitmap!=null){probeBitmap.recycle();probeBitmap=null;}activity.duck=false;
     }
 }

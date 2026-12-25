@@ -258,5 +258,96 @@ public class SmokeTest {
     org.junit.Assert.assertEquals(1700000030000L,((GeminiKeys.Refusal)throttle).until);
  }
 
+ @Test public void defaultOcrRegionAndHudFilterOnEmulator() throws Exception {
+    com.google.mlkit.vision.text.TextRecognizer reader=com.google.mlkit.vision.text.TextRecognition.getClient(
+        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+    // 1) 1080p frame with 2-line bottom subtitle, left-aligned speaker, and heavy HUD clutter
+    android.graphics.Bitmap fullHd=android.graphics.Bitmap.createBitmap(1920,1080,android.graphics.Bitmap.Config.ARGB_8888);
+    android.graphics.Bitmap cropHd=null;
+    android.graphics.Bitmap letterbox=android.graphics.Bitmap.createBitmap(1920,1080,android.graphics.Bitmap.Config.ARGB_8888);
+    android.graphics.Bitmap cropLb=null;
+    try{
+        android.graphics.Canvas c=new android.graphics.Canvas(fullHd);
+        c.drawColor(0xff1e2430);
+        android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(android.graphics.Color.WHITE);
+        p.setTextSize(46);
+        // HUD clutter in top/corners and even near bottom corner
+        c.drawText("HP 100/100",60,90,p);
+        c.drawText("N NE E",860,70,p);
+        c.drawText("$1,250",1650,90,p);
+        c.drawText("30 / 120",1640,985,p);
+        // Left-aligned 1st line & centered 2nd line inside default 90%x30% (X=96..1824, Y=702..1026)
+        p.setTextSize(54);
+        c.drawText("Arthur: Stay close to the ridge.",130,805,p);
+        c.drawText("The storm is rolling in fast.",480,910,p);
+
+        android.graphics.Rect defRoi=OcrRegion.Box.defaultBottom().toAndroidRect(1920,1080,OcrRegion.Box.fullFrame());
+        org.junit.Assert.assertEquals(96,defRoi.left);
+        org.junit.Assert.assertEquals(702,defRoi.top);
+        org.junit.Assert.assertEquals(1728,defRoi.width());
+        org.junit.Assert.assertEquals(324,defRoi.height());
+
+        cropHd=android.graphics.Bitmap.createBitmap(fullHd,defRoi.left,defRoi.top,defRoi.width(),defRoi.height());
+        com.google.mlkit.vision.text.Text res1=com.google.android.gms.tasks.Tasks.await(
+            reader.process(com.google.mlkit.vision.common.InputImage.fromBitmap(cropHd,0)),
+            30,java.util.concurrent.TimeUnit.SECONDS);
+        java.util.ArrayList<OcrRegion.DetectedBlock> b1=new java.util.ArrayList<>();
+        for(com.google.mlkit.vision.text.Text.TextBlock tb:res1.getTextBlocks()){
+            android.graphics.Rect br=tb.getBoundingBox();
+            b1.add(new OcrRegion.DetectedBlock(tb.getText(),
+                br==null?0f:br.left/(float)cropHd.getWidth(),
+                br==null?0f:br.top/(float)cropHd.getHeight(),
+                br==null?1f:br.right/(float)cropHd.getWidth(),
+                br==null?1f:br.bottom/(float)cropHd.getHeight()));
+        }
+        OcrRegion.FilteredDialogue dlg1=OcrRegion.extractDialogue(b1,false);
+        org.junit.Assert.assertTrue("Expected speaker line, got: "+dlg1.text,dlg1.text.contains("Arthur")&&dlg1.text.contains("ridge"));
+        org.junit.Assert.assertTrue("Expected 2nd line, got: "+dlg1.text,dlg1.text.contains("storm"));
+        org.junit.Assert.assertFalse("Ammo HUD leaked: "+dlg1.text,dlg1.text.contains("30 / 120"));
+        org.junit.Assert.assertFalse("HP HUD leaked: "+dlg1.text,dlg1.text.contains("HP 100"));
+
+        // 2) Cinematic 21:9 letterbox inside 1920x1080 (140px black bars top & bottom)
+        android.graphics.Canvas lc=new android.graphics.Canvas(letterbox);
+        lc.drawColor(android.graphics.Color.BLACK);
+        android.graphics.Paint scene=new android.graphics.Paint();
+        scene.setColor(0xff38465a);
+        lc.drawRect(0,140,1920,940,scene);
+        p.setTextSize(56);
+        lc.drawText("Follow the golden light ahead.",460,825,p);
+
+        OcrRegion.Box lbBounds=OcrRegion.detectContentBounds(letterbox);
+        org.junit.Assert.assertTrue("Expected letterbox top trim, got "+lbBounds.top,lbBounds.top>=0.11f&&lbBounds.top<=0.15f);
+        org.junit.Assert.assertTrue("Expected letterbox bottom trim, got "+lbBounds.bottom,lbBounds.bottom>=0.85f&&lbBounds.bottom<=0.89f);
+        android.graphics.Rect lbRoi=OcrRegion.Box.defaultBottom().toAndroidRect(1920,1080,lbBounds);
+        org.junit.Assert.assertTrue("Mapped bottom stays above black bar: "+lbRoi.bottom,lbRoi.bottom<=940);
+        cropLb=android.graphics.Bitmap.createBitmap(letterbox,lbRoi.left,lbRoi.top,lbRoi.width(),lbRoi.height());
+        com.google.mlkit.vision.text.Text res2=com.google.android.gms.tasks.Tasks.await(
+            reader.process(com.google.mlkit.vision.common.InputImage.fromBitmap(cropLb,0)),
+            30,java.util.concurrent.TimeUnit.SECONDS);
+        org.junit.Assert.assertTrue("Expected letterbox subtitle, got: "+res2.getText(),res2.getText().contains("golden"));
+
+        // 3) Per-game saved ROI isolation & clean restore on real SharedPreferences
+        android.content.Context ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=SettingsPanel.prefs(ctx);
+        android.graphics.RectF customElden=new android.graphics.RectF(0.10f,0.50f,0.90f,0.82f);
+        OcrRegion.saveForGame(prefs,"elden-ring",customElden);
+        OcrRegion.clearForGame(prefs,"gow-ragnarok");
+        android.graphics.RectF loadedElden=OcrRegion.loadSavedForGame(prefs,"elden-ring");
+        org.junit.Assert.assertNotNull(loadedElden);
+        org.junit.Assert.assertEquals(0.50f,loadedElden.top,0.005f);
+        org.junit.Assert.assertNull(OcrRegion.loadSavedForGame(prefs,"gow-ragnarok"));
+        OcrRegion.clearForGame(prefs,"elden-ring");
+        org.junit.Assert.assertNull(OcrRegion.loadSavedForGame(prefs,"elden-ring"));
+    }finally{
+        reader.close();
+        fullHd.recycle();
+        if(cropHd!=null)cropHd.recycle();
+        letterbox.recycle();
+        if(cropLb!=null)cropLb.recycle();
+    }
+ }
+
 }
+
 
