@@ -1,14 +1,42 @@
 plugins { id 'com.android.application' version '8.7.3' }
 
+def ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""
+def ksPass = System.getenv("ANDROID_KEYSTORE_PASS") ?: ""
+def ksAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+def ksKeyPass = System.getenv("ANDROID_KEY_PASS") ?: ""
+def hasPersistentKeystore = ksPath && ksPass && ksAlias && ksKeyPass && file(ksPath).exists()
+
 android {
     namespace 'vn.hgh.tv'
     compileSdk 35
+    signingConfigs {
+        if (hasPersistentKeystore) {
+            debug {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksKeyPass
+            }
+            release {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksKeyPass
+            }
+        }
+    }
+    buildTypes {
+        if (hasPersistentKeystore) {
+            debug { signingConfig signingConfigs.debug }
+            release { signingConfig signingConfigs.release }
+        }
+    }
     defaultConfig {
         applicationId 'vn.hgh.tv'
         minSdk 28
         targetSdk 35
-        versionCode 1
-        versionName '0.1'
+        versionCode 6122501
+        versionName '2026.12.25.1'
     }
 }
 dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }

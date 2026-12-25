@@ -366,7 +366,7 @@ final class GamePicker {
             labels.addView(preview);
             badges.setOrientation(LinearLayout.HORIZONTAL);
             badges.setGravity(Gravity.CENTER_VERTICAL);
-            badgePlatform=chip("PS5",GOLD,0x22e8c680,0x48e8c680);
+            badgePlatform=chip("● PS5",GOLD,0x22e8c680,0x48e8c680);
             badgeCast=chip("",WHITE,0x1cffffff,0x28ffffff);
             badgeDataset=chip("✦ Có dữ liệu dịch",EMERALD,0x1e34c77b,0x5534c77b);
             LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(-2,-2);p1.rightMargin=dp(6);
@@ -387,7 +387,7 @@ final class GamePicker {
             title.setText(name);
             cover.bind(name,metadata);
             String platform=system.toUpperCase(Locale.ROOT);
-            badgePlatform.setText(platform);
+            badgePlatform.setText("● "+platform);
             LinkedHashSet<String> names=roster(game);
             int count=names.size();
             if(count>0){
@@ -504,7 +504,7 @@ final class GamePicker {
         heroMeta.setPadding(dp(16),0,0,0);
         LinearLayout heroChips=new LinearLayout(owner);
         heroChips.setOrientation(LinearLayout.HORIZONTAL);
-        TextView sysChip=chip(system.toUpperCase(Locale.ROOT),GOLD,0x26e8c680,0x55e8c680);
+        TextView sysChip=chip("● "+system.toUpperCase(Locale.ROOT),GOLD,0x26e8c680,0x55e8c680);
         heroChips.addView(sysChip);
         if(GameDatabase.hasDedicatedDataset(owner,id,title)){
             TextView dsChip=chip("✦ Dữ liệu dịch",EMERALD,0x1e34c77b,0x5534c77b);

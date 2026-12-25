@@ -61,7 +61,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle -p app/tv-android assembleDebug
+      - name: Decode persistent Android signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hgh-signing.p12"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hgh-signing.p12" >> "$GITHUB_ENV"
+          fi
+      - name: Build TV APK
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: gradle -p app/tv-android assembleDebug
+      - name: Clean up signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hgh-signing.p12"
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-TV
@@ -124,7 +140,20 @@ jobs:
         run: |
           mkdir -p app/android/libs
           curl -fSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar" -o app/android/libs/sherpa-onnx.aar
-      - run: gradle -p app/android testDebugUnitTest assembleDebug
+      - name: Decode persistent Android signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hgh-signing.p12"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hgh-signing.p12" >> "$GITHUB_ENV"
+          fi
+      - name: Run unit tests and assemble signed APK
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: gradle -p app/android testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-Android
@@ -135,6 +164,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         with:
           api-level: 33
           arch: x86_64
@@ -143,6 +176,9 @@ jobs:
             gradle -p app/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.captureHghDialog=true
             adb pull /sdcard/Pictures/HGH-tests/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png
+      - name: Clean up signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hgh-signing.p12"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

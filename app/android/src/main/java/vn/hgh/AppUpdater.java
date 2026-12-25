@@ -184,8 +184,13 @@ final class AppUpdater {
                 .setTitle("HGH Translator " + tag)
                 .setDescription("Đang tải bản cập nhật…")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, fileName);
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+        final boolean savedPublic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+        if (savedPublic) {
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+        } else {
+            req.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, fileName);
+        }
 
         final long downloadId;
         try {
@@ -244,14 +249,29 @@ final class AppUpdater {
                     if (status == DownloadManager.STATUS_SUCCESSFUL) {
                         if (dialog.isShowing()) dialog.dismiss();
                         Uri apkUri = dm.getUriForDownloadedFile(downloadId);
+                        String localUri = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
                         if (apkUri != null) {
-                            Intent install = new Intent(Intent.ACTION_VIEW)
-                                    .setDataAndType(apkUri, "application/vnd.android.package-archive")
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                            try {
-                                activity.startActivity(install);
-                            } catch (Exception e) {
-                                Toast.makeText(activity, "Đã tải xong nhưng không mở được trình cài đặt", Toast.LENGTH_LONG).show();
+                            Boolean sigMatch = checkArchiveSignatureMatch(activity, localUri);
+                            if (Boolean.FALSE.equals(sigMatch)) {
+                                String where = savedPublic ? ("thư mục Tải xuống (Downloads/" + fileName + ")") : fileName;
+                                new AlertDialog.Builder(activity)
+                                        .setTitle("Cần gỡ bản cũ 1 lần (đổi chữ ký cố định)")
+                                        .setMessage("Bản đang cài dùng chữ ký tạm khác với bản mới nên Android sẽ báo «Xung đột với gói hiện có».\n\n"
+                                                + "Tệp cài mới đã lưu tại " + where + ".\n"
+                                                + "Hãy gỡ bản cũ 1 lần rồi mở tệp vừa tải để cài — từ bản này trở đi mọi bản cập nhật sau sẽ tự cài đè mượt mà không xung đột nữa.")
+                                        .setPositiveButton("Gỡ bản cũ ngay", (d, w) -> {
+                                            try {
+                                                Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + activity.getPackageName()));
+                                                activity.startActivity(del);
+                                            } catch (Exception ex) {
+                                                Toast.makeText(activity, "Hãy gỡ HGH Translator thủ công rồi cài tệp trong Downloads", Toast.LENGTH_LONG).show();
+                                            }
+                                        })
+                                        .setNeutralButton("Vẫn thử cài đè", (d, w) -> launchInstaller(activity, apkUri))
+                                        .setNegativeButton("Đóng", null)
+                                        .show();
+                            } else {
+                                launchInstaller(activity, apkUri);
                             }
                         } else {
                             Toast.makeText(activity, "Đã tải xong nhưng không lấy được đường dẫn APK", Toast.LENGTH_LONG).show();
@@ -268,6 +288,52 @@ final class AppUpdater {
             }
         };
         ui.postDelayed(poll, 350);
+    }
+
+    private static void launchInstaller(Activity activity, Uri apkUri) {
+        Intent install = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(apkUri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            activity.startActivity(install);
+        } catch (Exception e) {
+            Toast.makeText(activity, "Đã tải xong nhưng không mở được trình cài đặt", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Boolean checkArchiveSignatureMatch(Activity activity, String localUri) {
+        if (localUri == null || localUri.isEmpty()) return null;
+        try {
+            Uri u = Uri.parse(localUri);
+            String path = u.getPath();
+            if (path == null || !new java.io.File(path).isFile()) return null;
+            android.content.pm.PackageManager pm = activity.getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    : android.content.pm.PackageManager.GET_SIGNATURES;
+            android.content.pm.PackageInfo cur = pm.getPackageInfo(activity.getPackageName(), flags);
+            android.content.pm.PackageInfo next = pm.getPackageArchiveInfo(path, flags);
+            if (cur == null || next == null) return null;
+            byte[] a = firstCertBytes(cur);
+            byte[] b = firstCertBytes(next);
+            if (a == null || b == null) return null;
+            return java.util.Arrays.equals(a, b);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static byte[] firstCertBytes(android.content.pm.PackageInfo info) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.signingInfo != null) {
+            android.content.pm.Signature[] sigs = info.signingInfo.getApkContentsSigners();
+            if (sigs != null && sigs.length > 0) return sigs[0].toByteArray();
+        }
+        if (info.signatures != null && info.signatures.length > 0) {
+            return info.signatures[0].toByteArray();
+        }
+        return null;
     }
 
     private static void postToast(Activity activity, String msg) {

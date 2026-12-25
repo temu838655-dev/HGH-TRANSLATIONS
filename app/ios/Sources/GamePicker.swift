@@ -177,7 +177,7 @@ struct GamePicker: View {
                             .lineLimit(2)
                     }
                     HStack(spacing:6) {
-                        Text(systemTag)
+                        Text("● " + systemTag)
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(libraryGold)
                             .padding(.horizontal,8).padding(.vertical,3)
