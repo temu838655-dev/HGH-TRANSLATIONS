@@ -965,6 +965,23 @@ final class SettingsPanel {
         card("KẾT NỐI TV");
         TvSender.settings(owner,group);
         card("HIỂN THỊ TRÊN TV");
+        LinearLayout previewBox=new LinearLayout(owner);
+        previewBox.setOrientation(LinearLayout.VERTICAL);
+        previewBox.setGravity(Gravity.CENTER);
+        previewBox.setPadding(px(14),px(18),px(14),px(18));
+        previewBox.setBackground(box(0xff101118,0x28ffffff,14));
+        TextView preview=new TextView(owner);
+        preview.setText("Lucia: Đi thôi, sắp trễ rồi!");
+        preview.setGravity(Gravity.CENTER);
+        previewBox.addView(preview,new LinearLayout.LayoutParams(-2,-2));
+        TvSender.applyPreviewTheme(owner,preview,p);
+        LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-1,-2);plp.bottomMargin=px(10);
+        group.addView(previewBox,plp);
+        help("Kiểu nền phụ đề trên TV (xem thử ngay trên điện thoại)");
+        choose(TvSender.THEME_NAMES,Math.max(0,Math.min(10,p.getInt("tvTheme",0))),n->{
+            p.edit().putInt("tvTheme",n).apply();
+            TvSender.applyPreviewTheme(owner,preview,p);
+        });
         presets(true);
         slider("Độ dày viền trên TV","tvStroke",0,4,p.getInt("captionStroke",1)," dp");
         help("Vị trí trên TV");
@@ -972,7 +989,10 @@ final class SettingsPanel {
         toggle("Chữ đậm trên TV","tvBold",true);
         toggle("Kiểu viết tay trên TV","tvHandwriting",false);
         help("Màu chữ trên TV");
-        choose(CaptionView.NAMES,CaptionView.index(p,"tvColor",CaptionView.index(p,"captionColor",0)),n->p.edit().putInt("tvColor",n).apply());
+        choose(CaptionView.NAMES,CaptionView.index(p,"tvColor",CaptionView.index(p,"captionColor",0)),n->{
+            p.edit().putInt("tvColor",n).apply();
+            TvSender.applyPreviewTheme(owner,preview,p);
+        });
         slider("Cỡ chữ trên TV","tvSize",50,200,p.getInt("size",100),"%");
     }
     private void toast(String message){if(!owner.isFinishing()&&!owner.isDestroyed())Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}

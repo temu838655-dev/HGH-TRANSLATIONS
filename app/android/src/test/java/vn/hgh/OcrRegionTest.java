@@ -212,4 +212,18 @@ public class OcrRegionTest {
         assertNull(OcrRegion.Box.parse("invalid"));
         assertNull(OcrRegion.Box.parse("0.5,0.5,0.5,0.5"));
     }
+
+    @Test
+    public void stickySpeakerRetainsCharacterAcrossContinuationLines() {
+        CharacterSpeech.resetStickySpeaker();
+        assertEquals("Lucia", CharacterSpeech.resolveSpeaker("gta6", "Lucia: Đi thôi!", "Lucia: Let's go!", 1000L));
+        // Continuation line without speaker prefix within 12s retains Lucia
+        assertEquals("Lucia", CharacterSpeech.resolveSpeaker("gta6", "Chúng ta sắp trễ rồi.", "We're going to be late.", 6000L));
+        // After 12s TTL expires, falls back to empty (default voice)
+        assertEquals("", CharacterSpeech.resolveSpeaker("gta6", "Một câu thoại khác.", "Another line.", 15000L));
+        // New speaker updates sticky memory, switching game resets it
+        assertEquals("Arthur", CharacterSpeech.resolveSpeaker("rdr2", "Arthur: Cẩn thận!", "Arthur: Watch out!", 20000L));
+        assertEquals("", CharacterSpeech.resolveSpeaker("gta6", "Câu thoại không tên.", "Unlabeled line.", 21000L));
+        CharacterSpeech.resetStickySpeaker();
+    }
 }

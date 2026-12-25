@@ -174,7 +174,29 @@ import Translation
         let raw = Float(min(2,rate)) * AVSpeechUtteranceDefaultSpeechRate
         return max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, raw))
     }
+    private var lastSpokenNorm = ""
+    private var lastSpokenAt = 0.0
+    private var analyzingSince = 0.0
+    private var lastNonEmptyAt = 0.0
+
+    private static func normalizeForSpeech(_ text:String) -> String {
+        text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    private func configureAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers, .duckOthers])
+        try? session.setActive(true, options: [])
+    }
+
     private func readVietnamese(_ line:String) {
+        let now = CACurrentMediaTime()
+        let norm = Self.normalizeForSpeech(line)
+        if !norm.isEmpty && norm == lastSpokenNorm && now - lastSpokenAt < 6.0 {
+            return
+        }
+        lastSpokenNorm = norm
+        lastSpokenAt = now
         let interrupt = UserDefaults.standard.object(forKey:"hgh.interruptSpeech") as? Bool ?? true
         if !interrupt && voiceTask != nil {
             if waiting.count == 2 { waiting.removeFirst() }
@@ -186,6 +208,7 @@ import Translation
         playLine(line,original:previous,queued:false)
     }
     private func playLine(_ line:String,original:String,queued:Bool) {
+        configureAudioSession()
         let (speech,timbre,overrideVoice) = CharacterTimbre.dialogue(line,source:original,game:game)
         let tone = emotion ? EmotionTone.detect(speech,original:original) : .neutral
         let rate = speechRate(tone,queued:queued)
@@ -272,7 +295,13 @@ import Translation
     func frame(_ image: CVPixelBuffer) {
         view?.duck = remote?.isPlaying == true || voice.isSpeaking
         let now = CACurrentMediaTime()
-        guard !analyzing, now - last >= interval else { return }
+        if analyzing && now - analyzingSince > 4.5 {
+            analyzing = false
+            epoch = UUID()
+        }
+        let tvIdle = TvSender.shared.approved && lastNonEmptyAt > 0 && now - lastNonEmptyAt > 15.0
+        let effectiveInterval = tvIdle ? max(interval, 0.65) : interval
+        guard !analyzing, now - last >= effectiveInterval else { return }
         last = now
         let h = CVPixelBufferGetHeight(image)
         guard h > 0 else { return }
@@ -280,6 +309,7 @@ import Translation
         if videoAspect != aspect { videoAspect = aspect }
         guard !editingScan else { return }
         analyzing = true
+        analyzingSince = now
         let isFullOrMenu = (band == 3 || band == 4)
         let userCustom = (band == 5)
         let autoOn = OcrRegion.isAutoDetectEnabled()
@@ -342,6 +372,7 @@ import Translation
     }
     func update(_ raw: String) {
         let line = OcrRegion.filterHudLines(raw)
+        if !line.isEmpty { lastNonEmptyAt = CACurrentMediaTime() }
         if line.isEmpty {
             stableHudKey = ""; stableHudSince = 0
             candidate = ""; reads = 0

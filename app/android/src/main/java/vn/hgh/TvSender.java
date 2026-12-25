@@ -768,12 +768,56 @@ final class TvSender {
             return null;
         }
     }
+    static final String[] THEME_NAMES={
+            "Mặc định","Neon biển","Viền neon","Dải màu","Nền kem",
+            "Tối giản","Khung game","Điện ảnh","Viền vàng","HUD","Viền mảnh"
+    };
+    private static final int[] THEME_BG={
+            0xc80a0a0e,0xe004182a,0xdc0e0a1c,0xeb142848,0xf2f8f3e6,
+            0xb80a0a0e,0xeb0d121a,0xdc000000,0xeb100e0b,0xe6071613,0x990c0c10
+    };
+    private static final int[] THEME_BORDER={
+            0x26ffffff,0xff22d3ee,0xffe879f9,0x3dffffff,0xffd6c7a1,
+            0x00000000,0xff60a5fa,0x2effffff,0xffe8cb93,0xff34d399,0x57ffffff
+    };
+    private static final float[] THEME_RADIUS={14f,14f,14f,14f,14f,10f,4f,2f,14f,6f,12f};
+
+    static void applyPreviewTheme(Activity owner,TextView target,SharedPreferences p){
+        if(owner==null||target==null||p==null)return;
+        int theme=Math.max(0,Math.min(10,p.getInt("tvTheme",0)));
+        float d=owner.getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg;
+        if(theme==3){
+            bg=new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xeb1c103a,0xeb102c4a,0xeb381630});
+        }else{
+            bg=new android.graphics.drawable.GradientDrawable();
+            bg.setColor(theme==0&&!p.getBoolean("tvCoverOriginal",true)?0x00000000:THEME_BG[theme]);
+        }
+        bg.setCornerRadius(THEME_RADIUS[theme]*d);
+        if(THEME_BORDER[theme]!=0){
+            int sw=(theme==10||theme==7||theme==3||theme==0)?Math.max(1,Math.round(d)):Math.max(2,Math.round(2f*d));
+            bg.setStroke(sw,THEME_BORDER[theme]);
+        }
+        target.setBackground(bg);
+        target.setPadding(Math.round(16*d),Math.round(10*d),Math.round(16*d),Math.round(10*d));
+        int textColor=theme==4?0xff1b1814:(CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))|0xff000000);
+        target.setTextColor(textColor);
+        boolean bold=p.getBoolean("tvBold",true);
+        boolean hand=p.getBoolean("tvHandwriting",false);
+        target.setTypeface(android.graphics.Typeface.create(hand?"cursive":"sans-serif",
+                bold?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL));
+        int pct=Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100))));
+        target.setTextSize(Math.max(12f,Math.min(24f,15f*(pct/100f))));
+    }
+
     static JSONObject payload(SharedPreferences p,String text)throws Exception{
         int baseSize=Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100))));
         int textLen=text==null?0:text.length();
-        int autoSize=textLen>190?Math.max(50,Math.round(baseSize*0.72f))
-                :textLen>110?Math.max(50,Math.round(baseSize*0.85f))
-                :baseSize;
+        // Stabilize TV overlay font size: keep steady unless paragraph is unusually long
+        int autoSize=textLen>220?Math.max(50,Math.round(baseSize*0.88f)):baseSize;
+        int theme=Math.max(0,Math.min(10,p.getInt("tvTheme",0)));
         org.json.JSONArray lines=new org.json.JSONArray();
         if(text!=null&&!text.isEmpty()){
             for(String row:text.split("\\r?\\n"))if(!row.trim().isEmpty())lines.put(row.trim());
@@ -783,7 +827,9 @@ final class TvSender {
                 .put("bold",p.getBoolean("tvBold",true))
                 .put("handwriting",p.getBoolean("tvHandwriting",false))
                 .put("size",autoSize)
-                .put("overlay",p.getBoolean("tvCoverOriginal",true))
+                .put("theme",theme)
+                .put("overlay",theme>0||p.getBoolean("tvCoverOriginal",true))
+                .put("audioOnly",p.getBoolean("audioOnly",false))
                 .put("numbered",TextDedupe.hasNumberedChoices(text))
                 .put("lines",lines)
                 .put("color",String.format(Locale.ROOT,"#%06X",CaptionView.color(p,"tvColor",CaptionView.index(p,"captionColor",0))&0xffffff))

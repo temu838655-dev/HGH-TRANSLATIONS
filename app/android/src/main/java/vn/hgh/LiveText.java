@@ -349,6 +349,7 @@ final class LiveText implements Runnable {
     private String previous="";
     private int misses;
     private long signature;
+    private long lastFrameChangeAt;
     private int band;
     LiveText(Play owner,SurfaceView surface,FrameLayout screen,int language,boolean speak,int band){
         this.band=band;
@@ -483,9 +484,14 @@ final class LiveText implements Runnable {
                     previous="";lastTranslation="";captionVersion++;overlay.setText("");TvSender.clearCaption();
                     if(cloud!=null)cloud.submit(null,this);
                 }
-                next();return;
+                boolean tvPowerSave=activity.getIntent().getBooleanExtra("translate",false)
+                        &&lastFrameChangeAt>0L&&SystemClock.elapsedRealtime()-lastFrameChangeAt>=15000L;
+                if(tvPowerSave&&!closed){ui.removeCallbacks(this);ui.postDelayed(this,Math.max(interval,650));}
+                else next();
+                return;
             }
             signature=hash;
+            lastFrameChangeAt=SystemClock.elapsedRealtime();
             reader.process(InputImage.fromBitmap(bitmap,0)).addOnCompleteListener(task->{
                 if(closed)return;
                 if(snapshot!=revision){next();return;}

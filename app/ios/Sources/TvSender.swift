@@ -169,17 +169,25 @@ import Darwin
         else if acknowledged != seq-1 { status = "Đã ghép TV." }
     }
 
+    static let themeNames = [
+        "Mặc định","Neon biển","Viền neon","Dải màu","Nền kem",
+        "Tối giản","Khung game","Điện ảnh","Viền vàng","HUD","Viền mảnh"
+    ]
+
     private static func style() -> [String:Any] {
         let d = UserDefaults.standard
         let scale = d.object(forKey:"hgh.tv.size") as? Double ?? d.object(forKey:"hgh.size") as? Double ?? 1
         let width = d.object(forKey:"hgh.tv.stroke") as? Double ?? d.object(forKey:"hgh.caption.stroke") as? Double ?? 1
         let fill = d.object(forKey:"hgh.tv.fill") as? Int ?? d.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
         let edge = d.object(forKey:"hgh.tv.edge") as? Int ?? d.integer(forKey:"hgh.caption.edge")
+        let theme = min(10,max(0,d.integer(forKey:"hgh.tv.theme")))
         return ["position":d.object(forKey:"hgh.tv.position") as? Int ?? 2,
                 "bold":d.object(forKey:"hgh.tv.bold") as? Bool ?? true,
                 "handwriting":d.bool(forKey:"hgh.tv.handwriting"),
                 "size":min(200,max(50,Int((scale*100).rounded()))),
+                "theme":theme,
                 "overlay":true,
+                "audioOnly":d.bool(forKey:"hgh.audioOnly"),
                 "color":String(format:"#%06X",fill & 0xffffff),
                 "outline":String(format:"#%06X",edge & 0xffffff),
                 "width":min(8,max(0,Int(width.rounded())))]
@@ -334,6 +342,7 @@ import Darwin
     @AppStorage("hgh.tv.bold") private var bold = true
     @AppStorage("hgh.tv.handwriting") private var handwriting = false
     @AppStorage("hgh.tv.fill") private var tvColor = UserDefaults.standard.object(forKey:"hgh.caption.fill") as? Int ?? 0xffffff
+    @AppStorage("hgh.tv.theme") private var tvTheme = 0
     @State private var step = 0
     @AppStorage("hgh.tv.brand") private var brand = 0
     @AppStorage("hgh.tv.method") private var method = 0
@@ -341,6 +350,50 @@ import Darwin
     private let brands = ["Samsung Tizen","LG webOS","Android TV / Google TV","Trình duyệt TV","Thiết bị khác"]
     private let modes = ["Trình duyệt TV","Ứng dụng nhận phụ đề","HDMI và phụ đề"]
     private let steps = ["Mở Apps, bật Developer Mode theo model. Nhập Host PC IP của máy chạy Tizen Studio, khởi động lại nếu cần. Lấy IP TV, kết nối Device Manager, cài WGT HGH đã ký cho TV rồi mở ứng dụng.","Bật Developer Mode và Key Server nếu cần. Dùng IP TV và passphrase với webOS CLI trên máy tính, kiểm tra phiên bản webOS, cài IPK HGH tương thích rồi mở ứng dụng.","Trên Android TV 9 trở lên, cài APK HGH TV từ máy tính đã được TV cho phép qua ADB. Mở ứng dụng và cấp quyền hiển thị trên ứng dụng khác nếu có.","Mở trình duyệt hỗ trợ Fetch trên TV.","Dùng đầu nhận tương thích giao thức HGH hoặc chọn trình duyệt."]
+
+    private func previewBackground(_ theme:Int) -> AnyShapeStyle {
+        switch theme {
+        case 1: return AnyShapeStyle(Color(red:0.02,green:0.09,blue:0.16).opacity(0.90))
+        case 2: return AnyShapeStyle(Color(red:0.06,green:0.04,blue:0.11).opacity(0.88))
+        case 3: return AnyShapeStyle(LinearGradient(colors:[Color(red:0.11,green:0.06,blue:0.23),Color(red:0.06,green:0.17,blue:0.29),Color(red:0.22,green:0.09,blue:0.19)],startPoint:.leading,endPoint:.trailing))
+        case 4: return AnyShapeStyle(Color(red:0.97,green:0.95,blue:0.90))
+        case 5: return AnyShapeStyle(Color(red:0.04,green:0.04,blue:0.06).opacity(0.75))
+        case 6: return AnyShapeStyle(Color(red:0.05,green:0.07,blue:0.10).opacity(0.92))
+        case 7: return AnyShapeStyle(Color.black.opacity(0.88))
+        case 8: return AnyShapeStyle(Color(red:0.06,green:0.055,blue:0.04).opacity(0.92))
+        case 9: return AnyShapeStyle(Color(red:0.03,green:0.09,blue:0.075).opacity(0.90))
+        case 10: return AnyShapeStyle(Color(red:0.05,green:0.05,blue:0.06).opacity(0.62))
+        default: return AnyShapeStyle(Color(red:0.04,green:0.04,blue:0.06).opacity(0.78))
+        }
+    }
+    private func previewBorder(_ theme:Int) -> Color {
+        switch theme {
+        case 1: return Color(red:0.13,green:0.83,blue:0.93)
+        case 2: return Color(red:0.91,green:0.47,blue:0.98)
+        case 3: return Color.white.opacity(0.24)
+        case 4: return Color(red:0.84,green:0.78,blue:0.63)
+        case 5: return .clear
+        case 6: return Color(red:0.38,green:0.65,blue:0.98)
+        case 7: return Color.white.opacity(0.18)
+        case 8: return Color(red:0.91,green:0.80,blue:0.58)
+        case 9: return Color(red:0.20,green:0.83,blue:0.60)
+        case 10: return Color.white.opacity(0.34)
+        default: return Color.white.opacity(0.16)
+        }
+    }
+    private func previewRadius(_ theme:Int) -> CGFloat {
+        switch theme {
+        case 6: return 4
+        case 7: return 2
+        case 9: return 6
+        case 5: return 10
+        default: return 14
+        }
+    }
+    private var previewTextColor: Color {
+        if tvTheme == 4 { return Color(red:0.11,green:0.09,blue:0.08) }
+        return Color(red:Double((tvColor>>16)&0xff)/255,green:Double((tvColor>>8)&0xff)/255,blue:Double(tvColor&0xff)/255)
+    }
 
     var body: some View {
         Section("Phụ đề trên TV") {
@@ -395,6 +448,19 @@ import Darwin
                 Button("Mở địa chỉ ghép qua HTTP") { sender.start() }
             }
             Button("Quay lại") { step = 1 }
+            }
+            VStack(spacing:6) {
+                Text("Lucia: Đi thôi, sắp trễ rồi!")
+                    .font(handwriting ? .custom("SnellRoundhand",size:min(24,max(12,15*tvScale))) : .system(size:min(24,max(12,15*tvScale)),weight:bold ? .bold : .regular))
+                    .foregroundStyle(previewTextColor)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal,16).padding(.vertical,10)
+                    .background(previewBackground(tvTheme),in:RoundedRectangle(cornerRadius:previewRadius(tvTheme)))
+                    .overlay(RoundedRectangle(cornerRadius:previewRadius(tvTheme)).stroke(previewBorder(tvTheme),lineWidth:1.5))
+                Text("Xem trước ngay trên điện thoại").font(.caption2).foregroundStyle(.secondary)
+            }.frame(maxWidth:.infinity).padding(.vertical,8)
+            Picker("Kiểu nền phụ đề TV",selection:$tvTheme) {
+                ForEach(TvSender.themeNames.indices,id:\.self) { i in Text(TvSender.themeNames[i]).tag(i) }
             }
             CaptionPresets(tv:true)
             Text("Độ dày viền trên TV · \(Int(tvStroke))")

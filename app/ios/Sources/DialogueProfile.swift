@@ -96,8 +96,20 @@ struct CharacterTimbre: Codable {
         return AVSpeechSynthesisVoice(language:"vi-VN")
     }
 
+    static let stickyTTL: TimeInterval = 12.0
+    private static var stickySpeaker = ""
+    private static var stickyGame = ""
+    private static var stickyAt: TimeInterval = 0
+
+    static func resetStickySpeaker() {
+        stickySpeaker = ""; stickyGame = ""; stickyAt = 0
+    }
+
     // An on-device translator may have translated the label or omitted it entirely.
-    static func dialogue(_ translation:String, source:String, game:String) -> (String,Self,String?) {
+    static func dialogue(_ translation:String, source:String, game:String, now:TimeInterval = ProcessInfo.processInfo.systemUptime) -> (String,Self,String?) {
+        if stickyGame != game {
+            stickySpeaker = ""; stickyGame = game; stickyAt = 0
+        }
         let names = GameProfiles.cast(game).keys
         func parse(_ text:String) -> (label:String, body:String)? {
             guard let sep = text.range(of:#"^.{1,48}?(?:[:：]|\s+[-–—]\s+)\s*"#,options:.regularExpression) else { return nil }
@@ -105,16 +117,24 @@ struct CharacterTimbre: Codable {
             let body = text[sep.upperBound...].trimmingCharacters(in:.whitespacesAndNewlines)
             return body.isEmpty ? nil : (label,body)
         }
-        let result = parse(translation)
-        let original = parse(source)
-        for label in [result?.label, original?.label].compactMap({ $0 }) {
+        func resolve(label:String, body:String) -> (String,Self,String?) {
             if let speaker = names.first(where: { $0.caseInsensitiveCompare(label) == .orderedSame }) {
-                return (result?.body ?? translation, all(game)[speaker] ?? Self(), GameProfiles.cast(game)[speaker])
+                return (body, all(game)[speaker] ?? Self(), GameProfiles.cast(game)[speaker])
             }
             let h = abs(label.lowercased().unicodeScalars.reduce(5381) { (($0 << 5) &+ $0) &+ Int($1.value) })
             let female = GameProfiles.isLikelyFemale(label)
             let spread = female ? [1.06, 1.10, 1.14, 1.08, 1.12] : [0.86, 0.91, 0.95, 0.89, 0.98]
-            return (result?.body ?? translation, Self(identifier:"", pitch:spread[h % spread.count]), GameProfiles.nextVoice(h, for: label))
+            return (body, Self(identifier:"", pitch:spread[h % spread.count]), GameProfiles.nextVoice(h, for: label))
+        }
+        let result = parse(translation)
+        let original = parse(source)
+        for label in [result?.label, original?.label].compactMap({ $0 }) {
+            stickySpeaker = label
+            stickyAt = now
+            return resolve(label: label, body: result?.body ?? translation)
+        }
+        if !stickySpeaker.isEmpty, now - stickyAt <= stickyTTL {
+            return resolve(label: stickySpeaker, body: translation)
         }
         return (translation, Self(),nil)
     }

@@ -49,13 +49,40 @@ final class CharacterSpeech {
         if(isLikelyFemaleName(name))return FEMALE_VOICES[Math.floorMod(slot,FEMALE_VOICES.length)];
         return MALE_VOICES[Math.floorMod(slot,MALE_VOICES.length)];
     }
-    static String lookupCastVoice(Context context,String line,String original){
+    static final long STICKY_SPEAKER_TTL_MS=12000L;
+    private static String stickySpeaker="";
+    private static String stickyGame="";
+    private static long stickyAt=0L;
+
+    static synchronized void resetStickySpeaker(){
+        stickySpeaker="";stickyGame="";stickyAt=0L;
+    }
+
+    static synchronized String resolveSpeaker(String gameId,String line,String original,long nowMs){
+        String g=gameId==null?"default":gameId;
+        if(!g.equals(stickyGame)){
+            stickySpeaker="";stickyGame=g;stickyAt=0L;
+        }
         String name=speaker(original==null?"":original);
         if(name.isEmpty())name=speaker(line==null?"":line);
-        if(name.isEmpty())return "";
+        if(!name.isEmpty()){
+            stickySpeaker=name;
+            stickyAt=nowMs;
+            return name;
+        }
+        if(!stickySpeaker.isEmpty()&&nowMs-stickyAt<=STICKY_SPEAKER_TTL_MS){
+            return stickySpeaker;
+        }
+        return "";
+    }
+
+    static String lookupCastVoice(Context context,String line,String original){
         android.content.SharedPreferences prefs=SettingsPanel.prefs(context);
+        String gameId=prefs.getString("game","default");
+        String name=resolveSpeaker(gameId,line,original,android.os.SystemClock.elapsedRealtime());
+        if(name.isEmpty())return "";
         try{
-            JSONObject cast=new JSONObject(prefs.getString("cast."+prefs.getString("game","default"),"{}"));
+            JSONObject cast=new JSONObject(prefs.getString("cast."+gameId,"{}"));
             for(Iterator<String> it=cast.keys();it.hasNext();){
                 String key=it.next();
                 if(key.equalsIgnoreCase(name))return cast.optString(key,"");
@@ -70,8 +97,8 @@ final class CharacterSpeech {
                 if(SettingsPanel.VOICES[i].endsWith(" · "+assigned))return SettingsPanel.PITCH[i];
             }
         }
-        String name=speaker(original==null?"":original);
-        if(name.isEmpty())name=speaker(line==null?"":line);
+        android.content.SharedPreferences prefs=SettingsPanel.prefs(context);
+        String name=resolveSpeaker(prefs.getString("game","default"),line,original,android.os.SystemClock.elapsedRealtime());
         if(!name.isEmpty()){
             int h=name.toLowerCase(Locale.ROOT).hashCode();
             if(isLikelyFemaleName(name)){
@@ -142,8 +169,7 @@ final class CharacterSpeech {
     static int speak(Context owner,TextToSpeech tts,String line,String source,String utterance,float baseRate){
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         String id=prefs.getString("game","default");
-        String name=speaker(source);
-        if(name.isEmpty())name=speaker(line);
+        String name=resolveSpeaker(id,line,source,android.os.SystemClock.elapsedRealtime());
         String selected="",voiceName="";
         float pitch=0;
         try{

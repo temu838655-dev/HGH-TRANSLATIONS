@@ -183,9 +183,14 @@ public class Captions extends Service {
                         manager.updateViewLayout(overlay,layout);
                     }
                     String clipped = text.substring(0,Math.min(4096,text.length()));
-                    overlay.show(clipped,style);
+                    boolean audioOnly = style != null && style.optBoolean("audioOnly", false);
+                    if (audioOnly) {
+                        overlay.setVisibility(View.GONE);
+                    } else {
+                        overlay.show(clipped,style);
+                        ui.postDelayed(clear,8000);
+                    }
                     speak(clipped,style);
-                    ui.postDelayed(clear,8000);
                 }
             }
             ui.postDelayed(poll,350);
@@ -232,13 +237,44 @@ public class Captions extends Service {
     static class Subtitle extends View {
         private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private StaticLayout layout;
-        private int color, outline, stroke;
+        private int color, outline, stroke, theme;
         private boolean overlayBox;
+        private float cornerRadius = 18f;
+        private static final int[] THEME_BG = {
+            0xc80a0a0e, // 0 default overlay
+            0xe004182a, // 1 Neon biển
+            0xdc0e0a1c, // 2 Viền neon
+            0xeb142848, // 3 Dải màu (gradient)
+            0xf2f8f3e6, // 4 Nền kem
+            0xb80a0a0e, // 5 Tối giản
+            0xeb0d121a, // 6 Khung game
+            0xdc000000, // 7 Điện ảnh
+            0xeb100e0b, // 8 Viền vàng
+            0xe6071613, // 9 HUD
+            0x990c0c10  // 10 Viền mảnh
+        };
+        private static final int[] THEME_BORDER = {
+            0x00000000,
+            0xff22d3ee,
+            0xffe879f9,
+            0x3dffffff,
+            0xffd6c7a1,
+            0x00000000,
+            0xff60a5fa,
+            0x2effffff,
+            0xffe8cb93,
+            0xff34d399,
+            0x57ffffff
+        };
+        private static final float[] THEME_RADIUS = {18f, 18f, 18f, 18f, 18f, 12f, 6f, 3f, 18f, 8f, 14f};
+
         Subtitle(Context context) {
             super(context);
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             bgPaint.setColor(0xc80a0a0e);
+            borderPaint.setStyle(Paint.Style.STROKE);
         }
         static int color(String value, int fallback) {
             return value.matches("#[a-fA-F0-9]{6}") ? Color.parseColor(value) : fallback;
@@ -247,10 +283,16 @@ public class Captions extends Service {
             if (style == null) style = new JSONObject();
             paint.setTypeface(Typeface.create(style.optBoolean("handwriting",false)?"cursive":"sans-serif",
                 style.optBoolean("bold",true)?Typeface.BOLD:Typeface.NORMAL));
-            color = color(style.optString("color"),Color.WHITE);
+            theme = Math.max(0, Math.min(10, style.optInt("theme", 0)));
+            color = theme == 4 ? 0xff1b1814 : color(style.optString("color"),Color.WHITE);
             outline = color(style.optString("outline"),Color.BLACK);
-            stroke = Math.max(0,Math.min(12,style.optInt("width",2)));
-            overlayBox = style.optBoolean("overlay",false);
+            stroke = theme == 4 ? 0 : Math.max(0,Math.min(12,style.optInt("width",2)));
+            overlayBox = theme > 0 || style.optBoolean("overlay",false);
+            cornerRadius = THEME_RADIUS[theme];
+            bgPaint.setShader(null);
+            bgPaint.setColor(THEME_BG[theme]);
+            borderPaint.setColor(THEME_BORDER[theme]);
+            borderPaint.setStrokeWidth(theme == 10 || theme == 7 || theme == 3 ? 2f : 4f);
             boolean numbered = style.optBoolean("numbered",false);
             int size = Math.max(40,Math.min(250,style.optInt("size",100)));
             paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
@@ -265,16 +307,24 @@ public class Captions extends Service {
             invalidate();
         }
         @Override protected void onMeasure(int w, int h) {
-            int pad = overlayBox ? 24 : 0;
+            int pad = overlayBox ? 28 : 0;
             setMeasuredDimension(MeasureSpec.getSize(w),resolveSize(layout==null ? 0 : layout.getHeight()+2*stroke+pad,h));
         }
         @Override protected void onDraw(Canvas canvas) {
             if (layout == null) return;
             if (overlayBox) {
-                float padX = 20f, padY = 12f;
-                float left = (getWidth()-layout.getWidth())/2f - padX;
-                float right = left + layout.getWidth() + padX*2f;
-                canvas.drawRoundRect(Math.max(8f,left), 0f, Math.min(getWidth()-8f,right), layout.getHeight()+2*stroke+padY*2f, 18f, 18f, bgPaint);
+                float padX = 24f, padY = 14f;
+                float left = Math.max(8f, (getWidth()-layout.getWidth())/2f - padX);
+                float right = Math.min(getWidth()-8f, left + layout.getWidth() + padX*2f);
+                float bottom = layout.getHeight()+2*stroke+padY*2f;
+                if (theme == 3) {
+                    bgPaint.setShader(new LinearGradient(left, 0f, right, 0f,
+                        new int[]{0xeb1c103a, 0xeb102c4a, 0xeb381630}, null, Shader.TileMode.CLAMP));
+                }
+                canvas.drawRoundRect(left, 2f, right, bottom - 2f, cornerRadius, cornerRadius, bgPaint);
+                if (THEME_BORDER[theme] != 0) {
+                    canvas.drawRoundRect(left, 2f, right, bottom - 2f, cornerRadius, cornerRadius, borderPaint);
+                }
                 canvas.translate((getWidth()-layout.getWidth())/2f, stroke + padY);
             } else {
                 canvas.translate((getWidth()-layout.getWidth())/2f,stroke);

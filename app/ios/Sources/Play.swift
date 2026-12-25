@@ -1,6 +1,7 @@
 import SwiftUI
 import Security
 import GameController
+import Network
 
 private enum Vault {
     static func query(_ name: String) -> [String: Any] {
@@ -167,11 +168,50 @@ private struct Monitor: UIViewRepresentable {
                     self.live.attach(self.surface)
                     self.active = true
                     self.lastFrame = Date()
+                    self.startPing(host: route)
                     self.link = CADisplayLink(target: self, selector: #selector(self.tick))
                     self.link?.add(to: .main, forMode: .common)
                 }
             }
         }
+    }
+    @Published var pingMs: Int? = nil
+    private var pingTimer: Timer?
+    private var chordLatched = false
+
+    private func startPing(host: String) {
+        stopPing()
+        let measure: () -> Void = { [weak self] in
+            guard let self, self.active else { return }
+            let start = Date()
+            let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: 9295)!, using: .tcp)
+            var done = false
+            let finish: (Int?) -> Void = { ms in
+                guard !done else { return }
+                done = true
+                conn.cancel()
+                DispatchQueue.main.async { self.pingMs = ms }
+            }
+            conn.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    finish(max(1, Int(Date().timeIntervalSince(start) * 1000)))
+                case .failed(_):
+                    let dt = Int(Date().timeIntervalSince(start) * 1000)
+                    finish(dt < 900 ? max(1, dt) : nil)
+                default: break
+                }
+            }
+            conn.start(queue: self.io)
+            self.io.asyncAfter(deadline: .now() + 1.2) { finish(nil) }
+        }
+        measure()
+        pingTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { _ in measure() }
+    }
+    private func stopPing() {
+        pingTimer?.invalidate()
+        pingTimer = nil
+        pingMs = nil
     }
     @objc private func tick() {
         if let sample { surface.showFrame(sample); return }
@@ -179,6 +219,13 @@ private struct Monitor: UIViewRepresentable {
         var mask = touch
         var lx: Int32 = 0, ly: Int32 = 0, rx: Int32 = 0, ry: Int32 = 0, lt: Int32 = 0, rt: Int32 = 0
         if let g = GCController.controllers().first?.extendedGamepad {
+            let chord = g.leftThumbstickButton?.isPressed == true && g.rightThumbstickButton?.isPressed == true
+            if chord && !chordLatched {
+                chordLatched = true
+                live.band = (live.band == 3 ? 0 : 3)
+            } else if !chord {
+                chordLatched = false
+            }
             var physical: Int32 = 0
             let pad = (g as? GCDualSenseGamepad)?.touchpadButton ?? (g as? GCDualShockGamepad)?.touchpadButton
             let controls: [GCControllerButtonInput?] = [g.buttonA,g.buttonB,g.buttonX,g.buttonY,
@@ -216,6 +263,7 @@ private struct Monitor: UIViewRepresentable {
         if Date().timeIntervalSince(lastFrame) > 15 { disconnected() }
     }
     func stop() {
+        stopPing()
         retry = nil
         sample = nil
         ticket = UUID()
@@ -547,6 +595,10 @@ struct PlayView: View {
                     Button("Trên"){ player.live.band = 2 }
                     Button("Toàn màn hình"){ player.live.band = 3 }
                     Button("Menu"){ player.live.band = 4 }
+                }
+                if let ms = player.pingMs {
+                    Text("● \(ms)ms").font(.caption2.monospacedDigit().bold())
+                        .foregroundStyle(ms <= 30 ? Color.green : ms <= 75 ? Color.yellow : Color.red)
                 }
                 Text((player.hasPicture ? "● " : "○ ") + (ps5 ? "PS5" : "PS4")).font(.caption.bold())
             }.padding(.trailing,10).foregroundStyle(.white)

@@ -136,6 +136,38 @@ struct ConnectDashboard: View {
     @State private var manual = false
     @State private var account = ""
     @State private var pin = ""
+    @State private var editingHost: String? = nil
+    @State private var editingNewIp = ""
+
+    private func migrateConsoleIP(oldHost:String, newHost:String) {
+        let trimmed = newHost.trimmingCharacters(in:.whitespacesAndNewlines)
+        var addr = in_addr()
+        guard inet_pton(AF_INET, trimmed, &addr) == 1, trimmed != oldHost else { return }
+        let oldKey = console + ":" + oldHost
+        let newKey = console + ":" + trimmed
+        let query: [String:Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "vn.hgh.remoteplay",
+            kSecAttrAccount as String: oldKey
+        ]
+        let attrs: [String:Any] = [kSecAttrAccount as String: newKey]
+        if SecItemUpdate(query as CFDictionary, attrs as CFDictionary) == errSecSuccess {
+            if ip == oldHost { ip = trimmed }
+            refresh()
+        }
+    }
+
+    private func deleteConsole(_ host:String) {
+        let key = console + ":" + host
+        let query: [String:Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "vn.hgh.remoteplay",
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+        if ip == host { ip = "" }
+        refresh()
+    }
 
     private var findConsole: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -155,7 +187,27 @@ struct ConnectDashboard: View {
                 } else if !result.isEmpty { Text(result).font(.footnote) }
             }
             ForEach(paired,id:\.self) { host in
-                Button("Đã ghép · " + host) { ip = host; panel = nil }
+                VStack(alignment:.leading,spacing:6) {
+                    HStack(spacing:8) {
+                        Button("Đã ghép · " + host) { ip = host; panel = nil }
+                        Spacer()
+                        Button("Đổi IP") {
+                            editingHost = (editingHost == host ? nil : host)
+                            editingNewIp = host
+                        }.font(.caption.bold()).foregroundStyle(goldLight)
+                        Button("Xóa",role:.destructive) { deleteConsole(host) }.font(.caption.bold())
+                    }
+                    if editingHost == host {
+                        HStack(spacing:8) {
+                            TextField("IP mới (không cần ghép lại)",text:$editingNewIp)
+                                .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                            Button("Lưu") {
+                                migrateConsoleIP(oldHost: host, newHost: editingNewIp)
+                                editingHost = nil
+                            }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                        }
+                    }
+                }
             }
             DisclosureGroup("Nhập địa chỉ bằng tay",isExpanded:$manual) {
                 VStack(alignment:.leading,spacing:14) {

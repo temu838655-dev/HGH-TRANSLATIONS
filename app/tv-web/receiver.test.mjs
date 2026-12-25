@@ -39,4 +39,24 @@ test("subtitle styles reset on the next update and cannot inject CSS",()=>{
   assert.equal(cap.style.transform,"none")
   assert.equal(cap.style.fontFamily,"sans-serif")
   assert.equal(cap.style.color,"#FFFFFF")
+  assert.equal(cap.style.border,"none")
+})
+
+test("all 10 TV subtitle themes apply safely and audioOnly hides text",()=>{
+  const cap={style:{}}
+  const source=script.slice(script.indexOf("function color("),script.indexOf("function lan("))
+  const draw=new Script(source+";draw").runInNewContext({
+    cap,timer:null,clearTimeout(){},setTimeout(){}
+  })
+  for(let t=1;t<=10;t++){
+    draw({text:"Xin chào",style:{theme:t}})
+    assert.notEqual(cap.style.background,"transparent","theme "+t)
+    assert.equal(cap.textContent,"Xin chào")
+  }
+  draw({text:"Inject",style:{theme:"1;background:url(evil)"}})
+  assert.equal(cap.style.background,"transparent")
+  assert.equal(cap.style.border,"none")
+  draw({text:"Chỉ nghe",style:{theme:8,audioOnly:true}})
+  assert.equal(cap.textContent,"")
+  assert.equal(cap.style.background,"transparent")
 })

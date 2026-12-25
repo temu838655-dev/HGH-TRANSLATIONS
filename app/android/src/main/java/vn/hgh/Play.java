@@ -642,11 +642,86 @@ public class Play extends Activity {
                     option(line,()->{host.setText(ip);wizard(2);});
                 else if(!line.isEmpty())guide(line,16,0xffffffff);
             }
-            for(String key:getSharedPreferences("ps",0).getAll().keySet()){
+            for(String key:new java.util.ArrayList<>(getSharedPreferences("ps",0).getAll().keySet())){
                 if(!key.startsWith("PS4:")&&!key.startsWith("PS5:"))continue;
-                option("Đã ghép · "+key,()->{
-                    SettingsPanel.prefs(this).edit().putString("connect.host",key.substring(4)).apply();finish();
+                final String oldKey=key;
+                final String prefix=key.substring(0,4);
+                final String oldIp=key.substring(4);
+                LinearLayout row=new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                Button pick=button("Đã ghép · "+oldKey);
+                styleOption(pick,false);
+                pick.setOnClickListener(v->{
+                    SettingsPanel.prefs(this).edit().putString("connect.host",oldIp).apply();finish();
                 });
+                row.addView(pick,new LinearLayout.LayoutParams(0,-2,1f));
+
+                Button editIp=button("Đổi IP");
+                styleOption(editIp,false);
+                editIp.setPadding(px(10),0,px(10),0);
+                editIp.setOnClickListener(v->{
+                    EditText input=new EditText(this);
+                    input.setSingleLine(true);
+                    input.setText(oldIp);
+                    input.setHint("IPv4 mới của "+prefix.substring(0,3));
+                    new android.app.AlertDialog.Builder(this,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                        .setTitle("Đổi IP (không cần ghép lại)")
+                        .setView(input)
+                        .setPositiveButton("Lưu",(d,w)->{
+                            String newIp=input.getText().toString().trim();
+                            if(newIp.contains(":")||!android.util.Patterns.IP_ADDRESS.matcher(newIp).matches()){
+                                Toast.makeText(this,"IPv4 không hợp lệ",Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            if(newIp.equals(oldIp))return;
+                            try{
+                                byte[] cred=storage(oldKey,null);
+                                if(cred==null){
+                                    Toast.makeText(this,"Không đọc được khóa ghép cũ",Toast.LENGTH_SHORT).show();
+                                    return;
+                                }
+                                storage(prefix+newIp,cred);
+                                getSharedPreferences("ps",0).edit().remove(oldKey).apply();
+                                android.content.SharedPreferences sp=SettingsPanel.prefs(this);
+                                if(oldIp.equals(sp.getString("connect.host",""))){
+                                    sp.edit().putString("connect.host",newIp).apply();
+                                }
+                                host.setText(newIp);
+                                Toast.makeText(this,"Đã đổi IP sang "+newIp,Toast.LENGTH_SHORT).show();
+                                wizard(1);
+                            }catch(Exception ex){
+                                Toast.makeText(this,"Lỗi lưu IP mới",Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton("Hủy",null).show();
+                });
+                LinearLayout.LayoutParams elp=new LinearLayout.LayoutParams(-2,-2);elp.leftMargin=px(6);
+                row.addView(editIp,elp);
+
+                Button del=button("Xóa");
+                styleOption(del,false);
+                del.setTextColor(0xffff8a80);
+                del.setPadding(px(10),0,px(10),0);
+                del.setOnClickListener(v->{
+                    new android.app.AlertDialog.Builder(this,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                        .setTitle("Xóa máy đã ghép?")
+                        .setMessage("Xóa thông tin ghép của "+oldKey+" khỏi điện thoại?")
+                        .setPositiveButton("Xóa",(d,w)->{
+                            getSharedPreferences("ps",0).edit().remove(oldKey).apply();
+                            android.content.SharedPreferences sp=SettingsPanel.prefs(this);
+                            if(oldIp.equals(sp.getString("connect.host",""))){
+                                sp.edit().remove("connect.host").apply();
+                            }
+                            wizard(1);
+                        })
+                        .setNegativeButton("Hủy",null).show();
+                });
+                LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-2,-2);dlp.leftMargin=px(6);
+                row.addView(del,dlp);
+
+                LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2);rlp.topMargin=px(8);
+                fields.addView(row,rlp);
             }
             LinearLayout manual=new LinearLayout(this);manual.setOrientation(LinearLayout.VERTICAL);
             manual.setVisibility(host.length()==0&&found.isEmpty()?View.GONE:View.VISIBLE);
@@ -967,13 +1042,43 @@ public class Play extends Activity {
 
         LinearLayout tvPreview=new LinearLayout(this);tvPreview.setOrientation(LinearLayout.VERTICAL);
         tvPreview.setGravity(Gravity.CENTER);tvPreview.setPadding(px(14),px(18),px(14),px(18));
-        tvPreview.setBackground(sheetBox(0xff191920,0x22ffffff,14));
+        tvPreview.setBackground(sheetBox(0xff101118,0x22ffffff,14));
         CaptionView sample=new CaptionView(this);
         sample.setText("Lucia: Đi thôi, sắp trễ rồi!");
         sample.setGravity(Gravity.CENTER);
-        tvPreview.addView(sample,new LinearLayout.LayoutParams(-1,-2));
+        tvPreview.addView(sample,new LinearLayout.LayoutParams(-2,-2));
+        TvSender.applyPreviewTheme(this,sample,prefs);
         LinearLayout.LayoutParams tvplp=new LinearLayout.LayoutParams(-1,-2);tvplp.topMargin=px(8);
         tv.addView(tvPreview,tvplp);
+
+        TextView themeLbl=new TextView(this);themeLbl.setText("Kiểu nền phụ đề TV (10 mẫu)");
+        themeLbl.setTextColor(0xffb5b3ba);themeLbl.setTextSize(13);themeLbl.setPadding(0,px(10),0,px(6));
+        tv.addView(themeLbl);
+        HorizontalScrollView themeScroll=new HorizontalScrollView(this);themeScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout themeRow=new LinearLayout(this);themeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView[] themeChips=new TextView[TvSender.THEME_NAMES.length];
+        Runnable refreshThemes=()->{
+            int curTheme=Math.max(0,Math.min(10,prefs.getInt("tvTheme",0)));
+            for(int i=0;i<themeChips.length;i++){
+                boolean sel=curTheme==i;
+                themeChips[i].setBackground(sheetBox(sel?0xffd9b675:0xff23232b,sel?0xfff3dfb6:0x26ffffff,14));
+                themeChips[i].setTextColor(sel?0xff16120b:0xfff4f2ed);
+            }
+            TvSender.applyPreviewTheme(this,sample,prefs);
+        };
+        for(int i=0;i<TvSender.THEME_NAMES.length;i++){
+            final int ti=i;
+            TextView chip=new TextView(this);
+            chip.setText(TvSender.THEME_NAMES[i]);chip.setTextSize(12);chip.setSingleLine(true);
+            chip.setPadding(px(12),px(7),px(12),px(7));
+            chip.setOnClickListener(v->{prefs.edit().putInt("tvTheme",ti).apply();refreshThemes.run();});
+            themeChips[i]=chip;
+            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-2,-2);clp.rightMargin=px(6);
+            themeRow.addView(chip,clp);
+        }
+        refreshThemes.run();
+        themeScroll.addView(themeRow);
+        tv.addView(themeScroll);
 
         LinearLayout testRow=new LinearLayout(this);testRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView showTest=tool("▶  Hiển thị thử trên TV",v->{
@@ -1007,7 +1112,10 @@ public class Play extends Activity {
         sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int val,boolean user){
                 int pct=val+50;sizeVal.setText(pct+"%");
-                if(user)prefs.edit().putInt("tvSize",pct).putInt("size",pct).apply();
+                if(user){
+                    prefs.edit().putInt("tvSize",pct).putInt("size",pct).apply();
+                    TvSender.applyPreviewTheme(Play.this,sample,prefs);
+                }
             }
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
@@ -1438,6 +1546,24 @@ public class Play extends Activity {
             }
         });
         subRow.addView(menuBtn,new LinearLayout.LayoutParams(-2,Math.round(32*d)));
+        allTextPill=allTextBtn;
+
+        final TextView pingPill=new TextView(this);
+        pingPill.setText("● --ms");
+        pingPill.setTextSize(11);
+        pingPill.setSingleLine(true);
+        pingPill.setGravity(Gravity.CENTER);
+        pingPill.setTextColor(0xff9b9a9f);
+        pingPill.setPadding(Math.round(10*d),Math.round(5*d),Math.round(10*d),Math.round(5*d));
+        android.graphics.drawable.GradientDrawable pingBg=new android.graphics.drawable.GradientDrawable();
+        pingBg.setColor(0xcc141419);pingBg.setCornerRadius(16*d);
+        pingBg.setStroke(Math.max(1,Math.round(d*0.9f)),0x33ffffff);
+        pingPill.setBackground(pingBg);
+        LinearLayout.LayoutParams pingLp=new LinearLayout.LayoutParams(-2,Math.round(30*d));
+        pingLp.leftMargin=gap;
+        subRow.addView(pingPill,pingLp);
+        pingBadge=pingPill;
+        startPingLoop();
         syncModePills.run();
 
         toolbar.addView(subRow,subLp);
@@ -1446,6 +1572,47 @@ public class Play extends Activity {
         bar.topMargin=Math.round(6*d);
         bar.leftMargin=Math.round(8*d);bar.rightMargin=Math.round(8*d);
         screen.addView(toolbar,bar);
+    }
+
+    private TextView allTextPill, pingBadge;
+    private boolean l3Down, r3Down;
+    private long lastHotkeyAt;
+    private final android.os.Handler pingHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable pingTick=new Runnable(){
+        public void run(){
+            if(!playing||isFinishing()||isDestroyed())return;
+            final String targetHost=host!=null?host.getText().toString().trim():"";
+            if(!targetHost.isEmpty()){
+                new Thread(()->{
+                    int rtt=-1;
+                    long t0=android.os.SystemClock.elapsedRealtime();
+                    try(java.net.Socket s=new java.net.Socket()){
+                        s.connect(new java.net.InetSocketAddress(targetHost,9295),1200);
+                        rtt=(int)Math.max(1L,android.os.SystemClock.elapsedRealtime()-t0);
+                    }catch(Exception ignored){
+                        // Port 9295 may refuse connection immediately (which still proves LAN reachability + RTT)
+                        long dt=android.os.SystemClock.elapsedRealtime()-t0;
+                        if(dt<900)rtt=(int)Math.max(1L,dt);
+                    }
+                    final int ms=rtt;
+                    runOnUiThread(()->{
+                        if(pingBadge==null||isDestroyed())return;
+                        if(ms>0){
+                            pingBadge.setText("● "+ms+"ms");
+                            pingBadge.setTextColor(ms<=30?0xff34c77b:ms<=75?0xffe8cb93:0xffff6b6b);
+                        }else{
+                            pingBadge.setText("● --ms");
+                            pingBadge.setTextColor(0xff9b9a9f);
+                        }
+                    });
+                },"hgh-ping").start();
+            }
+            pingHandler.postDelayed(this,4000);
+        }
+    };
+    private void startPingLoop(){
+        pingHandler.removeCallbacks(pingTick);
+        pingHandler.postDelayed(pingTick,1500);
     }
 
     private TextView glassCircle(String icon,boolean active,int size,float d){
@@ -1718,6 +1885,7 @@ public class Play extends Activity {
         if(spoken!=null){spoken.close();spoken=null;}
         if(live!=null){live.close();live=null;}
         generation.incrementAndGet();playing=false;buttons=touch=hat=lx=ly=rx=ry=lt=rt=0;
+        l3Down=false;r3Down=false;pingHandler.removeCallbacks(pingTick);pingBadge=null;allTextPill=null;
         slx=sly=srx=sry=tl=tr=0;
         if(screen!=null){root.removeView(screen);screen=null;setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);}
         if(wizardPage>0){
@@ -1738,7 +1906,17 @@ public class Play extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e){
         if(playing&&(e.isFromSource(InputDevice.SOURCE_GAMEPAD)||e.isFromSource(InputDevice.SOURCE_DPAD))){
             if(screen!=null)screen.collapseToolbar();
-            for(int i=0;i<keys.length;i++)if(e.getKeyCode()==keys[i]){
+            int code=e.getKeyCode();
+            if(code==KeyEvent.KEYCODE_BUTTON_THUMBL)l3Down=e.getAction()==KeyEvent.ACTION_DOWN;
+            else if(code==KeyEvent.KEYCODE_BUTTON_THUMBR)r3Down=e.getAction()==KeyEvent.ACTION_DOWN;
+            if(l3Down&&r3Down&&e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now-lastHotkeyAt>700L){
+                    lastHotkeyAt=now;
+                    if(allTextPill!=null)allTextPill.performClick();
+                }
+            }
+            for(int i=0;i<keys.length;i++)if(code==keys[i]){
                 if(e.getAction()==0)buttons|=1<<i;else buttons&=~(1<<i);return true;
             }
         }
