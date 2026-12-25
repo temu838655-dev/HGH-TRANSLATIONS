@@ -136,6 +136,7 @@ public final class DatasetImportActivity extends Activity {
         new Thread(() -> {
             try {
                 int totalLocal = GameDatabase.saveImported(app, targetId, parsed.entries, overwrite);
+                SettingsPanel.select(app, targetId, targetTitle);
                 String localSummary = "Đã nạp " + parsed.entries.size() + " mục (" + parsed.format.toUpperCase(java.util.Locale.ROOT)
                         + ") vào «" + targetTitle + "» (tổng trên máy: " + totalLocal + " mục).";
                 if (parsed.skippedNoSource > 0) {

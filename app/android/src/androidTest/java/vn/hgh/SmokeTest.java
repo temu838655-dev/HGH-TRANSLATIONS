@@ -196,37 +196,6 @@ public class SmokeTest {
     org.json.JSONObject cast=new org.json.JSONObject(prefs.getString("cast.elden-ring","{}"));
     org.junit.Assert.assertEquals("Mai Anh",cast.getString("Melina"));
  }
- @Test public void xboxSubtitleRegion() throws Exception {
-    android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(1296,720,android.graphics.Bitmap.Config.ARGB_8888);
-    android.graphics.Canvas canvas=new android.graphics.Canvas(frame);
-    canvas.drawColor(android.graphics.Color.BLACK);
-    android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-    paint.setColor(android.graphics.Color.WHITE);
-    paint.setTextSize(60);
-    canvas.drawText("Follow the trail",320,607,paint);
-    java.nio.ByteBuffer raw=java.nio.ByteBuffer.allocateDirect(frame.getByteCount());
-    frame.copyPixelsToBuffer(raw);raw.flip();
-    android.graphics.Bitmap crop=XboxCaptions.cropBand(raw,frame.getRowBytes(),1280,720,504);
-    org.junit.Assert.assertEquals(180,crop.getHeight());
-    com.google.mlkit.vision.text.TextRecognizer reader=com.google.mlkit.vision.text.TextRecognition.getClient(
-        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
-    try{
-        String words=com.google.android.gms.tasks.Tasks.await(
-            reader.process(com.google.mlkit.vision.common.InputImage.fromBitmap(crop,0)),
-            30,java.util.concurrent.TimeUnit.SECONDS).getText();
-        org.junit.Assert.assertTrue(words,words.contains("Follow"));
-    }finally{reader.close();crop.recycle();frame.recycle();}
- }
- @Test public void xboxSetup(){
-    onView(withText("Xbox One / Series X|S")).perform(scrollTo(),click());
-    onView(withText("Lấy mã đăng nhập")).perform(scrollTo()).check(matches(isDisplayed()));
-    if(BuildConfig.XBOX_CLIENT_ID.isEmpty()){
-        onView(withText("Lấy mã đăng nhập")).perform(click());
-        onView(withText(containsString("Chưa cấu hình Client ID"))).perform(scrollTo()).check(matches(isDisplayed()));
-    }
-    onView(withText("Mở Xbox Remote Play")).perform(scrollTo()).check(matches(isDisplayed()));
-    onView(withText("Bật dịch nổi")).perform(scrollTo()).check(matches(isDisplayed()));
- }
  @Test public void invalidAddress(){
     onView(withText("Dò máy")).perform(scrollTo(),click());
     onView(isAssignableFrom(android.widget.EditText.class)).perform(replaceText("999.0.0.1"),closeSoftKeyboard());

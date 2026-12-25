@@ -850,80 +850,11 @@ final class SettingsPanel {
                 GameDatabase.clearImported(owner,id);refreshDb.run();toast("Đã xóa file Việt hóa đã nạp của "+activeTitle);
             });
         }
-        card("ĐỒNG BỘ GITHUB AN TOÀN (TẠO NHÁNH & PR)");
-        if(sheet.getWindow()!=null)sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        TextView ghStatus=label(GitHubDatasetSync.statusLabel(owner),13,GitHubDatasetSync.isConfigured(owner)?0xff34c77b:SUB);
+        card("ĐỒNG BỘ CLOUD GITHUB TỰ ĐỘNG");
+        TextView ghStatus=label(GitHubDatasetSync.statusLabel(owner),13,0xff34c77b);
         group.addView(ghStatus);
-        toggle("Tự tạo nhánh & Pull Request sau khi nhập dataset",GitHubDatasetSync.PREF_AUTO_SYNC,true);
-        help("Không nhúng token GitHub trong APK. Luôn nhập vào máy dùng trước; khi có mạng sẽ tạo nhánh dataset/<tên-game> riêng và mở Pull Request kiểm tra trước khi nhập vào main (không ghi đè bừa bãi).");
-        EditText backendField=new EditText(owner);
-        backendField.setHint("URL Backend / GitHub App (https://… · tùy chọn)");
-        backendField.setSingleLine(true);
-        backendField.setText(GitHubDatasetSync.backendUrl(owner));
-        group.addView(backendField);
-        action("Lưu URL Backend đồng bộ",()->{
-            String url=backendField.getText().toString().trim();
-            if(!url.isEmpty()&&!url.startsWith("https://")){backendField.setError("Chỉ chấp nhận HTTPS");return;}
-            p.edit().putString(GitHubDatasetSync.PREF_BACKEND_URL,url).apply();
-            ghStatus.setText(GitHubDatasetSync.statusLabel(owner));
-            ghStatus.setTextColor(GitHubDatasetSync.isConfigured(owner)?0xff34c77b:SUB);
-            toast(url.isEmpty()?"Đã xóa URL Backend":"Đã lưu URL Backend đồng bộ");
-        });
-        EditText ghToken=new EditText(owner);
-        ghToken.setHint("Hoặc Fine-Grained Token GitHub (chỉ lưu trong Android Keystore)");
-        ghToken.setSingleLine(true);
-        ghToken.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        ghToken.setSaveEnabled(false);
-        ghToken.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        group.addView(ghToken);
-        action("Lưu khóa GitHub (Android Keystore)",()->{
-            String raw=GeminiKeys.normalize(ghToken.getText().toString());
-            if(!GeminiKeys.validFormat(raw)){ghToken.setError("Token cần 16–512 ký tự ASCII");return;}
-            ghToken.getText().clear();
-            keyWorker.execute(()->{
-                try{
-                    GeminiKeys store=GeminiKeys.github(owner);
-                    store.clear();
-                    store.add(raw);
-                    owner.runOnUiThread(()->{
-                        ghStatus.setText(GitHubDatasetSync.statusLabel(owner));
-                        ghStatus.setTextColor(0xff34c77b);
-                        toast("Đã lưu khóa GitHub an toàn trong Android Keystore");
-                    });
-                }catch(Exception e){owner.runOnUiThread(()->toast("Không lưu được khóa GitHub"));}
-            });
-        });
-        action("Kiểm tra kết nối GitHub",()->{
-            toast("Đang kiểm tra kết nối GitHub…");
-            keyWorker.execute(()->{
-                try{
-                    String report=GitHubDatasetSync.testConnection(owner);
-                    owner.runOnUiThread(()->{
-                        if(sheet.isShowing())ghStatus.setText(report);
-                        toast(report);
-                    });
-                }catch(Exception e){
-                    String err=e.getMessage()==null?"Lỗi kết nối GitHub":e.getMessage();
-                    owner.runOnUiThread(()->{
-                        if(sheet.isShowing()){ghStatus.setText("✕ "+err);ghStatus.setTextColor(0xffff6b6b);}
-                        toast(err);
-                    });
-                }
-            });
-        });
-        action("Xóa khóa GitHub đã lưu",()->{
-            ghToken.getText().clear();
-            keyWorker.execute(()->{
-                try{
-                    GeminiKeys.github(owner).clear();
-                    owner.runOnUiThread(()->{
-                        ghStatus.setText(GitHubDatasetSync.statusLabel(owner));
-                        ghStatus.setTextColor(GitHubDatasetSync.isConfigured(owner)?0xff34c77b:SUB);
-                        toast("Đã xóa khóa GitHub");
-                    });
-                }catch(Exception e){owner.runOnUiThread(()->toast("Không xóa được khóa GitHub"));}
-            });
-        });
+        toggle("Tự động đẩy dataset lên GitHub sau khi nhập file",GitHubDatasetSync.PREF_AUTO_SYNC,true);
+        help("Mỗi khi bạn chọn game và nhập file .json / .csv / .po / .txt, app lưu dùng ngay trên máy và tự gửi qua Cloud để tạo nhánh + Pull Request an toàn lên GitHub (không cần nhập token trong app).");
         card("PHONG CÁCH DỊCH");
         Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Anh–em","Bụi bặm","Cao bồi","Podcast","Thuyết minh","Tin tức","Học tập","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
         EditText prompt=new EditText(owner);

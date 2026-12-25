@@ -14,7 +14,7 @@ for key in ("CFBundleName", "CFBundleDisplayName"):
     assert f'{key}: "{brand}"' in project
 assert ET.parse(root / "tv-web/config.xml").findtext("{*}name") == brand
 assert json.loads((root / "tv-web/appinfo.json").read_text())["title"] == brand
-for folder in ("android/src/main", "ios/Sources", "tv-android/src/main", "tv-web", "catalog", "xbox"):
+for folder in ("android/src/main", "ios/Sources", "tv-android/src/main", "tv-web", "catalog"):
     for file in (root / folder).rglob("*"):
         if file.suffix not in (".java", ".swift", ".html", ".xml", ".md", ".js", ".mjs"): continue
         if set(file.parts) & {"build","upstream","node_modules"}: continue
@@ -26,8 +26,6 @@ for platform, rows in index.items():
 print(brand, sum(map(len, index.values())), "platform listings,", len(games), "profiles")
 live = (root / "ios/Sources/Live.swift").read_text()
 assert 'min(names.count - 1, max(0, d.integer(forKey:"hgh.voice")))' in live
-assert "XboxCaptions" in (root / "ios/Sources/Xbox.swift").read_text()
-assert (root / "ios/Sources/XboxCaptions.swift").is_file()
 
 art = json.loads((root / "catalog/library.json").read_text())
 titles = {key: title for rows in index.values() for key, title in rows}

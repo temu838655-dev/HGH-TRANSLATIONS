@@ -26,6 +26,7 @@ final class GitHubDatasetSync {
     static final String BASE_BRANCH = "main";
     static final String PREF_AUTO_SYNC = "githubDatasetAutoSync";
     static final String PREF_BACKEND_URL = "githubSyncEndpoint";
+    static final String DEFAULT_BACKEND_URL = "https://hgh-dataset-sync.temu838655.workers.dev";
     private static final String API_BASE = "https://api.github.com/repos/" + REPO;
     private static final String RAW_BASE = "https://raw.githubusercontent.com/" + REPO + "/" + BASE_BRANCH + "/app/catalog/game_datasets/";
 
@@ -58,7 +59,8 @@ final class GitHubDatasetSync {
     }
 
     static String backendUrl(Context ctx) {
-        return SettingsPanel.prefs(ctx).getString(PREF_BACKEND_URL, "").trim();
+        String custom = ctx == null ? "" : SettingsPanel.prefs(ctx).getString(PREF_BACKEND_URL, "").trim();
+        return custom.startsWith("https://") ? custom : DEFAULT_BACKEND_URL;
     }
 
     static boolean isConfigured(Context ctx) {
@@ -70,9 +72,9 @@ final class GitHubDatasetSync {
 
     static String statusLabel(Context ctx) {
         String url = backendUrl(ctx);
-        if (url.startsWith("https://")) return "● Đồng bộ qua Backend / GitHub App (" + url + ")";
+        if (url.startsWith("https://")) return "● Đã kết nối Cloud đồng bộ GitHub tự động";
         if (GeminiKeys.github(ctx).has()) return "● Đồng bộ bằng khóa GitHub cá nhân (Android Keystore)";
-        return "○ Chưa kết nối GitHub · dữ liệu vẫn lưu & dùng ngay trên máy";
+        return "○ Chưa kết nối Cloud · dữ liệu vẫn lưu & dùng ngay trên máy";
     }
 
     static String testConnection(Context ctx) throws Exception {

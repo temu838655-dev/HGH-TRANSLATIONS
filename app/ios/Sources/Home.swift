@@ -113,7 +113,6 @@ struct Home: View {
     @AppStorage("hgh.ps5") private var ps5 = true
     @State private var sheet: DashboardPage?
     @State private var showPlay = false
-    @State private var showXbox = false
     @State private var showConnect = false
     @State private var addresses: [String] = []
     @State private var ip = ""
@@ -339,15 +338,6 @@ struct Home: View {
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(goldRim, lineWidth: 1))
                     .shadow(color: sun.opacity(0.36), radius: 14, x: 0, y: 7)
             }.accessibilityLabel("Ghép và chơi PS4 / PS5")
-            Button { showXbox = true } label: {
-                HStack(spacing: 12) {
-                    Medallion(symbol: "xbox.logo", size: 34)
-                    Text("Xbox One / Series X|S").font(.subheadline.weight(.semibold)).foregroundStyle(primaryText)
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(sunLight.opacity(0.7))
-                }.padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 44)
-                    .modifier(DarkMetal(radius: 14, lit: false))
-            }.accessibilityLabel("Xbox One / Series X|S")
         }.padding(14).modifier(DarkMetal(radius: 20, lit: true))
     }
 
@@ -440,7 +430,6 @@ struct Home: View {
         .sheet(item: $sheet) { route in page(route).tint(sun) }
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }
         .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard(ip:$ip) }
-        .fullScreenCover(isPresented:$showXbox) { XboxView() }
         .onAppear(perform:reloadAddresses)
         .onChange(of: ps5) { _ in ip = ""; reloadAddresses() }
     }
@@ -522,9 +511,6 @@ private struct QuickGuide: View {
                 }
                 Section("Thử trước khi ghép") {
                     Text("Mở Ghép và chơi PS4 / PS5 rồi chọn Thử H.264 và Vietsub để kiểm tra hình ảnh, nhận diện phụ đề và xoay màn hình.")
-                }
-                Section("Xbox") {
-                    Text("Mở Xbox One / Series X|S để xem hướng dẫn thiết lập cho tài khoản Microsoft và chế độ chơi từ xa.")
                 }
             }
             .navigationTitle("Hướng dẫn")

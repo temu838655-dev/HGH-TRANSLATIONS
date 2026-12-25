@@ -22,13 +22,12 @@ struct ConnectDashboard: View {
     @State private var startAfterSheet = false
     @State private var phoneNow = false
     @State private var play = false
-    @State private var xbox = false
     @State private var advanced = true
     @AppStorage("hgh.connect.wan") private var wan = ""
     @AppStorage("hgh.connect.vpn") private var vpn = ""
     @State private var translateNow = false
     private func scan() {
-        guard playStation, !scanBusy else { return }
+        guard !scanBusy else { return }
         scanBusy = true
         scanMessage = ""
         Task {
@@ -72,7 +71,7 @@ struct ConnectDashboard: View {
         case machines, phone, catalog, tv
         var id: String { rawValue }
     }
-    private var console: String { playStation ? (ps5 ? "PS5" : "PS4") : "Xbox" }
+    private var console: String { ps5 ? "PS5" : "PS4" }
     private var connectedRecord: Bool { paired.contains(ip) && !ip.isEmpty }
 
     private func refresh() {
@@ -368,74 +367,51 @@ struct ConnectDashboard: View {
                     Spacer()
                     Color.clear.frame(width:42,height:42)
                 }.padding(.horizontal,16).padding(.top,8)
-                HStack(spacing:3) {
-                    Button { playStation = true; refresh(); scan() } label: {
-                        Text("PS4 / PS5").font(.subheadline.weight(.semibold)).foregroundStyle(playStation ? ink : Color.white.opacity(0.68))
-                            .frame(maxWidth:.infinity,minHeight:42)
-                            .background {
-                                if playStation {
-                                    RoundedRectangle(cornerRadius:18,style:.continuous).fill(goldFill)
-                                        .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
-                                        .shadow(color:gold.opacity(0.28),radius:8,x:0,y:3)
-                                }
-                            }
+                Text("PS4 / PS5").font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    .frame(maxWidth:.infinity,minHeight:42)
+                    .background {
+                        RoundedRectangle(cornerRadius:18,style:.continuous).fill(goldFill)
+                            .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
+                            .shadow(color:gold.opacity(0.28),radius:8,x:0,y:3)
                     }
-                    Button { playStation = false; refresh() } label: {
-                        Text("Xbox").font(.subheadline.weight(.semibold)).foregroundStyle(!playStation ? ink : Color.white.opacity(0.68))
-                            .frame(maxWidth:.infinity,minHeight:42)
-                            .background {
-                                if !playStation {
-                                    RoundedRectangle(cornerRadius:18,style:.continuous).fill(goldFill)
-                                        .overlay(RoundedRectangle(cornerRadius:18,style:.continuous).strokeBorder(goldRim,lineWidth:0.9))
-                                        .shadow(color:gold.opacity(0.28),radius:8,x:0,y:3)
-                                }
+                    .padding(.horizontal,16).padding(.top,22)
+                Button(action:scan) {
+                    HStack(spacing:12) {
+                        if scanBusy {
+                            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                                let t = context.date.timeIntervalSinceReferenceDate
+                                ZStack {
+                                    ForEach(0..<2, id:\.self) { i in
+                                        let ph = (t * 0.85 + Double(i) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                                        Circle().stroke(gold.opacity(1.0 - ph), lineWidth: 1.8)
+                                            .frame(width: 30 * ph, height: 30 * ph)
+                                    }
+                                    Circle().fill(goldLight).frame(width: 7, height: 7)
+                                }.frame(width: 34, height: 34)
                             }
-                    }
-                }
-                .padding(4)
-                .background(LinearGradient(colors:[Color(red:0.03,green:0.03,blue:0.045),Color(red:0.06,green:0.06,blue:0.085)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:22,style:.continuous))
-                .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(goldLight.opacity(0.16),lineWidth:0.8))
-                .padding(.horizontal,16).padding(.top,22)
-                if playStation {
-                    Button(action:scan) {
-                        HStack(spacing:12) {
-                            if scanBusy {
-                                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                                    let t = context.date.timeIntervalSinceReferenceDate
-                                    ZStack {
-                                        ForEach(0..<2, id:\.self) { i in
-                                            let ph = (t * 0.85 + Double(i) * 0.5).truncatingRemainder(dividingBy: 1.0)
-                                            Circle().stroke(gold.opacity(1.0 - ph), lineWidth: 1.8)
-                                                .frame(width: 30 * ph, height: 30 * ph)
-                                        }
-                                        Circle().fill(goldLight).frame(width: 7, height: 7)
-                                    }.frame(width: 34, height: 34)
-                                }
-                            } else {
-                                Image(systemName:"dot.radiowaves.left.and.right").font(.system(size:16,weight:.medium)).foregroundStyle(goldLight)
-                                    .frame(width:34,height:34)
-                                    .background(Color.white.opacity(0.06),in:Circle())
-                            }
-                            Text(scanBusy ? "Đang tìm PlayStation…" : "Dò lại trên Wi-Fi").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(goldLight.opacity(0.75))
-                        }.padding(.horizontal,14).padding(.vertical,11)
-                            .background { glassSurface(22, lit: true) }
-                    }.buttonStyle(.plain).padding(.horizontal,16).padding(.top,16)
-                    if !scanBusy && !scanMessage.isEmpty {
-                        Button(scanMessage) { panel = .machines }.font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.top,6)
-                    }
+                        } else {
+                            Image(systemName:"dot.radiowaves.left.and.right").font(.system(size:16,weight:.medium)).foregroundStyle(goldLight)
+                                .frame(width:34,height:34)
+                                .background(Color.white.opacity(0.06),in:Circle())
+                        }
+                        Text(scanBusy ? "Đang tìm PlayStation…" : "Dò lại trên Wi-Fi").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        Spacer()
+                        Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(goldLight.opacity(0.75))
+                    }.padding(.horizontal,14).padding(.vertical,11)
+                        .background { glassSurface(22, lit: true) }
+                }.buttonStyle(.plain).padding(.horizontal,16).padding(.top,16)
+                if !scanBusy && !scanMessage.isEmpty {
+                    Button(scanMessage) { panel = .machines }.font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.top,6)
                 }
                 VStack(spacing:12) {
-                    line(playStation ? "Ghép nối máy" : "Kết nối Xbox",
-                         playStation ? (ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : (connectedRecord ? "Đã ghép · " : "Địa chỉ · ") + ip) : "Tìm máy qua tài khoản Microsoft",
-                         "gamecontroller") { if playStation { panel = .machines } else { xbox = true } }
+                    line("Ghép nối máy",
+                         ip.isEmpty ? "Chọn máy hoặc dò mạng nội bộ" : (connectedRecord ? "Đã ghép · " : "Địa chỉ · ") + ip,
+                         "gamecontroller") { panel = .machines }
                     let castCount = GameProfiles.cast(game).count
                     line("Game đang chơi",GameProfiles.title(game) + (castCount > 0 ? " · \(castCount) giọng nhân vật" : ""),"folder") { panel = .catalog }
                     HStack(spacing:10) {
                         Button {
-                            if !playStation { xbox = true }
-                            else { translateNow = true; play = true }
+                            translateNow = true; play = true
                         } label: {
                             VStack(spacing:2) {
                                 Label("Dịch khi chơi TV",systemImage:"captions.bubble.fill").font(.subheadline.weight(.semibold))
@@ -458,7 +434,7 @@ struct ConnectDashboard: View {
                                 .background { glassSurface(22, lit: true) }
                         }
                     }
-                    Button { if playStation { panel = .phone } else { xbox = true } } label: {
+                    Button { panel = .phone } label: {
                         Label("Chơi trên điện thoại",systemImage:"gamecontroller")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                             .frame(maxWidth:.infinity,minHeight:54)
@@ -502,6 +478,5 @@ struct ConnectDashboard: View {
             }.presentationDetents([.large])
         }
         .fullScreenCover(isPresented:$play, onDismiss:{ translateNow = false; phoneNow = false; refresh() }) { PlayView(ip:ip, translateNow:translateNow, autoStart:(translateNow || phoneNow) && connectedRecord) }
-        .fullScreenCover(isPresented:$xbox) { XboxView() }
     }
 }

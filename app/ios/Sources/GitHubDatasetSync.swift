@@ -11,6 +11,7 @@ enum GitHubDatasetSync {
     static let baseBranch = "main"
     static let prefAutoSync = "hgh.githubDatasetAutoSync"
     static let prefBackendURL = "hgh.githubSyncEndpoint"
+    static let defaultBackendURL = "https://hgh-dataset-sync.temu838655.workers.dev"
     private static let apiBase = "https://api.github.com/repos/\(repo)"
     private static let rawBase = "https://raw.githubusercontent.com/\(repo)/\(baseBranch)/app/catalog/game_datasets/"
 
@@ -37,7 +38,8 @@ enum GitHubDatasetSync {
     }
 
     static var backendURL: String {
-        (UserDefaults.standard.string(forKey: prefBackendURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let custom = (UserDefaults.standard.string(forKey: prefBackendURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.hasPrefix("https://") ? custom : defaultBackendURL
     }
 
     static var hasToken: Bool { !readToken().isEmpty }
@@ -47,9 +49,9 @@ enum GitHubDatasetSync {
     }
 
     static var statusLabel: String {
-        if backendURL.hasPrefix("https://") { return "● Đồng bộ qua Backend / GitHub App" }
+        if backendURL.hasPrefix("https://") { return "● Đã kết nối Cloud đồng bộ GitHub tự động" }
         if hasToken { return "● Đồng bộ bằng khóa GitHub cá nhân (iOS Keychain)" }
-        return "○ Chưa kết nối GitHub · dữ liệu vẫn lưu & dùng ngay trên máy"
+        return "○ Chưa kết nối Cloud · dữ liệu vẫn lưu & dùng ngay trên máy"
     }
 
     static func saveToken(_ raw: String) throws {

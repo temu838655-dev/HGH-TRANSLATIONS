@@ -10,29 +10,6 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  xbox:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: node --test app/xbox/test.mjs
-      - run: bash app/xbox/build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: HGH-Xbox-WebRTC
-          path: app/xbox/build/xbox.html
-          if-no-files-found: error
-  webrtc:
-    runs-on: ubuntu-latest
-    needs: xbox
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: HGH-Xbox-WebRTC
-          path: app/xbox/build
-      - run: python3 -m pip install playwright==1.56.0
-      - run: python3 app/xbox/loopback.py
   fixture:
     runs-on: ubuntu-latest
     steps:
@@ -84,23 +61,17 @@ jobs:
           path: app/tv-android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
   android:
-    env:
-      XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
-    needs: [fixture, xbox]
+    needs: [fixture]
     timeout-minutes: 18
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cc -Wall -Werror app/controller_test.c -o /tmp/controller && /tmp/controller
       - run: cc -Wall -Werror native-core/test.c -o /tmp/check && /tmp/check
-      - uses: actions/download-artifact@v4
-        with:
-          name: HGH-Xbox-WebRTC
-          path: app/mobile-assets
       - working-directory: ${{ github.workspace }}
         run: |
+          mkdir -p app/mobile-assets
           cp app/tv-web/index.html app/mobile-assets/tv-pair.html
-          test -s app/mobile-assets/xbox.html
       - uses: actions/download-artifact@v4
         with:
           name: sample-h264
@@ -122,13 +93,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Check Microsoft public client configuration
-        run: |
-          if [ -z "$XBOX_CLIENT_ID" ]; then
-            echo "::notice::No Xbox client ID configured. Use Xbox in-app mode or supply an authorized public application ID in settings."
-          else
-            echo "Microsoft application ID configured"
-          fi
       - name: Cache Sherpa-ONNX Android AAR
         id: sherpaaar
         uses: actions/cache@v4
@@ -185,9 +149,7 @@ jobs:
           name: android-tests
           path: app/android/build/reports/androidTests/
   ios:
-    env:
-      XBOX_CLIENT_ID: ${{ vars.XBOX_CLIENT_ID }}
-    needs: [fixture, xbox]
+    needs: [fixture]
     runs-on: macos-15-intel
     timeout-minutes: 25
     defaults:
@@ -198,14 +160,10 @@ jobs:
       - name: Check Gemini key failover, GameDictionary and OcrRegion without network access
         run: swiftc -swift-version 5 Sources/GeminiRotation.swift Sources/OpenAIResponse.swift Sources/TVDiscovery.swift Sources/GameDictionary.swift Sources/OcrRegion.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
       - run: brew install xcodegen
-      - uses: actions/download-artifact@v4
-        with:
-          name: HGH-Xbox-WebRTC
-          path: app/mobile-assets
       - working-directory: ${{ github.workspace }}
         run: |
+          mkdir -p app/mobile-assets
           cp app/tv-web/index.html app/mobile-assets/tv-pair.html
-          test -s app/mobile-assets/xbox.html
       - uses: actions/download-artifact@v4
         with:
           name: sample-h264
@@ -221,8 +179,8 @@ jobs:
       - if: steps.applecore.outputs.cache-hit != 'true'
         working-directory: .
         run: bash native-core/deps.sh ios
-      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
-      - run: xcodebuild -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build
+      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project HGH.xcodeproj -scheme HGH -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build
       - uses: actions/upload-artifact@v4
         with:
           name: HGH-iPhone-unsigned
@@ -246,7 +204,7 @@ jobs:
             app/ios/preview.png
             app/ios/out/Build/Products/Debug-iphonesimulator/HGH.app
       - if: runner.arch == 'ARM64'
-        run: xcodebuild test -project HGH.xcodeproj XBOX_CLIENT_ID="$XBOX_CLIENT_ID" -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+        run: xcodebuild test -project HGH.xcodeproj -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
 
       - if: always() && env.SIM_ID != ''
         name: Collect game catalog previews

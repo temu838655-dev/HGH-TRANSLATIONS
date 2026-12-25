@@ -74,10 +74,6 @@ final class HomeGlyph extends View {
             path.cubicTo(3,12,3,5,8,6);c.drawPath(path,stroke);
             line(c,6,11,10,11);line(c,8,9,8,13);
             c.drawCircle(15,12,.45f,stroke);c.drawCircle(18,10,.45f,stroke);break;
-        case "xbox":
-            c.drawCircle(12,12,9.5f,stroke);
-            path.reset();path.moveTo(5,18);path.quadTo(10,9,18,5);
-            path.moveTo(19,18);path.quadTo(14,9,6,5);c.drawPath(path,stroke);break;
         case "image":
             c.drawRoundRect(3,3,21,21,3,3,stroke);
             c.drawCircle(8,8,1.3f,stroke);

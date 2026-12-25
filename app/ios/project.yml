@@ -41,8 +41,6 @@ targets:
         buildPhase: resources
       - path: ../mobile-assets/tv-pair.html
         buildPhase: resources
-      - path: ../mobile-assets/xbox.html
-        buildPhase: resources
       - path: ../../native-core/ps.c
     dependencies:
       - framework: ../../native-core/vendor/ios/build/ChiakiCore.xcframework
@@ -57,7 +55,6 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: "HGH Translator"
-        XboxClientID: "$(XBOX_CLIENT_ID)"
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: Tìm máy chơi game và gửi phụ đề đến TV qua Wi-Fi riêng.
         CFBundleName: "HGH Translator"

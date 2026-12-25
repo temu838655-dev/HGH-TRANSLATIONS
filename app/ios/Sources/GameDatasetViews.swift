@@ -244,54 +244,16 @@ import UniformTypeIdentifiers
 
 @MainActor struct GitHubSyncSettingsSection: View {
     @AppStorage(GitHubDatasetSync.prefAutoSync) private var autoSync = true
-    @AppStorage(GitHubDatasetSync.prefBackendURL) private var backendURL = ""
-    @State private var tokenDraft = ""
-    @State private var statusText = GitHubDatasetSync.statusLabel
-    @State private var testing = false
 
     var body: some View {
         Section {
-            Text(statusText).font(.footnote)
-                .foregroundStyle(GitHubDatasetSync.isConfigured ? .green : .secondary)
-            Toggle("Tự tạo nhánh & Pull Request sau khi nhập dataset", isOn: $autoSync)
-            TextField("URL Backend / GitHub App (https://… · tùy chọn)", text: $backendURL)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
-                .onChange(of: backendURL) { _ in statusText = GitHubDatasetSync.statusLabel }
-            SecureField("Hoặc Fine-Grained Token GitHub (iOS Keychain)", text: $tokenDraft)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-            Button("Lưu khóa GitHub vào iOS Keychain") {
-                do {
-                    try GitHubDatasetSync.saveToken(tokenDraft)
-                    tokenDraft = ""
-                    statusText = GitHubDatasetSync.statusLabel
-                } catch {
-                    statusText = "✕ " + error.localizedDescription
-                }
-            }.disabled(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button(testing ? "Đang kiểm tra kết nối…" : "Kiểm tra kết nối GitHub") {
-                Task {
-                    testing = true
-                    defer { testing = false }
-                    do {
-                        statusText = try await GitHubDatasetSync.testConnection()
-                    } catch {
-                        statusText = "✕ " + error.localizedDescription
-                    }
-                }
-            }.disabled(testing || !GitHubDatasetSync.isConfigured)
-            if GitHubDatasetSync.hasToken {
-                Button("Xóa khóa GitHub đã lưu", role: .destructive) {
-                    GitHubDatasetSync.clearToken()
-                    statusText = GitHubDatasetSync.statusLabel
-                }
-            }
+            Text(GitHubDatasetSync.statusLabel).font(.footnote)
+                .foregroundStyle(.green)
+            Toggle("Tự động đẩy dataset lên GitHub sau khi nhập file", isOn: $autoSync)
         } header: {
-            Text("Đồng bộ GitHub an toàn (Tạo nhánh & PR)")
+            Text("Đồng bộ Cloud GitHub tự động")
         } footer: {
-            Text("Không nhúng token GitHub trong ứng dụng. Nhập vào máy dùng trước; khi có mạng sẽ tạo nhánh dataset/<tên-game> và mở Pull Request để kiểm tra trước khi nhập vào nhánh chính.")
+            Text("Mỗi khi bạn chọn game và nhập file .json / .csv / .po / .txt, app lưu dùng ngay trên máy và tự gửi qua Cloud để tạo nhánh + Pull Request an toàn lên GitHub (không cần nhập token trong app).")
         }
     }
 }

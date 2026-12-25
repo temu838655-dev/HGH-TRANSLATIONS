@@ -8,17 +8,9 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CaptionStyleTest {
-    @Test public void xboxDestinationsAndPlayerAssets()throws Exception{
-        assertEquals("https://region.xboxlive.com",XboxHome.origin("https://region.xboxlive.com/"));
-        assertEquals("/v5/sessions/home/demo",XboxHome.sessionPath("v5/sessions/home/demo"));
-        for(String invalid:new String[]{"https://example.com","http://region.xboxlive.com","https://bad.xboxlive.com/other"}){
-            try { XboxHome.origin(invalid);fail("Allowed "+invalid); } catch(java.io.IOException expected){}
-        }
-        try { XboxHome.sessionPath("v5/sessions/home/../other");fail(); } catch(java.io.IOException expected){}
+    @Test public void tvPairAssetPresent()throws Exception{
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-        for(String file:new String[]{"xbox.html","tv-pair.html"}){
-            try(java.io.InputStream stream=context.getAssets().open(file)){ assertTrue(stream.available()>500); }
-        }
+        try(java.io.InputStream stream=context.getAssets().open("tv-pair.html")){ assertTrue(stream.available()>500); }
     }
     @Test public void catalogSearchAndCharacterValidation()throws Exception{
         assertEquals("grand theft auto vi",GamePicker.searchTerm(" GTA 6 "));

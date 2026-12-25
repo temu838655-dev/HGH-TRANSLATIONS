@@ -239,8 +239,6 @@ public class Main extends Activity {
         add(console,connection,-1,-2,0,0);
         LinearLayout play=card("gamepad","Ghép và chơi PS4 / PS5",null,true,v->startActivity(new Intent(this,ConnectDashboard.class)));
         add(console,play,-1,-2,0,4);
-        add(console,card("xbox","Xbox One / Series X|S",null,false,
-                v->startActivity(new Intent(this,Xbox.class))),-1,-2,0,10);
 
         add(page,sectionLabel("HIỂN THỊ & NỘI DUNG"),-1,-2,0,20);
         add(page,card("tv","Phụ đề trên TV","Google TV · LG webOS · Samsung Tizen",false,

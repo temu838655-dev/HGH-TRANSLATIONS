@@ -45,21 +45,6 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(app.buttons["Ghép và chơi PS4 / PS5"].waitForExistence(timeout:8))
     }
 
-    func testXboxSetup() {
-        let app = XCUIApplication()
-        app.launch()
-        let xbox = app.buttons["Xbox One / Series X|S"]
-        XCTAssertTrue(xbox.waitForExistence(timeout: 20))
-        if !xbox.isHittable { app.swipeUp() }
-        xbox.tap()
-        XCTAssertTrue(app.buttons["xboxDeviceCode"].waitForExistence(timeout:10))
-        let official = app.buttons["xboxOfficial"]
-        if !official.isHittable { app.swipeUp() }
-        XCTAssertTrue(official.waitForExistence(timeout: 10))
-        XCTAssertTrue(official.isEnabled)
-        app.buttons["Đóng"].tap()
-        XCTAssertTrue(xbox.waitForExistence(timeout: 10))
-    }
     func testVideoAndOCR() {
         let app = XCUIApplication()
         app.launch()

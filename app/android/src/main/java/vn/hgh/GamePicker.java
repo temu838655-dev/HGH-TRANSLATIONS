@@ -575,13 +575,17 @@ final class GamePicker {
         TextView dbHeader=text("Dữ liệu dịch của «"+title+"» (Tiết kiệm token AI)",16,GOLD,true);
         dbHeader.setPadding(0,dp(12),0,dp(6));
         body.addView(dbHeader);
-        GameDatabase.Stats dbStats=GameDatabase.stats(owner,id);
-        String dbSummary=(dbStats.bundledCount>0||dbStats.importedCount>0||dbStats.learnedCount>0)
-            ?"Dữ liệu riêng: "+dbStats.bundledCount+" có sẵn · "+dbStats.importedCount+" file đã nạp · "+dbStats.learnedCount+" AI tự học\nThuật ngữ game chung: "+dbStats.commonCount+" mục.\nKhi chơi app ưu tiên khớp dữ liệu trước (0 token), câu chưa có mới gọi AI rồi tự lưu lại."
-            :"Chưa có gói riêng cho game này (vẫn dùng "+dbStats.commonCount+" thuật ngữ game chung + AI tự học từng câu để lần sau không tốn token).";
-        TextView dbInfo=text(dbSummary,13,SOFT,false);
+        TextView dbInfo=text("",13,SOFT,false);
         dbInfo.setBackground(surface(0xff231f22,0xff403738));
         dbInfo.setPadding(dp(12),dp(10),dp(12),dp(10));
+        Runnable refreshDbInfo=()->{
+            GameDatabase.Stats dbStats=GameDatabase.stats(owner,id);
+            String dbSummary=(dbStats.bundledCount>0||dbStats.importedCount>0||dbStats.learnedCount>0)
+                ?"Dữ liệu riêng: "+dbStats.bundledCount+" có sẵn · "+dbStats.importedCount+" file đã nạp · "+dbStats.learnedCount+" AI tự học\nThuật ngữ game chung: "+dbStats.commonCount+" mục.\nKhi chơi app ưu tiên khớp dữ liệu trước (0 token), câu chưa có mới gọi AI rồi tự lưu lại."
+                :"Chưa có gói riêng cho game này (vẫn dùng "+dbStats.commonCount+" thuật ngữ game chung + AI tự học từng câu để lần sau không tốn token).";
+            dbInfo.setText(dbSummary);
+        };
+        refreshDbInfo.run();
         body.addView(dbInfo);
         Button importPack=action("Nhập dataset cho «"+title+"» (.json / .csv / .po / .txt)");
         LinearLayout.LayoutParams impLp=new LinearLayout.LayoutParams(-1,-2);
@@ -601,7 +605,7 @@ final class GamePicker {
                     owner.runOnUiThread(()->{
                         pullPack.setEnabled(true);
                         pullPack.setText("Tải cập nhật dataset «"+title+"» từ GitHub");
-                        dbInfo.setText("✓ Đã tải "+pr.addedCount+" mục (v"+pr.remoteVersion+") cho "+pr.datasetTitle+" từ GitHub và sẵn sàng dùng ngay!");
+                        refreshDbInfo.run();
                         Toast.makeText(owner,"Đã tải "+pr.addedCount+" mục cho "+pr.datasetTitle,Toast.LENGTH_LONG).show();
                     });
                 }catch(Exception err){
@@ -619,6 +623,12 @@ final class GamePicker {
         AlertDialog detail=new AlertDialog.Builder(owner).setView(scroll)
                 .setNegativeButton("Quay lại",null)
                 .setPositiveButton("Chọn game",(d,which)->choose(game,names,false,false)).create();
+        SharedPreferences detailPrefs=SettingsPanel.prefs(owner);
+        SharedPreferences.OnSharedPreferenceChangeListener dbListener=(sp,k)->{
+            if(GameDatabase.PREF_UPDATED_AT.equals(k))owner.runOnUiThread(()->{if(detail.isShowing())refreshDbInfo.run();});
+        };
+        detailPrefs.registerOnSharedPreferenceChangeListener(dbListener);
+        detail.setOnDismissListener(d->detailPrefs.unregisterOnSharedPreferenceChangeListener(dbListener));
         playNowBtn.setOnClickListener(v->{
             detail.dismiss();choose(game,names,true,false);
         });
