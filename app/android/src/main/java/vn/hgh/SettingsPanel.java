@@ -965,17 +965,20 @@ final class SettingsPanel {
         card("KẾT NỐI TV");
         TvSender.settings(owner,group);
         card("HIỂN THỊ TRÊN TV");
+        float d=owner.getResources().getDisplayMetrics().density;
         LinearLayout previewBox=new LinearLayout(owner);
         previewBox.setOrientation(LinearLayout.VERTICAL);
         previewBox.setGravity(Gravity.CENTER);
-        previewBox.setPadding(px(14),px(18),px(14),px(18));
-        previewBox.setBackground(box(0xff101118,0x28ffffff,14));
+        previewBox.setPadding(Math.round(14*d),Math.round(18*d),Math.round(14*d),Math.round(18*d));
+        android.graphics.drawable.GradientDrawable pbg=new android.graphics.drawable.GradientDrawable();
+        pbg.setColor(0xff101118);pbg.setCornerRadius(14*d);pbg.setStroke(Math.max(1,Math.round(d)),0x28ffffff);
+        previewBox.setBackground(pbg);
         TextView preview=new TextView(owner);
         preview.setText("Lucia: Đi thôi, sắp trễ rồi!");
         preview.setGravity(Gravity.CENTER);
         previewBox.addView(preview,new LinearLayout.LayoutParams(-2,-2));
         TvSender.applyPreviewTheme(owner,preview,p);
-        LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-1,-2);plp.bottomMargin=px(10);
+        LinearLayout.LayoutParams plp=new LinearLayout.LayoutParams(-1,-2);plp.bottomMargin=Math.round(10*d);
         group.addView(previewBox,plp);
         help("Kiểu nền phụ đề trên TV (xem thử ngay trên điện thoại)");
         choose(TvSender.THEME_NAMES,Math.max(0,Math.min(10,p.getInt("tvTheme",0))),n->{

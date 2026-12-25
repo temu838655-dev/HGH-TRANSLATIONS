@@ -1073,8 +1073,8 @@ public class Play extends Activity {
             chip.setPadding(px(12),px(7),px(12),px(7));
             chip.setOnClickListener(v->{prefs.edit().putInt("tvTheme",ti).apply();refreshThemes.run();});
             themeChips[i]=chip;
-            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-2,-2);clp.rightMargin=px(6);
-            themeRow.addView(chip,clp);
+            LinearLayout.LayoutParams tclp=new LinearLayout.LayoutParams(-2,-2);tclp.rightMargin=px(6);
+            themeRow.addView(chip,tclp);
         }
         refreshThemes.run();
         themeScroll.addView(themeRow);
