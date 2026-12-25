@@ -203,14 +203,17 @@ final class GameDictionary {
             let a = qChars.count
             let b = cChars.count
             let maxLen = max(a, b)
-            var threshold = maxLen >= 20 ? 0.85 : (maxLen >= 10 ? 0.88 : 0.90)
-            if cand.layer == 3 { threshold = max(threshold, 0.90) }
-            let maxAllowed = max(1, Int(floor((1.0 - threshold) * Double(maxLen))))
+            if maxLen == 5 && (qChars.first != cChars.first || qChars.last != cChars.last) {
+                return 0.0
+            }
+            var threshold = maxLen >= 18 ? 0.84 : (maxLen >= 9 ? 0.80 : 0.80)
+            if cand.layer == 3 { threshold = max(threshold, 0.84) }
+            let maxAllowed = max(1, Int(floor((1.0 - threshold) * Double(maxLen) + 1e-9)))
             if abs(a - b) > maxAllowed { return 0.0 }
             let dist = GameDictionary.editDistanceBounded(qChars, cChars, limit: maxAllowed)
             if dist > maxAllowed { return 0.0 }
             let sim = 1.0 - (Double(dist) / Double(maxLen))
-            return sim >= threshold ? sim : 0.0
+            return sim >= threshold - 1e-9 ? sim : 0.0
         }
 
         private func matchSingleLine(_ rawLine: String) -> (String, String)? {

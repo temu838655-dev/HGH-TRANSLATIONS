@@ -135,6 +135,15 @@ final class GeminiKeys {
         try{store().deleteEntry(alias);}
         finally{if(!prefs.edit().clear().commit())throw new IOException();}
     }
+    synchronized String firstSecret()throws Exception{
+        for(String id:ids()){
+            try{
+                String v=read(id);
+                if(v!=null&&!v.trim().isEmpty())return v.trim();
+            }catch(Exception ignored){}
+        }
+        return "";
+    }
 
     static final class Summary {
         final String id,mask;

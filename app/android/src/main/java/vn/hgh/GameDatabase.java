@@ -303,15 +303,19 @@ final class GameDatabase {
             int a = qCompact.length();
             int b = cand.compact.length();
             int maxLen = Math.max(a, b);
-            double threshold = maxLen >= 20 ? 0.85 : maxLen >= 10 ? 0.88 : 0.90;
-            if (cand.layer == 3) threshold = Math.max(threshold, 0.90);
-            int maxAllowed = (int) Math.floor((1.0 - threshold) * maxLen);
+            if (maxLen == 5 && (qCompact.charAt(0) != cand.compact.charAt(0)
+                    || qCompact.charAt(a - 1) != cand.compact.charAt(b - 1))) {
+                return 0.0;
+            }
+            double threshold = maxLen >= 18 ? 0.84 : maxLen >= 9 ? 0.80 : 0.80;
+            if (cand.layer == 3) threshold = Math.max(threshold, 0.84);
+            int maxAllowed = (int) Math.floor((1.0 - threshold) * maxLen + 1e-9);
             if (maxAllowed <= 0) maxAllowed = 1;
             if (Math.abs(a - b) > maxAllowed) return 0.0;
             int dist = editDistanceBounded(qCompact, cand.compact, maxAllowed);
             if (dist > maxAllowed) return 0.0;
             double sim = 1.0 - (dist / (double) maxLen);
-            return sim >= threshold ? sim : 0.0;
+            return sim >= threshold - 1e-9 ? sim : 0.0;
         }
 
         private String[] matchSingleLine(String rawLine) {
