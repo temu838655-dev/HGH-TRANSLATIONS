@@ -188,7 +188,10 @@ let suite = "vn.hgh.ocrtest.\(UUID().uuidString)"
 let ud = UserDefaults(suiteName: suite)!
 let customGameRect = CGRect(x: 0.08, y: 0.52, width: 0.84, height: 0.34)
 OcrRegion.save(customGameRect, forGame: "elden-ring", defaults: ud)
-precondition(OcrRegion.loadSaved(forGame: "elden-ring", defaults: ud) == customGameRect)
+let loadedElden = OcrRegion.loadSaved(forGame: "elden-ring", defaults: ud)
+precondition(loadedElden != nil)
+precondition(abs(loadedElden!.minX - customGameRect.minX) < 0.0001 && abs(loadedElden!.minY - customGameRect.minY) < 0.0001)
+precondition(abs(loadedElden!.width - customGameRect.width) < 0.0001 && abs(loadedElden!.height - customGameRect.height) < 0.0001)
 precondition(OcrRegion.loadSaved(forGame: "gow-ragnarok", defaults: ud) == nil)
 OcrRegion.clear(forGame: "elden-ring", defaults: ud)
 precondition(OcrRegion.loadSaved(forGame: "elden-ring", defaults: ud) == nil)

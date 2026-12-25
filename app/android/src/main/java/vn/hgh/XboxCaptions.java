@@ -345,19 +345,20 @@ public final class XboxCaptions extends Service {
             }
             misses=0;
             autoTracker.onDialogueFound(scannedBox,minTop,maxBot);
-            if(TextDedupe.sameSubtitle(line,previous)){busy.set(false);return;}
+            final String finalLine=line;
+            if(TextDedupe.sameSubtitle(finalLine,previous)){busy.set(false);return;}
             if(GameDatabase.isEnabled(this)){
-                GameDatabase.LookupResult dbHit=GameDatabase.lookup(this,game,line);
+                GameDatabase.LookupResult dbHit=GameDatabase.lookup(this,game,finalLine);
                 if(dbHit.fullHit){
-                    previous=line;
+                    previous=finalLine;
                     caption.setText(dbHit.text);
                     TvSender.send(this,dbHit.text);
-                    if(voiceEnabled&&speaker!=null)speaker.say(dbHit.text,line);
+                    if(voiceEnabled&&speaker!=null)speaker.say(dbHit.text,finalLine);
                     busy.set(false);
                     return;
                 }
             }
-            if(!direct){local(reader,line);return;}
+            if(!direct){local(reader,finalLine);return;}
             // Keep draining the display buffer while a single text request is in flight.
             network.execute(()->{
                 if(closed||reader!=frames){busy.set(false);return;}
@@ -370,30 +371,30 @@ public final class XboxCaptions extends Service {
                     String text=null;
                     for(int mode:order){
                         if(mode==0&&Gemini.has(ctx)){
-                            try{GameDatabase.recordAiCall();text=Gemini.translate(ctx,line,game,style);if(text!=null&&!text.trim().isEmpty())break;}
+                            try{GameDatabase.recordAiCall();text=Gemini.translate(ctx,finalLine,game,style);if(text!=null&&!text.trim().isEmpty())break;}
                             catch(Exception ignored){}
                         }else if(mode==1&&OpenAI.has(ctx)){
-                            try{GameDatabase.recordAiCall();text=OpenAI.translate(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
+                            try{GameDatabase.recordAiCall();text=OpenAI.translate(ctx,finalLine,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
                             catch(Exception ignored){}
                         }else if(mode==2&&CompatChat.hasGroq(ctx)){
-                            try{GameDatabase.recordAiCall();text=CompatChat.translateGroq(ctx,line,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
+                            try{GameDatabase.recordAiCall();text=CompatChat.translateGroq(ctx,finalLine,game,style,java.util.Collections.emptyList(),"Tiếng Việt");if(text!=null&&!text.trim().isEmpty())break;}
                             catch(Exception ignored){}
                         }
                     }
                     if(text==null||text.trim().isEmpty())throw new java.io.IOException();
-                    GameDatabase.learn(ctx,game,line,text);
+                    GameDatabase.learn(ctx,game,finalLine,text);
                     final String finalText=text;
                     main.post(()->{
                         if(!closed&&reader==frames){
-                            previous=line;
+                            previous=finalLine;
                             caption.setText(finalText);
                             TvSender.send(this,finalText);
-                            if(voiceEnabled&&speaker!=null)speaker.say(finalText,line);
+                            if(voiceEnabled&&speaker!=null)speaker.say(finalText,finalLine);
                         }
                         busy.set(false);
                     });
                 }catch(Exception failure){
-                    main.post(()->local(reader,line));
+                    main.post(()->local(reader,finalLine));
                 }
             });
         });

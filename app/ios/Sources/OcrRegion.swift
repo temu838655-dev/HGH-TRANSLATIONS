@@ -18,13 +18,11 @@ enum OcrRegion {
     }
 
     static func sanitize(_ rect: CGRect) -> CGRect {
-        let l = clamp01(rect.minX)
-        let t = clamp01(rect.minY)
-        var r = clamp01(rect.maxX)
-        var b = clamp01(rect.maxY)
-        if r - l < 0.05 { r = min(1, l + 0.05) }
-        if b - t < 0.05 { b = min(1, t + 0.05) }
-        return CGRect(x: l, y: t, width: max(0.05, r - l), height: max(0.05, b - t))
+        let l = min(0.95, clamp01(rect.minX))
+        let t = min(0.95, clamp01(rect.minY))
+        let w = min(1 - l, max(0.05, rect.width))
+        let h = min(1 - t, max(0.05, rect.height))
+        return CGRect(x: l, y: t, width: w, height: h)
     }
 
     static func preset(band: Int) -> CGRect {
@@ -397,7 +395,8 @@ enum OcrRegion {
               let area = try? JSONDecoder().decode(CGRect.self, from: data),
               !area.isEmpty,
               area.width >= 0.05, area.height >= 0.05,
-              fullFrame.contains(area) else { return nil }
-        return area
+              area.minX >= -0.001, area.minY >= -0.001,
+              area.maxX <= 1.001, area.maxY <= 1.001 else { return nil }
+        return sanitize(area)
     }
 }
