@@ -1,6 +1,14 @@
 name: iPhone UI
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/iphone-ui.yml'
+      - 'app/ios/Sources/Live.swift'
+      - 'app/ios/Sources/ScanEditor.swift'
+      - 'app/ios/Sources/OcrRegion.swift'
+      - 'app/ios/Tests/Smoke.swift'
 permissions:
   contents: read
 concurrency:
