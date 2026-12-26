@@ -23,7 +23,7 @@ public class Main extends Activity {
 
     private static final int BG=0xff08090c,
             BORDER=0x2cffffff, BORDER_GOLD=0x77e6c98e,
-            GOLD=0xffd9b675, GOLD_LIGHT=0xfff3dfb6, GOLD_DEEP=0xffa98140,
+            GOLD=0xffffc680, GOLD_LIGHT=0xffffdfa0, GOLD_DEEP=0xffefa054,
             INK=0xff151008, TEXT=0xfff7f4ee, SUB=0xffb4b2bc, MICRO=0xffd4b882;
     private String host="";
     private TextView translate, narrate, current, engine, voice, subtitles, game;
@@ -60,13 +60,13 @@ public class Main extends Activity {
         int rim=Math.max(1,dp(1));
         GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 active?new int[]{0x99fff6e0,0x44f0d394,0x288a662b,0x55ffe5b0}
-                        :lit?new int[]{0x55f6dfb1,0x1effffff,0x08000000,0x33d9b675}
-                        :new int[]{0x33f6dfb1,0x14ffffff,0x06000000,0x24d9b675});
+                        :lit?new int[]{0xbaffda93,0x40ffffff,0x35d09a66,0xaff4b467}
+                        :new int[]{0x7af6dfb1,0x28ffffff,0x20be9566,0x60ffc67a});
         outer.setCornerRadius(r);
         GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
-                        :lit?new int[]{0xe01c1c24,0xd8121218,0xe00b0b10}
-                        :new int[]{0xdc17171f,0xd4101016,0xdc0b0b10});
+                        :lit?new int[]{0xee37312d,0xeb242225,0xf51a191c}
+                        :new int[]{0xe8312d2c,0xef222125,0xf318181b});
         body.setCornerRadius(Math.max(0,r-rim));
         GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 active?new int[]{0x48ffffff,0x10ffffff,0x00ffffff}
@@ -127,20 +127,20 @@ public class Main extends Activity {
         });
     }
     private LinearLayout card(String icon,String title,String detail,boolean primary,View.OnClickListener click){
-        LinearLayout row=stack(false);row.setBackground(panel(primary,false,16));row.setMinimumHeight(dp(detail==null?56:68));
+        LinearLayout row=stack(false);row.setBackground(panel(primary,false,primary?30:20));row.setMinimumHeight(dp(detail==null?56:68));
         row.setPadding(dp(12),dp(10),dp(14),dp(10));
         elevate(row,primary?10f:5f,primary);
         add(row,medallion(icon,primary,38),38,38,0,0);
         LinearLayout words=stack(true);
         add(row,words,0,-2,13,0);
-        add(words,label(title,15,primary?INK:TEXT,true),-1,-2,0,0);
+        add(words,label(title,17,primary?INK:TEXT,true),-1,-2,0,0);
         if(detail!=null)add(words,label(detail,12,primary?0xdd2a2011:SUB,false),-1,-2,0,2);
         add(row,new HomeGlyph(this,"arrow",primary?INK:GOLD_LIGHT),15,15,8,0);
         interact(row,click);
         return row;
     }
     private TextView tile(LinearLayout parent,String icon,String title,boolean right,View.OnClickListener click){
-        LinearLayout cell=stack(true);cell.setBackground(panel(false,false,16));
+        LinearLayout cell=stack(true);cell.setBackground(panel(false,false,20));
         cell.setPadding(dp(13),dp(13),dp(13),dp(13));
         elevate(cell,5f,false);
         add(parent,cell,0,-1,right?10:0,0);
@@ -148,8 +148,8 @@ public class Main extends Activity {
         add(top,medallion(icon,false,34),34,34,0,0);
         add(top,new Space(this),0,1,0,0);
         add(top,new HomeGlyph(this,"arrow",SUB),13,13,0,0);
-        add(cell,label(title,14,TEXT,true),-1,-2,0,12);
-        TextView info=label("",12,SUB,false);info.setSingleLine(true);info.setEllipsize(TextUtils.TruncateAt.END);
+        add(cell,label(title,16,TEXT,true),-1,-2,0,6);
+        TextView info=label("",13,GOLD_LIGHT,false);info.setSingleLine(true);info.setEllipsize(TextUtils.TruncateAt.END);
         add(cell,info,-1,-2,0,2);
         interact(cell,click);
         return info;
@@ -166,7 +166,7 @@ public class Main extends Activity {
         canvas.setBackgroundColor(BG);
         ImageView mountains=new ImageView(this);
         mountains.setImageResource(R.drawable.hghbackdrop);
-        mountains.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        mountains.setScaleType(ImageView.ScaleType.FIT_XY);
         mountains.setAlpha(0.92f);
         canvas.addView(mountains);
         View shade=new View(this);
@@ -212,16 +212,25 @@ public class Main extends Activity {
         FrameLayout gear=new FrameLayout(this);gear.setContentDescription("Cài đặt");gear.setBackground(panel(false,true,14));
         elevate(gear,6f,false);
         gear.addView(new HomeGlyph(this,"settings",GOLD_LIGHT),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
-        interact(gear,v->SettingsPanel.show(this,"settings"));add(header,gear,44,44,8,0);
+        interact(gear,v->SettingsPanel.show(this,"settings"));
+        LinearLayout shortcuts=stack(false);
+        TextView guide=label("?",20,GOLD_LIGHT,true);
+        guide.setGravity(Gravity.CENTER);guide.setBackground(panel(false,true,22));
+        guide.setContentDescription("Hướng dẫn");
+        interact(guide,v->before());
+        add(shortcuts,guide,44,44,0,0);
+        add(shortcuts,gear,44,44,8,0);
+        add(page,shortcuts,-1,-2,0,10);
+        header.setPadding(0,0,content/4,0);
 
-        add(page,sectionLabel("ĐIỀU KHIỂN CHÍNH"),-1,-2,0,20);
+
         LinearLayout console=stack(true);console.setBackground(panel(false,true,24));
         console.setPadding(dp(14),dp(14),dp(14),dp(14));
         console.setClipChildren(false);console.setClipToPadding(false);
         elevate(console,10f,false);
-        add(page,console,-1,-2,0,8);
+        add(page,console,-1,-2,0,22);
         LinearLayout tabs=stack(false);
-        tabs.setBackground(recessed(18));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
+        tabs.setBackground(recessed(26));tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         translate=label("Dịch",14,TEXT,true);narrate=label("Thuyết minh",14,TEXT,true);
         translate.setGravity(Gravity.CENTER);narrate.setGravity(Gravity.CENTER);
         add(tabs,translate,0,42,0,0);add(tabs,narrate,0,42,2,0);
@@ -231,19 +240,19 @@ public class Main extends Activity {
         current=label("",12,SUB,false);current.setMaxLines(2);
         add(connection,current,0,-2,0,0);
         LinearLayout scan=stack(false);
-        scan.setBackground(panel(false,false,16));scan.setPadding(dp(12),dp(0),dp(12),dp(0));
+        scan.setBackground(panel(false,false,20));scan.setPadding(dp(12),dp(0),dp(12),dp(0));
         add(scan,new HomeGlyph(this,"scan",GOLD_LIGHT),15,15,0,0);
         add(scan,label("Dò máy",12,GOLD_LIGHT,true),-2,-2,6,0);
         interact(scan,v->discoverDialog());
-        add(connection,scan,-2,34,8,0);
+        add(connection,scan,-2,44,8,0);
         add(console,connection,-1,-2,0,0);
         LinearLayout play=card("gamepad","Ghép và chơi PS4 / PS5",null,true,v->startActivity(new Intent(this,ConnectDashboard.class)));
         add(console,play,-1,-2,0,4);
 
-        add(page,sectionLabel("HIỂN THỊ & NỘI DUNG"),-1,-2,0,20);
+
         add(page,card("tv","Phụ đề trên TV","Google TV · LG webOS · Samsung Tizen",false,
                 v->SettingsPanel.show(this,"tv")),-1,-2,0,8);
-        add(page,card("video","Dịch video trên web","YouTube hoặc trang khác: dịch phụ đề, thuyết minh, OCR",false,
+        add(page,card("video","Dịch video trên web","Dịch phụ đề, đọc lời thoại và quét chữ",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,10);
 
         add(page,sectionLabel("CÔNG CỤ & CẤU HÌNH"),-1,-2,0,18);
@@ -257,7 +266,7 @@ public class Main extends Activity {
         subtitles=tile(media,"captions","Phụ đề",true,v->SettingsPanel.show(this,"captions"));
         add(page,games,-1,-2,0,10);
         tile(games,"scan","Nhận diện/OCR",false,v->SettingsPanel.show(this,"ocr")).setText("Tần suất quét");
-        tile(games,"profile","Hồ sơ game",true,v->SettingsPanel.show(this,"profiles")).setText("Tuỳ chỉnh");
+        tile(games,"profile","Hồ sơ game",true,v->SettingsPanel.show(this,"profiles")).setText("Tùy chỉnh");
         add(page,card("image","Dịch phụ đề từ ảnh hoặc văn bản",null,false,
                 v->startActivity(new Intent(this,Subtitles.class))),-1,-2,0,10);
         AppUpdater.checkIfDue(this);
@@ -309,6 +318,7 @@ public class Main extends Activity {
         interact(profile,v->before());
     }
     private String method(){
+        if(prefs.getBoolean("groq",false))return "Groq · "+(GeminiKeys.groq(this).has()?CompatChat.selectedGroqModel(this):"Chưa có khóa");
         boolean ai=prefs.getBoolean("openAI",false);
         if(!ai&&!prefs.getBoolean("gemini",false))return "Dịch trên máy";
         boolean key=(ai?GeminiKeys.openAI(this):GeminiKeys.get(this)).has();
@@ -332,7 +342,7 @@ public class Main extends Activity {
         add(top,label("Trước khi chơi",20,TEXT,true),0,-2,0,0);
         TextView close=label("×",22,SUB,false);close.setContentDescription("Đóng");
         close.setGravity(Gravity.CENTER);close.setBackground(panel(false,12));add(top,close,40,40,0,0);
-        interact(close,v->sheet.dismiss());add(body,label(remaining.getText().toString(),13,GOLD,false),-1,-2,0,8);
+        interact(close,v->sheet.dismiss());add(body,label("Kiểm tra máy, trò chơi và cách dịch trước khi bắt đầu.",13,GOLD,false),-1,-2,0,8);
         Runnable connect=()->startActivity(new Intent(this,ConnectDashboard.class));
         String[][] rows={{"Máy chơi game",machines()==0?"Chưa ghép nối":"Đã ghép "+machines()+" máy","Ghép nối"},
             {"Game",selectedGame()?prefs.getString("gameTitle","Mặc định"):"Chưa chọn game","Chọn"},
@@ -368,8 +378,8 @@ public class Main extends Activity {
         if(remaining!=null)remaining.setText(done==2?"Xem thiết lập trước khi chơi  ›":"Còn "+(2-done)+" bước trước khi chơi  ›");
         boolean narration=prefs.getBoolean("narration",false);
         narrate.setSelected(narration);translate.setSelected(!narration);
-        narrate.setBackground(narration?panel(true,14):null);
-        translate.setBackground(narration?null:panel(true,14));
+        narrate.setBackground(narration?panel(true,22):null);
+        translate.setBackground(narration?null:panel(true,22));
         narrate.setTextColor(narration?INK:SUB);translate.setTextColor(narration?SUB:INK);
         int count=machines();
         current.setText(!host.isEmpty()?host:count==0?"Chưa ghép PlayStation":"Đã ghép "+count+" máy");

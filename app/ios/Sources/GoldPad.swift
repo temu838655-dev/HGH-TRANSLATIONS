@@ -14,7 +14,7 @@ private struct PadKey: View {
 
     var body: some View {
         let gold = down || bit == 15
-        let shell = RoundedRectangle(cornerRadius: 16, style:.continuous)
+        let shell = RoundedRectangle(cornerRadius: bit < 4 || bit == 15 ? 48 : 16, style:.continuous)
         Group {
             if let symbol { Image(systemName: symbol).font(.system(size:bit < 4 ? 21 : 16, weight:.bold)) }
             else { Text(name).font(.system(size:14,weight:.semibold,design:.rounded)) }
@@ -165,7 +165,6 @@ struct GoldPlayBar: View {
     let player: PSPlayer
     @ObservedObject var live: Live
     @Binding var landscape: Bool
-    @Binding var showPad: Bool
     @Binding var showCaptions: Bool
     @Binding var zoom: Bool
     @Binding var dim: Bool
@@ -191,7 +190,7 @@ struct GoldPlayBar: View {
             release()
             styling = true
         } label: {
-            Text("CC").font(.system(size:16,weight:.bold))
+            Text("aA").font(.system(size:16,weight:.bold))
                 .foregroundStyle(showCaptions && live.source != "off" ? honey : .white)
                 .frame(maxWidth:.infinity,minHeight:44)
                 .contentShape(Rectangle())
@@ -245,14 +244,29 @@ struct GoldPlayBar: View {
 
     var body: some View {
         HStack(spacing:0) {
-            Button { player.stop() } label: { icon("xmark") }.accessibilityLabel("Kết thúc")
-            Button { release(); showPad.toggle() } label: { icon("gamecontroller.fill",active:showPad) }
-                .accessibilityLabel(showPad ? "Ẩn nút" : "Hiện nút")
+            Button { release(); editScan() } label: { icon("crop",active:live.band == 5) }
+                .accessibilityLabel("Chỉnh khung")
+                .disabled(live.source == "off" || live.sendAudio)
+            Menu {
+                Button("Phụ đề") { live.band = 0 }
+                Button("Dịch hết chữ") { live.band = 3 }
+                Button("Dịch menu") { live.band = 4 }
+                Button("Khung tùy chỉnh") { live.band = 5 }
+            } label: { icon("text.viewfinder",active:live.band == 3 || live.band == 4) }
+                .accessibilityLabel("Chọn vùng quét")
+                .disabled(live.source == "off" || live.sendAudio)
             captions
             Button { release(); tvSheet = true } label: { icon("tv") }.accessibilityLabel("Phụ đề trên TV")
-            Button { muted.toggle(); player.muted = muted } label: {
-                icon(muted ? "speaker.slash.fill" : "speaker.wave.2.fill",active:muted)
-            }.accessibilityLabel(muted ? "Bật âm thanh game" : "Tắt âm thanh game")
+            Menu {
+                Button(muted ? "Bật âm thanh game" : "Tắt âm thanh game") {
+                    muted.toggle(); player.muted = muted
+                }
+                Button(live.speak ? "Tắt đọc" : "Đọc trên điện thoại") {
+                    live.setSpeech(!live.speak)
+                }
+            } label: {
+                icon(muted ? "speaker.slash.fill" : "speaker.wave.2.fill",active:live.speak)
+            }.accessibilityLabel("Âm thanh và giọng đọc")
             Button { dim.toggle() } label: { icon("sun.max",active:dim) }
                 .accessibilityLabel("Giảm sáng trò chơi")
             Button { zoom.toggle() } label: { icon(zoom ? "minus.magnifyingglass" : "plus.magnifyingglass",active:zoom) }
@@ -262,7 +276,7 @@ struct GoldPlayBar: View {
         }
         .buttonStyle(.plain).tint(honey).padding(.horizontal,6)
         .frame(height:46)
-        .background(.black.opacity(0.82),in:Capsule())
+        .background(.ultraThinMaterial,in:Capsule())
         .overlay(Capsule().stroke(rim).allowsHitTesting(false))
         .sheet(isPresented:$tvSheet) { NavigationStack { Form { TVPairing() }.toolbar { Button("Đóng") { tvSheet = false } } }.preferredColorScheme(.dark) }
         .sheet(isPresented:$styling,onDismiss:{

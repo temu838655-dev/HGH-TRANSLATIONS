@@ -23,7 +23,7 @@ final class SettingsPanel {
         .89f,1.09f,.92f,1.07f,1.13f,.87f,
         1.08f,.88f};
     private static final String[] STYLE={"natural","literal","concise","cinematic","casual","formal","fantasy","military","siblings","gritty","western","podcast","narration","news","study","humorous","custom"};
-    private static final int GOLD=0xffd9b675, INK=0xff09090c, SURFACE=0xff141419, BORDER=0x26ffffff, WHITE=0xfff4f2ed, SUB=0xff9b9a9f;
+    private static final int GOLD=0xffffd697, INK=0xff151416, SURFACE=0xff2d2c2e, BORDER=0x29ffdeb5, WHITE=0xfffbf9f5, SUB=0xffbdb9b6;
     private final Activity owner;
     private final Dialog sheet;
     private final LinearLayout stack;
@@ -46,13 +46,15 @@ final class SettingsPanel {
         p=prefs(owner);
         sheet=new Dialog(owner,android.R.style.Theme_Material_NoActionBar);
         ScrollView scroll=new ScrollView(owner);
-        scroll.setBackgroundColor(INK);
-        Play.safeArea(scroll);
+        LinearLayout root=new LinearLayout(owner);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff242225,INK}));
+        Play.safeArea(root);
         stack=new LinearLayout(owner);
         stack.setOrientation(LinearLayout.VERTICAL);
-        stack.setPadding(dp(18),dp(18),dp(18),dp(48));
+        stack.setPadding(dp(16),0,dp(16),dp(48));
         scroll.addView(stack);
-        sheet.setContentView(scroll);
+        sheet.setContentView(root);
         sheet.setOnDismissListener(d->{generation++;if(sample!=null){sample.release();sample=null;}if(preview!=null){preview.shutdown();preview=null;}});
         String name;
         switch(page){
@@ -66,16 +68,15 @@ final class SettingsPanel {
             default:name="Cài đặt";
         }
         LinearLayout header=new LinearLayout(owner);
-        header.setGravity(Gravity.CENTER_VERTICAL);stack.addView(header);
-        ImageView icon=new ImageView(owner);icon.setImageResource(R.drawable.hghmark);
-        GradientDrawable iconBg=new GradientDrawable();iconBg.setCornerRadius(dp(10));iconBg.setColor(0xff000000);
-        iconBg.setStroke(Math.max(1,dp(1)/2),0x59d9b675);icon.setBackground(iconBg);icon.setClipToOutline(true);
-        LinearLayout.LayoutParams iconLp=new LinearLayout.LayoutParams(dp(36),dp(36));iconLp.rightMargin=dp(12);
-        header.addView(icon,iconLp);
-        TextView title=label(name,20,WHITE);title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16),dp(12),dp(16),dp(10));
+        root.addView(header);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView title=label(name,24,WHITE);title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView done=label("Xong",16,GOLD);
-        done.setMinimumHeight(dp(44));done.setGravity(Gravity.CENTER);
+        done.setMinimumHeight(dp(44));done.setMinimumWidth(dp(72));done.setGravity(Gravity.CENTER);
+        done.setBackground(surface(0xff3a3839,22));
         done.setOnClickListener(v->sheet.dismiss());header.addView(done);
         switch(page){
             case "voice":voice();break;
@@ -100,20 +101,25 @@ final class SettingsPanel {
         TextView v=new TextView(owner);v.setText(text);v.setTextSize(size);v.setTextColor(color);
         v.setPadding(dp(4),dp(9),dp(4),dp(9));return v;
     }
-    private void card(String title){
-        TextView tag=label(title,12,SUB);tag.setLetterSpacing(.08f);tag.setPadding(dp(6),dp(22),0,dp(8));stack.addView(tag);
-        group=new LinearLayout(owner);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(8),dp(14),dp(10));
-        GradientDrawable shape=new GradientDrawable();shape.setColor(SURFACE);shape.setCornerRadius(dp(14));shape.setStroke(Math.max(1,dp(1)/2),BORDER);
-        group.setBackground(shape);stack.addView(group);
+    private GradientDrawable surface(int color,int radius){
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(color);shape.setCornerRadius(dp(radius));
+        shape.setStroke(Math.max(1,dp(1)/2),BORDER);
+        return shape;
     }
-    private void help(String text){group.addView(label(text,13,SUB));}
+    private void card(String title){
+        TextView tag=label(title,13,GOLD);tag.setLetterSpacing(.05f);tag.setPadding(dp(6),dp(22),0,dp(8));stack.addView(tag);
+        group=new LinearLayout(owner);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(8),dp(14),dp(10));
+        group.setBackground(surface(SURFACE,21));stack.addView(group);
+    }
+    private void help(String text){group.addView(label(text,14,SUB));}
     private void action(String name,Runnable run){
-        TextView row=label(name,15,GOLD);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(48));
+        TextView row=label(name,16,GOLD);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinHeight(dp(48));
         row.setOnClickListener(v->run.run());group.addView(row);
     }
     private void link(String label,String page){action(label+"   ›",()->show(owner,page));}
     private Switch toggle(String text,String key,boolean fallback){
-        Switch row=new Switch(owner);row.setText(text);row.setTextSize(15);row.setTextColor(WHITE);row.setMinHeight(dp(48));row.setSwitchPadding(dp(10));
+        Switch row=new Switch(owner);row.setText(text);row.setTextSize(16);row.setTextColor(WHITE);row.setMinHeight(dp(48));row.setSwitchPadding(dp(10));
         row.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{GOLD,0xff3a3a40}));
         row.setChecked(p.getBoolean(key,fallback));row.setOnCheckedChangeListener((v,on)->p.edit().putBoolean(key,on).apply());
         group.addView(row);return row;
@@ -161,7 +167,7 @@ final class SettingsPanel {
         help("Áp dụng cho Gemini, OpenAI và Groq trên PlayStation. Giọng đọc và dịch trên máy chỉ hỗ trợ tiếng Việt.");
         help("Chọn cách dịch chữ trong game. Dịch trên máy cần tải gói ngôn ngữ trước.");
         card("BỘ DỊCH");
-        slider("Câu dịch trước gửi kèm khi dịch trực tuyến","context",0,10,4," câu");
+
         RadioGroup options=new RadioGroup(owner);
         for(String name:new String[]{"Dịch trên máy","Google Gemini · Cần khóa","OpenAI · PlayStation","Groq · Siêu tốc (Cần khóa)"}){
             RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
@@ -169,7 +175,7 @@ final class SettingsPanel {
         }
         int initialChoice=p.getBoolean("groq",false)?3:p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0;
         options.check(options.getChildAt(initialChoice).getId());
-        TextView localTarget=label("Tiếng Việt",18,WHITE);group.addView(localTarget,1);
+        TextView localTarget=label("Tiếng Việt",18,WHITE);((LinearLayout)target.getParent()).addView(localTarget,1);
         boolean online=initialChoice!=0;
         target.setVisibility(online?View.VISIBLE:View.GONE);
         localTarget.setVisibility(online?View.GONE:View.VISIBLE);
@@ -183,6 +189,9 @@ final class SettingsPanel {
         group.addView(options);
         help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Khi một nhà cung cấp bị lỗi hoặc 429, ứng dụng tự động dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).");
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        card("NGỮ CẢNH");
+        slider("Câu trước gửi kèm","context",0,10,4," câu");
+        help("Giúp AI giữ mạch thoại và cách xưng hô. Chọn 0 để chỉ gửi câu hiện tại.");
         providerKeys(false);
         providerKeys(true);
         groqKeys();
@@ -221,7 +230,7 @@ final class SettingsPanel {
         checkReport.setBackground(reportBg);
         Button checkKey=new Button(owner);
         checkKey.setAllCaps(false);
-        checkKey.setText("Kiểm tra khóa Groq (còn dùng được không?)");
+        checkKey.setText("Kiểm tra các khóa Groq");
         group.addView(checkKey);
         group.addView(checkReport);
         checkKey.setOnClickListener(v->{
@@ -318,7 +327,7 @@ final class SettingsPanel {
         checkReport.setBackground(reportBg);
         Button checkKey=new Button(owner);
         checkKey.setAllCaps(false);
-        checkKey.setText("Kiểm tra khóa "+provider+" (còn dùng được không?)");
+        checkKey.setText("Kiểm tra các khóa "+provider+"");
         group.addView(checkKey);
         group.addView(checkReport);
         checkKey.setOnClickListener(v->{
@@ -446,11 +455,61 @@ final class SettingsPanel {
                 sheet.dismiss();show(owner,tv?"tv":"captions");
             }).show());
     }
+    private void segments(RadioGroup tabs){
+        tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
+        tabs.setBackground(surface(0xff1b1a1d,24));
+        for(int i=0;i<tabs.getChildCount();i++){
+            RadioButton b=(RadioButton)tabs.getChildAt(i);
+            b.setButtonDrawable((android.graphics.drawable.Drawable)null);
+            b.setGravity(Gravity.CENTER);b.setPadding(dp(2),dp(4),dp(2),dp(4));b.setTextSize(14);
+            b.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{INK,WHITE}));
+            android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
+            bg.addState(new int[]{android.R.attr.state_checked},surface(GOLD,22));
+            b.setBackground(bg);
+        }
+    }
+    private void position(String key){
+        RadioGroup row=new RadioGroup(owner);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for(String title:new String[]{"Trên","Giữa","Dưới"}){
+            RadioButton b=new RadioButton(owner);b.setId(View.generateViewId());b.setText(title);
+            row.addView(b,new LinearLayout.LayoutParams(0,dp(44),1));
+        }
+        segments(row);
+        row.check(row.getChildAt(Math.max(0,Math.min(2,p.getInt(key,2)))).getId());
+        row.setOnCheckedChangeListener((g,id)->p.edit().putInt(key,g.indexOfChild(g.findViewById(id))).apply());
+        group.addView(row);
+    }
+    private void palette(String key,int fallback,Runnable changed){
+        HorizontalScrollView scroll=new HorizontalScrollView(owner);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row=new LinearLayout(owner);
+        scroll.addView(row);group.addView(scroll);
+        int selected=CaptionView.index(p,key,fallback);
+        for(int i=0;i<CaptionView.NAMES.length;i++){
+            final int index=i;
+            ImageView b=new ImageView(owner);
+            b.setContentDescription(CaptionView.NAMES[i]);
+            b.setPadding(dp(6),dp(6),dp(6),dp(6));
+            b.setImageDrawable(surface(CaptionView.swatch(i),20));
+            b.setSelected(i==selected);
+            android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
+            GradientDrawable ring=surface(0,24);ring.setStroke(dp(2),GOLD);
+            bg.addState(new int[]{android.R.attr.state_selected},ring);b.setBackground(bg);
+            b.setOnClickListener(v->{
+                for(int k=0;k<row.getChildCount();k++)row.getChildAt(k).setSelected(k==index);
+                p.edit().putInt(key,index).apply();
+                if(changed!=null)changed.run();
+            });
+            row.addView(b,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        }
+        scroll.post(()->scroll.scrollTo(Math.max(0,dp(48)*selected-scroll.getWidth()/2),0));
+    }
     private void captions(){
         card("HIỂN THỊ");
         slider("Âm lượng giọng đọc","voiceVolume",0,200,100,"%");
         help("Vị trí phụ đề trên điện thoại");
-        choose(new String[]{"Trên","Giữa","Dưới"},p.getInt("captionPosition",2),n->p.edit().putInt("captionPosition",n).apply());
+        position("captionPosition");
         toggle("Thời gian cố định","fixedCaption",false);
         help("Khi bật, phụ đề tự ẩn sau thời gian đã chọn. Khi tắt, phụ đề đi theo lời thoại trong game.");
         toggle("Hiện câu gốc","bilingual",false);
@@ -472,12 +531,12 @@ final class SettingsPanel {
         toggle("Chữ đậm","captionBold",false);
         toggle("Kiểu viết tay","handwriting",false);
         help("Màu nền");
-        choose(CaptionView.NAMES,CaptionView.index(p,"captionBackground",1),n->p.edit().putInt("captionBackground",n).apply());
+        palette("captionBackground",1,null);
         slider("Độ đậm nền","captionOpacity",0,100,69,"%");
         help("Màu chữ");
-        choose(CaptionView.NAMES,CaptionView.index(p,"captionColor",0),n->p.edit().putInt("captionColor",n).apply());
+        palette("captionColor",0,null);
         help("Màu viền chữ");
-        choose(CaptionView.NAMES,CaptionView.index(p,"captionEdge",1),n->p.edit().putInt("captionEdge",n).apply());
+        palette("captionEdge",1,null);
         slider("Độ dày viền","captionStroke",0,4,1," dp");
         help("Chọn 0 để tắt viền. Thay đổi áp dụng ngay cho phụ đề trong game, video web và lớp dịch nổi.");
         recognition();
@@ -522,6 +581,7 @@ final class SettingsPanel {
         tabs.addView(tabAi,new LinearLayout.LayoutParams(0,-2,1));
         tabs.addView(tabSherpa,new LinearLayout.LayoutParams(0,-2,1));
         tabs.addView(tabBasic,new LinearLayout.LayoutParams(0,-2,1));
+        segments(tabs);
         group.addView(tabs);
         tabs.check(savedEngine==OfflineSpeech.ENGINE_CLOUD?tabAi.getId()
                 :savedEngine==OfflineSpeech.ENGINE_SYSTEM?tabBasic.getId()
@@ -988,14 +1048,11 @@ final class SettingsPanel {
         presets(true);
         slider("Độ dày viền trên TV","tvStroke",0,4,p.getInt("captionStroke",1)," dp");
         help("Vị trí trên TV");
-        choose(new String[]{"Trên","Giữa","Dưới"},p.getInt("tvPosition",2),n->p.edit().putInt("tvPosition",n).apply());
+        position("tvPosition");
         toggle("Chữ đậm trên TV","tvBold",true);
         toggle("Kiểu viết tay trên TV","tvHandwriting",false);
         help("Màu chữ trên TV");
-        choose(CaptionView.NAMES,CaptionView.index(p,"tvColor",CaptionView.index(p,"captionColor",0)),n->{
-            p.edit().putInt("tvColor",n).apply();
-            TvSender.applyPreviewTheme(owner,preview,p);
-        });
+        palette("tvColor",CaptionView.index(p,"captionColor",0),()->TvSender.applyPreviewTheme(owner,preview,p));
         slider("Cỡ chữ trên TV","tvSize",50,200,p.getInt("size",100),"%");
     }
     private void toast(String message){if(!owner.isFinishing()&&!owner.isDestroyed())Toast.makeText(owner,message,Toast.LENGTH_SHORT).show();}

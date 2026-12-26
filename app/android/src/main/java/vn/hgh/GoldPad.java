@@ -10,6 +10,9 @@ final class GoldPad extends FrameLayout {
     private static final int GOLD=0xffffcd79;
     private final Play owner;
     private final float dp;
+    private final int layoutMode;
+    private Shader base;
+    private final float buttonScale;
     private final View[] keys=new View[18];
     private final Stick left,right;
     private static final int[] TRAY={13,14,12};
@@ -25,6 +28,9 @@ final class GoldPad extends FrameLayout {
     GoldPad(Play owner){
         super(owner);
         this.owner=owner;
+        layoutMode=SettingsPanel.prefs(owner).getInt("connect.padLayout",0);
+        int size=SettingsPanel.prefs(owner).getInt("connect.padSize",0);
+        buttonScale=size==1?.80f:size==2?1f:.92f;
         dp=getResources().getDisplayMetrics().density;
         setWillNotDraw(false);
         setMotionEventSplittingEnabled(true);
@@ -32,6 +38,7 @@ final class GoldPad extends FrameLayout {
             final int bit=index;
             Button key=key(owner,names[index],index<8?25:13,index==15);
             if(index<4)key.setTextColor(new int[]{0xff59bfff,0xffff7486,0xffff83ee,0xff5dece8}[index]);
+            key.setAutoSizeTextTypeUniformWithConfiguration(9,index<8?25:13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             key.setContentDescription(descriptions[index]);
             key.setOnTouchListener((v,event)->{
                 int eventType=event.getActionMasked();
@@ -57,7 +64,7 @@ final class GoldPad extends FrameLayout {
     static GradientDrawable shell(float dp,boolean primary){
         GradientDrawable shape=new GradientDrawable(GradientDrawable.Orientation.TL_BR,primary?
             new int[]{0xffffedb1,0xffffc86d,0xffe58c31}:new int[]{0xf3323039,0xf0111118,0xe3222026});
-        shape.setCornerRadius(20*dp);
+        shape.setCornerRadius((primary?24:16)*dp);
         shape.setStroke(Math.max(1,(int)dp),primary?0xffffe3ac:0xff59545c);
         return shape;
     }
@@ -78,6 +85,8 @@ final class GoldPad extends FrameLayout {
     }
 
     private void position(View v,float x,float y,float width,float height){
+        // A separate size factor keeps button centers and spacing stable.
+        width*=buttonScale;height*=buttonScale;
         LayoutParams p=(LayoutParams)v.getLayoutParams();
         p.width=Math.max(1,Math.round(width));p.height=Math.max(1,Math.round(height));
         p.leftMargin=Math.round(x-width/2);p.topMargin=Math.round(y-height/2);
@@ -87,9 +96,11 @@ final class GoldPad extends FrameLayout {
         float w=MeasureSpec.getSize(ws),h=MeasureSpec.getSize(hs);
         boolean tall=portrait;
         float s=Math.max(1,Math.min(47*dp,Math.min(w/(tall?8.75f:13.35f),h/(tall?7.95f:6.1f))));
+        if(layoutMode==1)s*=.88f;
         radius=1.63f*s;
-        cx=tall?w*.242f:1.87f*s;
+        cx=tall?w*(layoutMode==1?.216f:.242f):1.87f*s;
         cy=tall?h*.425f:h-1.91f*s;
+        if(layoutMode==2)cy-=Math.min(.33f*s,Math.max(0,cy-(tall?2.85f:3.85f)*s));
         float d=1.01f*s;
         for(int i=0;i<8;i++)position(keys[i],(i<4?w-cx:cx)+d*DX[i],cy+d*DY[i],s,s);
         float shoulder=tall?.65f*s:1.72f*s;
@@ -103,6 +114,7 @@ final class GoldPad extends FrameLayout {
         for(int i=0;i<3;i++)position(keys[TRAY[i]],w*.5f+(i-1)*1.04f*s,tray,s*.98f,s*.9f);
         float sx=tall?cx:4.97f*s;
         float sy=tall?h-1.51f*s:h-1.54f*s;
+        if(layoutMode==2)sy-=Math.min(.42f*s,Math.max(0,tall?sy-cy-3*s:sy-4.1f*s));
         position(left,sx,sy,2.68f*s,2.68f*s);position(right,w-sx,sy,2.68f*s,2.68f*s);
         float l3=tall?w*.448f:4.97f*s;
         float l3y=tall?sy:sy-1.93f*s;
@@ -112,8 +124,15 @@ final class GoldPad extends FrameLayout {
     }
     boolean portrait;
 
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+        base=new RadialGradient(w*.5f,h*.55f,Math.max(1,w*.68f),
+            new int[]{0xff4d2d15,0xff19161a,0xff09090f,0xff271d18},new float[]{0,.23f,.78f,1},Shader.TileMode.CLAMP);
+    }
+
     @Override protected void onDraw(Canvas c){
-        if(portrait)c.drawColor(0xff0b0b12);
+        if(portrait){
+            paint.setShader(base);c.drawRect(0,0,getWidth(),getHeight(),paint);
+        }
         paint.setShader(halo);
         for(int i=0;i<2;i++){
             int save=c.save();

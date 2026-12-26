@@ -5,6 +5,7 @@ struct ScanEditor: View {
     @Binding var draft: CGRect
     @ObservedObject var live: Live
     @State private var start: CGRect?
+    private let amber = Color(red:1,green:0.83,blue:0.54)
 
     private func drag(size: CGSize, resize: Bool) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace:.named("image"))
@@ -35,14 +36,19 @@ struct ScanEditor: View {
                     path.addRect(CGRect(origin:.zero,size:size))
                     path.addRect(rect)
                 }.fill(.black.opacity(0.54),style:FillStyle(eoFill:true)).allowsHitTesting(false)
-                Rectangle().strokeBorder(.yellow,lineWidth:2)
+                RoundedRectangle(cornerRadius:6).strokeBorder(amber,lineWidth:2)
                     .frame(width:rect.width,height:rect.height)
                     .contentShape(Rectangle()).gesture(drag(size:size,resize:false))
                     .position(x:rect.midX,y:rect.midY)
                     .accessibilityElement().accessibilityLabel("Di chuyển vùng quét")
+                Text("Phụ đề").font(.caption2.bold())
+                    .padding(.horizontal,6).frame(height:18)
+                    .foregroundStyle(.black).background(amber,in:RoundedRectangle(cornerRadius:4))
+                    .position(x:rect.minX+27,y:max(10,rect.minY-7))
+                    .allowsHitTesting(false)
                 Image(systemName:"arrow.up.left.and.arrow.down.right")
                     .font(.callout.bold()).foregroundStyle(.black)
-                    .frame(width:27,height:27).background(.yellow,in:Circle())
+                    .frame(width:27,height:27).background(amber,in:Circle())
                     .frame(width:44,height:44).contentShape(Rectangle())
                     .gesture(drag(size:size,resize:true))
                     .position(x:rect.maxX-12,y:rect.maxY-12)

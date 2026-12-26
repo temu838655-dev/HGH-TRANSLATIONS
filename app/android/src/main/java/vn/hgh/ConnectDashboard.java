@@ -13,25 +13,25 @@ import java.util.*;
 
 public final class ConnectDashboard extends Activity {
  private static final int BG=0xff08090c,
-   GOLD=0xffd9b675, GOLD_LIGHT=0xfff3dfb6, GOLD_DEEP=0xffa98140,
+   GOLD=0xffffc680, GOLD_LIGHT=0xffffdfa0, GOLD_DEEP=0xffefa054,
    INK=0xff151008, WHITE=0xfff7f4ee, MUTED=0xffb4b2bc;
  private LinearLayout page;
  private String host="";
  private SharedPreferences pref;
- private AlertDialog activeDialog;
+ private Dialog activeDialog;
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private RippleDrawable panel(boolean active,boolean lit,int radius){
   float r=dp(radius);
   int rim=Math.max(1,dp(1));
   GradientDrawable outer=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
    active?new int[]{0x99fff6e0,0x44f0d394,0x288a662b,0x55ffe5b0}
-    :lit?new int[]{0x55f6dfb1,0x1effffff,0x08000000,0x33d9b675}
-    :new int[]{0x33f6dfb1,0x14ffffff,0x06000000,0x24d9b675});
+    :lit?new int[]{0xbaffda93,0x40ffffff,0x35d09a66,0xaff4b467}
+    :new int[]{0x7af6dfb1,0x28ffffff,0x20be9566,0x60ffc67a});
   outer.setCornerRadius(r);
   GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
    active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
-    :lit?new int[]{0xe01c1c24,0xd8121218,0xe00b0b10}
-    :new int[]{0xdc17171f,0xd4101016,0xdc0b0b10});
+    :lit?new int[]{0xee37312d,0xeb242225,0xf51a191c}
+    :new int[]{0xe8312d2c,0xef222125,0xf318181b});
   body.setCornerRadius(Math.max(0,r-rim));
   GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
    active?new int[]{0x48ffffff,0x10ffffff,0x00ffffff}
@@ -89,8 +89,8 @@ public final class ConnectDashboard extends Activity {
   v.setOnClickListener(w->click.run());return v;
  }
  private TextView goldButton(String label,Runnable click){
-  TextView v=text(label,15,INK,true);v.setGravity(Gravity.CENTER);
-  v.setMinHeight(dp(52));v.setBackground(panel(true,false,14));elevate(v,10f,true);press(v);
+  TextView v=text(label,18,INK,true);v.setGravity(Gravity.CENTER);
+  v.setMinHeight(dp(52));v.setBackground(panel(true,false,28));elevate(v,10f,true);press(v);
   v.setOnClickListener(w->click.run());return v;
  }
  private LinearLayout section(String title){
@@ -138,25 +138,44 @@ public final class ConnectDashboard extends Activity {
  private void showMachines(){
   startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("pairWizard",true));
  }
- private void showDialog(View content){
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);
+ private void showDialog(View head,View content,View play){
   if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
-  AlertDialog dialog=new AlertDialog.Builder(this,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-    .setView(scroll).setPositiveButton("Đóng",(d,w)->render()).create();
+  Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
   activeDialog=dialog;
-  dialog.setOnDismissListener(d->{if(activeDialog==dialog)activeDialog=null;});
+  LinearLayout root=column();
+  root.setGravity(Gravity.BOTTOM);
+  Play.safeArea(root);
+  LinearLayout sheet=column();
+  GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+          new int[]{0xff292729,0xff121113});
+  float r=dp(30);
+  surface.setCornerRadii(new float[]{r,r,r,r,0,0,0,0});
+  sheet.setBackground(surface);
+  sheet.setPadding(dp(16),dp(18),dp(16),dp(18));
+  add(sheet,head,0);
+  ScrollView scroll=new ScrollView(this);
+  scroll.addView(content);
+  sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
+  add(sheet,play,10);
+  add(root,sheet,0);
+  root.setOnClickListener(v->dialog.dismiss());
+  sheet.setClickable(true);
+  dialog.setContentView(root);
+  dialog.setOnDismissListener(d->{if(activeDialog==dialog){activeDialog=null;render();}});
+  Window window=dialog.getWindow();
+  window.setBackgroundDrawable(new ColorDrawable(0x88000000));
+  window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   dialog.show();
-  Window window=dialog.getWindow();if(window!=null)window.setLayout(-1,-2);
  }
  private void showPlaySheet(){
-  LinearLayout content=column();content.setPadding(dp(16),dp(16),dp(16),dp(22));
+  LinearLayout content=column();content.setPadding(0,0,0,dp(12));
   LinearLayout head=row();
-  TextView title=text("Chơi trên điện thoại",21,WHITE,true);
+  TextView title=text("Chơi trên điện thoại",24,WHITE,true);
   head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   TextView close=text("×",22,MUTED,false);close.setGravity(Gravity.CENTER);
-  close.setBackground(panel(false,true,18));close.setOnClickListener(v->{if(activeDialog!=null)activeDialog.dismiss();});
+  close.setBackground(panel(false,true,18));close.setOnClickListener(v->{if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}});
   head.addView(close,new LinearLayout.LayoutParams(dp(36),dp(36)));
-  add(content,head,0);
+  close.setContentDescription("Đóng");
 
   LinearLayout location=section("Bạn chơi ở đâu?");
   choose(location,"Trong nhà","Cùng Wi-Fi với máy chơi game","home");
@@ -173,7 +192,7 @@ public final class ConnectDashboard extends Activity {
   add(content,location,14);
 
   LinearLayout detailWrap=column();
-  final boolean[] expanded={true};
+  final boolean[] expanded={false};
   LinearLayout headerRow=row();headerRow.setBackground(panel(false,true,14));
   headerRow.setPadding(dp(14),dp(12),dp(14),dp(12));
   TextView accTitle=text("Hình và tay cầm",14,WHITE,true);
@@ -182,7 +201,7 @@ public final class ConnectDashboard extends Activity {
   String[] netNames={"Tự động","3 Mbps","6 Mbps","10 Mbps","15 Mbps"};
   int qIdx=Math.min(3,Math.max(0,pref.getInt("connect.quality",0)));
   int bIdx=Math.min(4,Math.max(0,pref.getInt("connect.bitrate",0)));
-  TextView accSummary=text(resNames[qIdx]+" · mạng "+netNames[bIdx].toLowerCase()+"  ⌃",12,MUTED,false);
+  TextView accSummary=text(resNames[qIdx]+" · mạng "+netNames[bIdx].toLowerCase()+"  ⌄",12,MUTED,false);
   headerRow.addView(accSummary);
   headerRow.setOnClickListener(v->{
    expanded[0]=!expanded[0];
@@ -214,6 +233,8 @@ public final class ConnectDashboard extends Activity {
    String gId=pref.getString("game","default");
    new PadSettings(this,gId).edit(this,gId);
   }),8);
+  add(pad,action("Bố cục nút ảo  ›",this::showPadLayout),8);
+  option(pad,"Cỡ nút ảo","connect.padSize",new String[]{"Vừa","Nhỏ","Lớn"});
   LinearLayout alphaRow=row();
   TextView alphaLbl=text("Độ rõ nút ảo",14,WHITE,false);
   int curAlpha=pref.getInt("connect.padAlpha",55);
@@ -234,9 +255,10 @@ public final class ConnectDashboard extends Activity {
   add(pad,alphaBar,4);
   add(detailWrap,pad,10);
 
+  detailWrap.setVisibility(View.GONE);
   add(content,detailWrap,0);
-  add(content,goldButton("Chơi",()->{
-   if(activeDialog!=null)activeDialog.dismiss();
+  TextView play=goldButton("Chơi",()->{
+   if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
    SharedPreferences ps=getSharedPreferences("ps",0);
    boolean paired=!host.isEmpty()&&(ps.contains("PS4:"+host)||ps.contains("PS5:"+host));
    if(!paired){
@@ -245,8 +267,8 @@ public final class ConnectDashboard extends Activity {
     return;
    }
    startActivity(new Intent(this,Play.class).putExtra("host",host).putExtra("connectDashboard",true).putExtra("autoStart",true));
-  }),16);
-  showDialog(content);
+  });
+  showDialog(head,content,play);
  }
  private static final class SimpleWatcher implements android.text.TextWatcher{
   final java.util.function.Consumer<String> change;
@@ -397,7 +419,7 @@ public final class ConnectDashboard extends Activity {
     c.drawCircle(cx,cy,r,p);
    }
    p.setStyle(Paint.Style.FILL);
-   p.setColor(0xfff3dfb6);
+   p.setColor(0xffffdfa0);
    c.drawCircle(cx,cy,Math.max(3f,maxR*0.24f),p);
   }
  }

@@ -45,9 +45,11 @@ final class PadSettings {
         ScrollView scroll=new ScrollView(owner);
         LinearLayout rows=new LinearLayout(owner);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(36,12,36,12);
+        int unit=Math.round(4*owner.getResources().getDisplayMetrics().density);
+        rows.setPadding(unit*5,unit*3,unit*5,unit*3);
+        rows.setBackgroundColor(0xff282627);
         scroll.addView(rows);
-        TextView info=new TextView(owner);info.setText(devices());rows.addView(info);
+        TextView info=new TextView(owner);info.setText(devices());info.setTextSize(16);info.setTextColor(0xffffd598);rows.addView(info);
         CheckBox combo=new CheckBox(owner);
         combo.setText("Share + Menu → Pad · Share + L1 → PS");
         combo.setChecked(chords);rows.addView(combo);
@@ -57,12 +59,14 @@ final class PadSettings {
         Spinner[] picks=new Spinner[16];
         for(int i=0;i<16;i++){
             LinearLayout row=new LinearLayout(owner);
-            TextView from=new TextView(owner);from.setText(NAMES[i]+"  →  ");
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(unit*12);
+            TextView from=new TextView(owner);from.setTextSize(16);from.setTextColor(0xfff3eee9);from.setText(NAMES[i]+"  →  ");
             row.addView(from,new LinearLayout.LayoutParams(0,-2,1));
             Spinner pick=picks[i]=new Spinner(owner);
             pick.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,NAMES));
             pick.setSelection((int)(mapping>>>(4*i))&15);
-            row.addView(pick,new LinearLayout.LayoutParams(0,-2,1));rows.addView(row);
+            row.addView(pick,new LinearLayout.LayoutParams(0,unit*12,1));rows.addView(row);
         }
         String label = (gameId == null || gameId.isEmpty()) ? "default" : gameId;
         new AlertDialog.Builder(owner, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)

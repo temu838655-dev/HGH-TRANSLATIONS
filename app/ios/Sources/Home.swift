@@ -7,9 +7,9 @@ private enum DashboardPage: String, Identifiable {
     var id: String { rawValue }
 }
 
-private let sun = Color(red: 0.85, green: 0.71, blue: 0.46)
-private let sunLight = Color(red: 0.95, green: 0.87, blue: 0.71)
-private let sunDeep = Color(red: 0.66, green: 0.51, blue: 0.25)
+private let sun = Color(red: 1, green: 0.776, blue: 0.50)
+private let sunLight = Color(red: 1, green: 0.875, blue: 0.627)
+private let sunDeep = Color(red: 0.94, green: 0.63, blue: 0.33)
 private let ink = Color(red: 0.082, green: 0.063, blue: 0.031)
 private let obsidian = Color(red: 0.031, green: 0.035, blue: 0.047)
 private let primaryText = Color(red: 0.969, green: 0.957, blue: 0.933)
@@ -29,13 +29,13 @@ private struct DarkMetal: ViewModifier {
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let fill = LinearGradient(
             colors: lit
-                ? [Color(red: 0.11, green: 0.11, blue: 0.145).opacity(0.88), Color(red: 0.072, green: 0.072, blue: 0.095).opacity(0.86), Color(red: 0.045, green: 0.045, blue: 0.065).opacity(0.90)]
-                : [Color(red: 0.092, green: 0.092, blue: 0.122).opacity(0.85), Color(red: 0.062, green: 0.062, blue: 0.084).opacity(0.83), Color(red: 0.042, green: 0.042, blue: 0.060).opacity(0.88)],
+                ? [Color(red: 0.22, green: 0.19, blue: 0.18).opacity(0.88), Color(red: 0.14, green: 0.13, blue: 0.145).opacity(0.86), Color(red: 0.1, green: 0.097, blue: 0.11).opacity(0.90)]
+                : [Color(red: 0.19, green: 0.18, blue: 0.175).opacity(0.85), Color(red: 0.135, green: 0.13, blue: 0.145).opacity(0.83), Color(red: 0.094, green: 0.094, blue: 0.106).opacity(0.88)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         let rim = LinearGradient(
             colors: lit
-                ? [sunLight.opacity(0.38), Color.white.opacity(0.12), Color.clear, sun.opacity(0.24)]
-                : [sunLight.opacity(0.26), Color.white.opacity(0.08), Color.clear, sun.opacity(0.15)],
+                ? [sunLight.opacity(0.76), Color.white.opacity(0.26), Color.clear, sun.opacity(0.24)]
+                : [sunLight.opacity(0.52), Color.white.opacity(0.16), Color.clear, sun.opacity(0.15)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         content
             .background {
@@ -56,7 +56,7 @@ private struct PearlAmbient: View {
             Canvas { ctx, size in
                 let pulse = 0.5 + 0.5 * sin(t * 0.9)
                 let topRect = CGRect(x: size.width * 0.25, y: -40, width: size.width * 0.85, height: 280)
-                ctx.fill(Path(ellipseIn: topRect), with: .color(Color(red: 0.85, green: 0.71, blue: 0.46).opacity(0.06 + 0.05 * pulse)))
+                ctx.fill(Path(ellipseIn: topRect), with: .color(Color(red: 1, green: 0.776, blue: 0.50).opacity(0.06 + 0.05 * pulse)))
                 for i in 0..<22 {
                     let seed = Double(i) * 1.73
                     let x = ((sin(seed * 2.1 + t * 0.16) * 0.5 + 0.5) * size.width)
@@ -65,7 +65,7 @@ private struct PearlAmbient: View {
                     let r = 1.4 + Double(i % 3) * 1.05
                     let a = 0.24 + 0.34 * (0.5 + 0.5 * sin(t * 1.4 + seed))
                     ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                             with: .color(i % 2 == 0 ? Color(red: 0.95, green: 0.87, blue: 0.71).opacity(a) : Color(red: 0.85, green: 0.71, blue: 0.46).opacity(a * 0.7)))
+                             with: .color(i % 2 == 0 ? Color(red: 1, green: 0.875, blue: 0.627).opacity(a) : Color(red: 1, green: 0.776, blue: 0.50).opacity(a * 0.7)))
                 }
             }
         }.allowsHitTesting(false)
@@ -146,7 +146,7 @@ struct Home: View {
             ProgressView(value: Double(2 - missing), total: 2).tint(sun)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .modifier(DarkMetal(radius: 16, lit: false))
+        .modifier(DarkMetal(radius: 20, lit: false))
         .contentShape(Rectangle())
         .onTapGesture { before = true }
         .padding(.vertical, 2)
@@ -244,23 +244,24 @@ struct Home: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image("HGHMark").resizable().scaledToFill()
-                .frame(width: 46, height: 46)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(goldRim, lineWidth: 1))
-                .shadow(color: sun.opacity(0.28), radius: 12, x: 0, y: 6)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("HGH Translator")
-                    .font(.system(size: 21, weight: .semibold))
-                    .tracking(-0.3)
-                    .foregroundStyle(primaryText)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                Text("Tiếng Việt trong từng màn chơi").font(.caption).foregroundStyle(mutedText)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-            }
-            Spacer(minLength: 4)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image("HGHMark").resizable().scaledToFill()
+                    .frame(width: 46, height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(goldRim, lineWidth: 1))
+                    .shadow(color: sun.opacity(0.28), radius: 12, x: 0, y: 6)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("HGH Translator")
+                        .font(.system(size: 21, weight: .semibold))
+                        .tracking(-0.3)
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Text("Tiếng Việt trong từng màn chơi").font(.caption).foregroundStyle(mutedText)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 70)
             HStack(spacing: 8) {
                 roundAction("questionmark", "Hướng dẫn", .guide)
                 roundAction("gearshape", "Cài đặt", .settings)
@@ -287,8 +288,8 @@ struct Home: View {
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background {
                     if chosen {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(goldSurface)
-                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(goldRim, lineWidth: 0.9))
+                        Capsule().fill(goldSurface)
+                            .overlay(Capsule().strokeBorder(goldRim, lineWidth: 0.9))
                             .shadow(color: sun.opacity(0.3), radius: 8, x: 0, y: 3)
                     }
                 }
@@ -305,8 +306,8 @@ struct Home: View {
             }
             .padding(3)
             .background(LinearGradient(colors: [Color(red: 0.03, green: 0.03, blue: 0.045), Color(red: 0.06, green: 0.06, blue: 0.085)], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8))
+                        in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8))
             Button { sheet = .scan } label: {
                 HStack(spacing: 12) {
                     Medallion(symbol: "gamecontroller", size: 38)
@@ -331,11 +332,11 @@ struct Home: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background {
                         ZStack(alignment: .top) {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(goldSurface)
-                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LinearGradient(colors: [Color.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center))
+                            Capsule().fill(goldSurface)
+                            Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center))
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(goldRim, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(goldRim, lineWidth: 1))
                     .shadow(color: sun.opacity(0.36), radius: 14, x: 0, y: 7)
             }.accessibilityLabel("Ghép và chơi PS4 / PS5")
         }.padding(14).modifier(DarkMetal(radius: 20, lit: true))
@@ -346,13 +347,13 @@ struct Home: View {
             HStack(spacing: 13) {
                 Medallion(symbol: symbol, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(primaryText)
+                    Text(title).font(.headline).foregroundStyle(primaryText)
                     Text(subtitle).font(.caption).foregroundStyle(mutedText)
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(sunLight.opacity(0.75))
             }.padding(.horizontal, 13).padding(.vertical, 11)
-                .modifier(DarkMetal(radius: 16, lit: false))
+                .modifier(DarkMetal(radius: 20, lit: false))
         }.accessibilityLabel(title)
     }
 
@@ -363,11 +364,11 @@ struct Home: View {
                     Medallion(symbol: symbol, size: 34)
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
-                }.padding(.bottom, 8)
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(primaryText).minimumScaleFactor(0.78)
-                Text(detail).font(.caption).foregroundStyle(mutedText)
+                }.padding(.bottom, 3)
+                Text(title).font(.headline).foregroundStyle(primaryText).minimumScaleFactor(0.78)
+                Text(detail).font(.subheadline).foregroundStyle(sunLight)
             }.lineLimit(1).padding(13).frame(maxWidth:.infinity, alignment:.leading)
-                .modifier(DarkMetal(radius: 16, lit: false))
+                .modifier(DarkMetal(radius: 20, lit: false))
         }.accessibilityLabel(title).accessibilityValue(detail)
     }
 
@@ -392,14 +393,12 @@ struct Home: View {
         ScrollView {
             VStack(spacing: 10) {
                 header
-                sectionHeader("ĐIỀU KHIỂN CHÍNH")
                 console
-                sectionHeader("HIỂN THỊ & NỘI DUNG")
                 strip("Phụ đề trên TV", "Google TV · LG webOS · Samsung Tizen", "tv", .tv)
                 strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
                 sectionHeader("CÔNG CỤ & CẤU HÌNH")
                 HStack(spacing: 10) {
-                    tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
+                    tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "groq" ? "Groq" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
                     tile("Giọng đọc", String(format: "%.1f×", speed), "waveform", .voice)
                 }
                 HStack(spacing: 10) {
@@ -416,7 +415,7 @@ struct Home: View {
         .background {
             GeometryReader { geo in
                 ZStack {
-                    Image("HGHBackdrop").resizable().scaledToFill()
+                    Image("HGHBackdrop").resizable()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .opacity(0.92)
                         .overlay(LinearGradient(colors: [obsidian.opacity(0.24), obsidian.opacity(0.42), obsidian.opacity(0.18)],

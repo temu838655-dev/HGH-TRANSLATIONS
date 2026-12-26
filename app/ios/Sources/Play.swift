@@ -81,6 +81,7 @@ private struct Monitor: UIViewRepresentable {
     private var lastFrame = Date()
     private let io = DispatchQueue(label: "vn.hgh.play")
     var routes: [String] = []
+    var remoteFirst = false
     var autoRetry = true
     private var attempt = 0
     private var retry: ((HGHProfile?) -> Void)?
@@ -146,7 +147,11 @@ private struct Monitor: UIViewRepresentable {
                 }
             }
             guard let data = Vault.read(name), data.count == 32 else { message = "Hãy ghép máy trước"; return }
-            let hosts = [ip] + routes.filter { !$0.isEmpty }
+            let alternatives = routes.filter { !$0.isEmpty }
+            guard !remoteFirst || !alternatives.isEmpty else {
+                message = "Nhập địa chỉ WAN, tên miền hoặc IP qua VPN."; return
+            }
+            let hosts = remoteFirst ? alternatives + [ip] : [ip] + alternatives
             guard hosts.allSatisfy({ $0.count <= 253 && $0.range(of:"^[a-zA-Z0-9.-]+$", options:.regularExpression) != nil }) else { message = "Địa chỉ phải là IPv4 hoặc tên miền"; return }
             let route = hosts[attempt % hosts.count]
             retry = { [weak self] profile in
@@ -309,7 +314,14 @@ struct PlayView: View {
     @State private var wan = PlayView.savedRoute("wan")
     @State private var mesh = PlayView.savedRoute("vpn")
     @State private var autoRetry = true
+    @State private var remote = !PlayView.savedRoute("wan").isEmpty || !PlayView.savedRoute("vpn").isEmpty
+    @State private var forget = false
+    @State private var choosingGame = false
+    @AppStorage("hgh.pad.size") private var padSize = 1.0
+    private let amber = Color(red:1, green:0.83, blue:0.54)
+    private let playFill = LinearGradient(colors:[Color(red:1,green:0.88,blue:0.63), Color(red:0.97,green:0.62,blue:0.30)], startPoint:.leading,endPoint:.trailing)
     func connect(_ pairing: Bool) {
+        player.remoteFirst = remote
         player.padProfile = PadProfile.load(player.live.game)
         player.resetRoute()
         player.routes = [wan,mesh]
@@ -343,8 +355,42 @@ struct PlayView: View {
         .clipped()
     }
 
+    private var gameHeader: some View {
+        HStack(spacing:9) {
+            Button { player.stop() } label: {
+                Image(systemName:"xmark").frame(width:44,height:44)
+            }.accessibilityLabel("Kết thúc")
+            Button { releasePad(); showPad.toggle() } label: {
+                Image(systemName:"gamecontroller.fill").foregroundStyle(showPad ? amber : .white)
+                    .frame(width:48,height:44)
+            }.accessibilityLabel(showPad ? "Ẩn nút" : "Hiện nút")
+            Spacer(minLength:0)
+            Button {
+                releasePad()
+                choosingGame = true
+            } label: {
+                HStack(spacing:7) {
+                    Image(systemName:"person.fill").foregroundStyle(amber)
+                    Text(GameProfiles.title(player.live.game)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Image(systemName:"chevron.down").font(.caption)
+                }.padding(.horizontal,14).frame(height:44)
+            }
+        }
+        .buttonStyle(PlayChip())
+        .sheet(isPresented:$choosingGame,onDismiss:{
+            player.padProfile = PadProfile.load(player.live.game)
+            player.live.resetScan()
+            if landscape { expandLandscapeToolbar() }
+        }) {
+            NavigationStack {
+                GamePicker(live:player.live)
+                    .toolbar { Button("Xong") { choosingGame = false } }
+            }
+        }
+    }
+
     private var tools: some View {
-        GoldPlayBar(player:player,live:player.live,landscape:$landscape,showPad:$showPad,
+        GoldPlayBar(player:player,live:player.live,landscape:$landscape,
                     showCaptions:$showCaptions,zoom:$zoom,dim:$dim,muted:$muted,release:releasePad,
                     editScan: {
                         releasePad()
@@ -359,21 +405,26 @@ struct PlayView: View {
     private func upright(_ size: CGSize) -> some View {
         let height = min(size.width * 9 / 16, size.height * 0.4)
         return VStack(spacing:8) {
+            gameHeader
             monitor(portrait:true)
                 .frame(height:height)
                 .clipShape(RoundedRectangle(cornerRadius:18))
-                .overlay(RoundedRectangle(cornerRadius:18).stroke(.orange.opacity(0.36)))
+                .overlay(RoundedRectangle(cornerRadius:18).stroke(playFill,lineWidth:1))
             tools.zIndex(2)
             if showPad {
                 GoldPad(player:player,portrait:true)
                     .frame(maxWidth:540,maxHeight:495)
+                    .scaleEffect(CGFloat(padSize))
+                    .opacity(max(0.15,min(1,padAlpha / 100)))
                     .padding(.vertical,6)
             }
         }
         .padding(.horizontal,8)
         .frame(width:size.width,height:size.height,alignment:showPad ? .top : .center)
-        .background(RadialGradient(colors:[Color(red:0.14,green:0.10,blue:0.08),.black],
-                                   center:.bottom,startRadius:0,endRadius:440))
+        .background {
+            Image("HGHBackdrop").resizable().scaledToFill()
+                .overlay(.black.opacity(0.55)).ignoresSafeArea()
+        }
     }
 
     @State private var toolbarCollapsed = false
@@ -406,20 +457,27 @@ struct PlayView: View {
                 monitor(portrait:false)
                 if showPad {
                     GoldPad(player:player,portrait:false)
+                        .scaleEffect(CGFloat(padSize))
                         .padding(.horizontal,6)
                         .padding(.top,52)
                         .padding(.bottom,5)
                         .opacity(max(0.15, min(1.0, padAlpha / 100.0)))
                 }
-                if !toolbarCollapsed {
+                Group {
                     VStack(spacing:6) {
-                        tools
+                        HStack(spacing:8) {
+                            gameHeader.frame(maxWidth:min(295,geo.size.width * 0.38))
+                            tools
+                        }
                         if showPad { GoldPad(player:player,portrait:false).utilityKeys }
                     }
                     .padding(.top,3)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
+                    .opacity(toolbarCollapsed ? 0 : 1)
+                    .allowsHitTesting(!toolbarCollapsed)
+                    .accessibilityHidden(toolbarCollapsed)
                     .simultaneousGesture(TapGesture().onEnded { scheduleToolbarCollapse() })
-                } else {
+                }
+                if toolbarCollapsed {
                     Image("HGHMark").resizable().scaledToFill()
                         .frame(width:44,height:44)
                         .clipShape(Circle())
@@ -468,19 +526,27 @@ struct PlayView: View {
     }
 
     private var scanEditor: some View {
-        VStack(spacing:4) {
+        VStack(spacing:6) {
+            HStack {
+                Button("Hủy") { finishScan(false) }
+                Spacer()
+                Text("Chỉnh khung").font(.headline).foregroundStyle(.white)
+                Spacer()
+                Button("Đặt lại") { draft = OcrRegion.defaultBottom }
+            }.padding(.horizontal).frame(minHeight:36)
             Monitor(surface:player.surface)
                 .overlay { ScanEditor(draft:$draft,live:player.live) }
             HStack {
-                Button("Đặt lại") { draft = OcrRegion.defaultBottom }
-                Button("Hủy") { finishScan(false) }.buttonStyle(.bordered)
-                Spacer()
-                Text("Kéo khung để di chuyển, kéo góc vàng để đổi cỡ.")
-                    .font(.caption).multilineTextAlignment(.center)
-                Spacer()
-                Button("Xong") { finishScan(true) }.buttonStyle(.borderedProminent)
-            }.padding(.horizontal,8)
-        }
+                Image(systemName: draft.height > 0.55 ? "exclamationmark.triangle.fill" : "hand.draw")
+                Text(draft.height > 0.55 ? "Khung rộng có thể nhận cả chữ trong menu." : "Kéo khung đến phụ đề. Kéo góc vàng để đổi cỡ.")
+                    .font(.caption)
+                Spacer(minLength:6)
+                Button { finishScan(true) } label: {
+                    Label("Xong",systemImage:"checkmark").bold().padding(.horizontal,16)
+                        .frame(height:44).background(playFill,in:Capsule()).foregroundStyle(.black)
+                }.accessibilityLabel("Xong")
+            }.padding(.horizontal,12)
+        }.tint(amber).foregroundStyle(amber)
     }
 
     private func finishScan(_ save: Bool) {
@@ -549,10 +615,10 @@ struct PlayView: View {
                                 NavigationLink("Nhận diện chữ") { HGHSettings(page:.recognition, embedded:true) }
                             }
                         }
-                    }.scrollContentBackground(.hidden).background(Color(red:0.03,green:0.13,blue:0.25))
+                    }.scrollContentBackground(.hidden).background(Color(white:0.105))
                     .navigationTitle("Chỉnh khung")
                     .toolbar { Button("Xong") { showingFrame = false } }
-                }.tint(.yellow).presentationDetents([.large])
+                }.tint(amber).presentationDetents([.large])
             }
     }
     private var voiceTools: some View {
@@ -579,14 +645,21 @@ struct PlayView: View {
                 darkScreen = true
             } label: { key("Tắt màn","moon") }
             Button { panel = .hub } label: { key("Cài đặt","gearshape") }
-        }.foregroundStyle(Color.yellow).padding(6)
-            .background(Color(red:0.06,green:0.19,blue:0.34),in:RoundedRectangle(cornerRadius:22))
+        }.foregroundStyle(amber).padding(6)
+            .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))
+            .overlay(RoundedRectangle(cornerRadius:22).stroke(.white.opacity(0.12)).allowsHitTesting(false))
     }
     private var tvSession: some View {
         VStack(spacing:10) {
             HStack {
                 Button { dismiss() } label: { Image(systemName:"chevron.left").frame(width:44,height:44) }
-                Button(GameProfiles.title(currentGame)) { panel = .catalog }.lineLimit(1)
+                Button { panel = .catalog } label: {
+                    HStack(spacing:5) {
+                        Image(systemName:"gamecontroller.fill").foregroundStyle(amber)
+                        Text(GameProfiles.title(currentGame)).lineLimit(1)
+                        Image(systemName:"chevron.down").font(.caption)
+                    }.font(.subheadline.bold()).padding(.horizontal,10).frame(height:40)
+                }.buttonStyle(PlayChip())
                 Spacer()
                 Menu("Vùng quét") {
                     Button("Khôi phục mặc định (90% × 30%)"){ player.live.resetToDefaultRegion() }
@@ -621,12 +694,22 @@ struct PlayView: View {
                             }
                         }.padding(20).frame(maxWidth:.infinity)
                             .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:24))
+                            .overlay(RoundedRectangle(cornerRadius:24).stroke(amber.opacity(0.35)).allowsHitTesting(false))
                     }.frame(maxHeight:330).padding(.horizontal,18)
                 }
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
-            if !player.hasPicture { Text("Đang đợi câu thoại…").padding(12) }
+            if !player.hasPicture {
+                VStack(spacing:6) {
+                    Capsule().fill(playFill).frame(width:42,height:3)
+                    Text("Đang đợi câu thoại…").font(.headline).foregroundStyle(.secondary)
+                }.padding(.vertical,12).frame(maxWidth:.infinity)
+                    .background(.black.opacity(0.78),in:RoundedRectangle(cornerRadius:20))
+            }
             translationTools
-        }.padding(10).background(Color(red:0.02,green:0.08,blue:0.18).ignoresSafeArea())
+        }.padding(10).background {
+            Image("HGHBackdrop").resizable().scaledToFill()
+                .overlay(.black.opacity(0.35)).ignoresSafeArea()
+        }
         .overlay {
             if darkScreen {
                 Color.black.ignoresSafeArea().onTapGesture { restoreBrightness() }.accessibilityLabel("Chạm để bật lại")
@@ -653,6 +736,113 @@ struct PlayView: View {
             DisplayPolicy.apply(landscape:landscape)
         }
         .onDisappear { finishScan(false); releasePad(); DisplayPolicy.apply(landscape:false) }
+    }
+
+    private var pairingCard: some View {
+        Section {
+            Picker("Máy chơi game",selection:$ps5) {
+                Text("PS5").tag(true); Text("PS4").tag(false)
+            }.pickerStyle(.segmented)
+            TextField("IPv4 của máy trong nhà", text:$ip).keyboardType(.decimalPad)
+            TextField("PSN Account ID · Base64", text:$account)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("Mã liên kết 8 số",text:$code).keyboardType(.numberPad)
+            Button { connect(true) } label: { Label("Ghép và lưu vào Keychain", systemImage:"link") }
+            Button { player.wake(ip:ip,ps5:ps5) } label: { Label("Đánh thức qua LAN",systemImage:"power") }
+        } header: {
+            Label("Ghép máy lần đầu",systemImage:"gamecontroller").textCase(nil)
+        }
+    }
+
+    private var networkCard: some View {
+        Section {
+            Picker("Bạn chơi ở đâu?",selection:$remote) {
+                Text("Trong nhà").tag(false)
+                Text("Ở xa").tag(true)
+            }.pickerStyle(.segmented)
+            Text(remote ? "Ưu tiên WAN hoặc VPN. Dùng IPv4 trong nhà để tìm khóa đã ghép." : "Điện thoại và máy chơi game dùng chung mạng nội bộ.")
+                .font(.footnote).foregroundStyle(.secondary)
+            DisclosureGroup("Địa chỉ từ xa",isExpanded:$routesVisible) {
+                TextField("WAN / DDNS của console đã ghép",text:$wan)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Địa chỉ qua VPN riêng",text:$mesh)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }.onChange(of:remote) { value in routesVisible = value }
+            Toggle("Tự nối lại khi mất mạng",isOn:$autoRetry)
+        } header: {
+            Label("Bạn chơi ở đâu?",systemImage:"house").textCase(nil)
+        }
+    }
+    @State private var routesVisible = !PlayView.savedRoute("wan").isEmpty || !PlayView.savedRoute("vpn").isEmpty
+
+    private var pictureCard: some View {
+        Section {
+            GameOrientation(landscape:$landscape)
+            DisclosureGroup("Hình và tay cầm") {
+                Picker("Độ phân giải",selection:$quality) {
+                    ForEach([540,720,1080],id:\.self) { Text("\($0)p").tag($0) }
+                }
+                Picker("Khung hình/giây",selection:$fps) { Text("30").tag(30);Text("60").tag(60) }
+                TextField("Tốc độ mạng (kb/s) · tự động",text:$bitrate).keyboardType(.numberPad)
+                Text("Độ rõ nút ảo · \(Int((padAlpha).rounded()))%")
+                Slider(value:$padAlpha,in:15...100,step:5)
+                Picker("Cỡ nút ảo",selection:$padSize) {
+                    Text("Nhỏ").tag(0.8)
+                    Text("Vừa").tag(0.9)
+                    Text("Lớn").tag(1.0)
+                }
+                PadSettings(game:player.live.game)
+            }
+        } header: {
+            Label("Chơi trên điện thoại",systemImage:"iphone").textCase(nil)
+        }
+    }
+
+    private var playFooter: some View {
+        VStack(spacing:10) {
+            Text(player.message).font(.footnote).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button { connect(false) } label: {
+                HStack {
+                    if player.busy { ProgressView().tint(.black) }
+                    else { Image(systemName:"gamecontroller.fill") }
+                    Text(player.busy ? "Đang kết nối…" : "Chơi")
+                }
+                .font(.headline).foregroundStyle(.black)
+                .frame(maxWidth:.infinity,minHeight:50)
+                .background(playFill,in:Capsule())
+                .shadow(color:amber.opacity(0.2),radius:12,y:3)
+            }.disabled(player.busy)
+        }.padding(.horizontal,18).padding(.vertical,10).background(.ultraThinMaterial)
+    }
+
+    private var preparation: some View {
+        NavigationStack {
+            Form {
+                Button { landscape = false; player.preview() } label: {
+                    Label("Thử H.264 và Vietsub",systemImage:"play.rectangle")
+                }
+                pairingCard
+                networkCard
+                pictureCard
+                Section("Dịch và thuyết minh") { LiveSettings(live:player.live) }
+                Button("Quên máy đã ghép",role:.destructive) { forget = true }
+                    .confirmationDialog("Quên máy này?",isPresented:$forget,titleVisibility:.visible) {
+                        Button("Quên máy",role:.destructive) {
+                            let key = Vault.query((ps5 ? "PS5:" : "PS4:")+ip)
+                            let status = SecItemDelete(key as CFDictionary)
+                            player.message = status == errSecSuccess ? "Đã xóa thông tin ghép" : "Không xóa được thông tin ghép"
+                        }
+                    }
+            }
+            .disabled(player.busy)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollContentBackground(.hidden)
+            .background(LinearGradient(colors:[Color(white:0.15),Color(white:0.055)],startPoint:.top,endPoint:.bottom))
+            .safeAreaInset(edge:.bottom,spacing:0) { playFooter }
+            .navigationTitle("Chơi trên điện thoại").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Đóng") { dismiss() } }
+        }.tint(amber)
     }
 
     var body: some View {
@@ -683,35 +873,9 @@ struct PlayView: View {
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                 .background(Color(red:0.035,green:0.035,blue:0.047).ignoresSafeArea())
             } else {
-                NavigationStack {
-                    Form {
-                        Button("Thử H.264 và Vietsub") { landscape = false; player.preview() }
-                        GameOrientation(landscape: $landscape)
-                        Text(player.message).foregroundColor(.mint)
-                        TextField("IPv4", text: $ip).keyboardType(.decimalPad)
-                        Picker("Console",selection:$ps5) { Text("PS5").tag(true); Text("PS4").tag(false) }.pickerStyle(.segmented)
-                        TextField("PSN Account ID · Base64", text:$account).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField("Mã liên kết 8 số",text:$code).keyboardType(.numberPad)
-                        Button("Ghép và lưu vào Keychain") { connect(true) }
-                        Button("Đánh thức qua LAN") { player.wake(ip:ip,ps5:ps5) }
-                        TextField("WAN / DDNS của console đã ghép",text:$wan).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        TextField("Địa chỉ qua VPN riêng",text:$mesh).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Toggle("Nối lại qua LAN → WAN → VPN",isOn:$autoRetry)
-                        Picker("Độ phân giải",selection:$quality) { ForEach([540,720,1080],id:\.self) { Text("\($0)p").tag($0) } }
-                        Picker("FPS",selection:$fps) { Text("30").tag(30);Text("60").tag(60) }
-                        TextField("Bitrate kb/s · tự động",text:$bitrate).keyboardType(.numberPad)
-                        LiveSettings(live: player.live)
-                        Button("Bắt đầu chơi") { connect(false) }
-                        Button("Quên máy đã ghép",role:.destructive) {
-                            SecItemDelete(Vault.query((ps5 ? "PS5:" : "PS4:")+ip) as CFDictionary)
-                            player.message = "Đã xóa thông tin ghép"
-                        }
-                    }.disabled(player.busy).scrollDismissesKeyboard(.immediately)
-                    .navigationTitle("Remote Play").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Đóng") { dismiss() } }
-                }
+                preparation
             }
-        }.preferredColorScheme(.dark)
+        }.preferredColorScheme(.dark).tint(amber)
         .onAppear {
             if translateNow && !autoStart { player.message = "Chọn và ghép PlayStation trước khi dịch." }
             guard autoStart, !startedTranslation else { return }
@@ -730,6 +894,15 @@ struct PlayView: View {
         }
         .onDisappear { restoreBrightness(); player.stop() }
         .onChange(of: phase) { value in if value == .background { restoreBrightness(); player.stop() } }
+    }
+}
+
+private struct PlayChip: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).foregroundStyle(.white)
+            .background(.ultraThinMaterial,in:Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.2)))
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -778,7 +951,6 @@ private struct LiveSettings: View {
         NavigationLink("Kho game · nhân vật, menu và hướng dẫn") { GamePicker(live: live).onDisappear { GameProfiles.save(live.game) } }.accessibilityIdentifier("gameCatalog")
         TextField("Mã game (a-z, 0-9, _ hoặc -)", text:$live.game)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-        PadSettings(game:live.game)
         Toggle("Đọc phụ đề",isOn:$live.speak)
         if live.speak {
             Stepper(String(format: "Tốc độ đọc · %.1f×", live.speed), value: $live.speed, in: 0.8...2.0, step: 0.1)

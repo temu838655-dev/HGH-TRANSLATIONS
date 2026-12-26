@@ -395,35 +395,107 @@ import Darwin
         return Color(red:Double((tvColor>>16)&0xff)/255,green:Double((tvColor>>8)&0xff)/255,blue:Double(tvColor&0xff)/255)
     }
 
+    private let honey = Color(red:1,green:0.84,blue:0.56)
+    private func primary(_ text:String, perform:@escaping () -> Void) -> some View {
+        Button(action:perform) {
+            Text(text).font(.headline).foregroundStyle(.black)
+                .frame(maxWidth:.infinity,minHeight:48)
+                .background(LinearGradient(colors:[honey,Color(red:0.96,green:0.63,blue:0.32)],startPoint:.leading,endPoint:.trailing),in:Capsule())
+        }.buttonStyle(.plain)
+    }
+
+    private var progress: some View {
+        HStack(spacing:4) {
+            ForEach(0..<3,id:\.self) { i in
+                Button {
+                    step = i
+                } label: {
+                    VStack(spacing:7) {
+                        Image(systemName:i < step ? "checkmark.circle.fill" : "\(i+1).circle.fill")
+                            .foregroundStyle(i < step ? Color.green : (i == step ? honey : Color.gray))
+                            .font(.title3)
+                        Text(["Hãng TV", method == 0 ? "Cách dùng" : "Cài app", "Kết nối"][i])
+                            .font(.caption.weight(i == step ? .bold : .regular))
+                    }.frame(maxWidth:.infinity,minHeight:64)
+                        .background(.white.opacity(i == step ? 0.09 : 0),in:RoundedRectangle(cornerRadius:16))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(i == step ? .isSelected : [])
+            }
+        }
+    }
+
+    private var chooseBrand: some View {
+        VStack(alignment:.leading,spacing:14) {
+            Label("Bạn dùng TV nào?",systemImage:"tv").font(.headline)
+            HStack(spacing:6) {
+                ForEach([2,1,0],id:\.self) { i in
+                    Button {
+                        brand = i
+                    } label: {
+                        VStack(spacing:6) {
+                            Image(systemName:i == 2 ? "appletvremote.gen3" : "tv").font(.title2)
+                            Text(["Samsung","LG","Google TV"][i]).font(.subheadline.bold())
+                            Text(["Tizen","webOS","Android TV"][i]).font(.caption)
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth:.infinity,minHeight:100)
+                        .foregroundStyle(brand == i ? Color.black : Color.white)
+                        .background(brand == i ? honey : Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:15))
+                    }.buttonStyle(.plain).accessibilityAddTraits(brand == i ? .isSelected : [])
+                }
+            }
+            Text("Kết nối điện thoại và TV với cùng một mạng Wi-Fi riêng.").font(.footnote).foregroundStyle(.secondary)
+        }.padding(.vertical,9)
+    }
+
     var body: some View {
-        Section("Phụ đề trên TV") {
-            Label(sender.approved ? "Đã ghép TV" : "Chưa ghép TV",systemImage:"tv").onAppear { if sender.running { step = 2 } }
-            Picker("Thiết lập TV",selection:$step) {
-                Text("Hãng TV").tag(0)
-                Text("Cài app").tag(1)
-                Text("Kết nối").tag(2)
-            }.pickerStyle(.segmented)
+        Group {
+            Section {
+                VStack(alignment:.leading,spacing:7) {
+                    Label("Trạng thái",systemImage:"tv").font(.headline)
+                    Text(sender.approved ? "Đã ghép TV" : sender.running ? "Đang chờ ghép nối" : "Chưa kết nối")
+                        .foregroundStyle(sender.approved ? Color.green : Color.secondary)
+                }.padding(.vertical,7).onAppear { if sender.running { step = 2 } }
+                progress
+            }
             if step == 0 {
-            Picker("Chọn TV",selection:$brand) {
-                ForEach(brands.indices,id: \.self) { i in Text(brands[i]).tag(i) }
-            }
-            Picker("2 · Cách hiển thị",selection:$method) {
-                ForEach(modes.indices,id: \.self) { i in Text(modes[i]).tag(i) }
-            }
-            Button("Tiếp tục") { step = 1 }
+                Section {
+                    chooseBrand
+                    Picker("Thiết bị",selection:$brand) {
+                        ForEach(brands.indices,id: \.self) { i in Text(brands[i]).tag(i) }
+                    }
+                    Picker("Cách hiển thị",selection:$method) {
+                        ForEach(modes.indices,id: \.self) { i in Text(modes[i]).tag(i) }
+                    }
+                    primary("Tiếp tục") { step = 1 }
+                }
             } else if step == 1 {
+                guide
+            } else {
+                connect
+            }
+            appearance
+        }.tint(honey)
+    }
+
+    private var guide: some View {
+        Section("Chuẩn bị trên TV") {
             if method == 2 && brand == 0 {
                 Text(steps[0])
                 Text("Nếu TV liệt kê cổng HDMI, chọn nguồn có tín hiệu trước khi ghép. TVWindow cần hỗ trợ BEHIND. Chưa xác minh trên TV thật.")
             } else if method == 2 {
                 Text("Chưa xác minh phủ HDMI trên TV này. Có thể xem trên điện thoại hoặc dùng bộ trộn HDMI có đầu vào phụ đề tương thích. Để ghép, chọn trình duyệt hoặc ứng dụng.")
             } else {
-                Text("3 · " + (method == 0 ? "Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI." : steps[brand]))
-                Text("4 · Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.")
+                Text(method == 0 ? "Mở trình duyệt hỗ trợ Fetch. Trang phụ đề dùng màn hình riêng, không phủ HDMI." : steps[brands.indices.contains(brand) ? brand : 4])
+                Text("Dùng cùng Wi-Fi riêng. Nhập địa chỉ và cổng của điện thoại trên TV, yêu cầu ghép và đối chiếu 8 số trước khi xác nhận. Gửi thử rồi kiểm tra câu trên TV.")
             }
             Button("Quay lại") { step = 0 }
-            Button("Tiếp tục ghép TV") { step = 2 }
-            } else {
+            primary("Tiếp tục ghép TV") { step = 2 }
+        }
+    }
+
+    private var connect: some View {
+        Section("Kết nối TV") {
             if !sender.approved { TVSearch() }
             Text("Chỉ dùng Wi-Fi riêng đáng tin cậy. Địa chỉ ghép và phụ đề truyền qua HTTP không mã hóa. Người có quyền quan sát mạng có thể đọc được.")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -445,10 +517,15 @@ import Darwin
                 }
                 Button("Dừng chia sẻ",role:.destructive) { sender.stop() }
             } else {
-                Button("Mở địa chỉ ghép qua HTTP") { sender.start() }
+                primary("Mở địa chỉ ghép qua Wi-Fi") { sender.start() }
             }
+            if !sender.status.isEmpty { Text(sender.status).font(.callout) }
             Button("Quay lại") { step = 1 }
-            }
+        }
+    }
+
+    private var appearance: some View {
+        Section("Kiểu phụ đề trên TV") {
             VStack(spacing:6) {
                 Text("Lucia: Đi thôi, sắp trễ rồi!")
                     .font(handwriting ? .custom("SnellRoundhand",size:min(24,max(12,15*tvScale))) : .system(size:min(24,max(12,15*tvScale)),weight:bold ? .bold : .regular))
@@ -484,7 +561,6 @@ import Darwin
             }
             Text("Cỡ chữ trên TV · \(Int((tvScale * 100).rounded()))%")
             Slider(value:$tvScale,in:0.5...2.0,step:0.05)
-            if !sender.status.isEmpty { Text(sender.status).font(.callout) }
             Text("Giữ ứng dụng mở khi chơi. Khi đã ghép, TV nhận phụ đề game và video web. Trình duyệt TV không tự hiển thị đè lên nguồn HDMI.")
                 .font(.footnote).foregroundStyle(.secondary)
         }

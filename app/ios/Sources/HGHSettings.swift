@@ -130,6 +130,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     @State private var adding = false
     @State private var newName = ""
     @State private var installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
+    @AppStorage("hgh.voice.lastAI") private var lastAI = 1
     @State private var style = "natural"
     @State private var customInstruction = ""
     @State private var timbres = [String:CharacterTimbre]()
@@ -141,7 +142,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     @State private var previewing = false
     @State private var downloadingModel = false
     @State private var modelProgress = ""
-    private let gold = Color(red:1,green:0.79,blue:0.42)
+    private let gold = Color(red:1,green:0.84,blue:0.56)
     private var saved: [String] { ["default"] + (UserDefaults.standard.stringArray(forKey:"hgh.profiles") ?? []) }
 
     var body: some View {
@@ -157,7 +158,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 NavigationStack {
                     screen(page)
                         .navigationTitle(page.rawValue)
-                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationBarTitleDisplayMode(page == .hub || page == .tv ? .large : .inline)
                         .toolbar { Button("Xong") { dismiss() } }
                         .navigationDestination(for:SettingsPage.self) { item in
                             screen(item).navigationTitle(item.rawValue).navigationBarTitleDisplayMode(.inline)
@@ -166,6 +167,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             }
         }
         .preferredColorScheme(.dark).tint(gold)
+        .presentationDragIndicator(.visible)
         .onAppear { loadProfile() }
         .onChange(of: live.game) { id in
             GameProfiles.save(id)
@@ -188,25 +190,29 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     HStack(spacing:12) {
                         Image("HGHMark").resizable().scaledToFill().frame(width:40,height:40)
                             .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
-                            .overlay(RoundedRectangle(cornerRadius:10,style:.continuous).stroke(Color(red:0.85,green:0.71,blue:0.46).opacity(0.38),lineWidth:0.8))
+                            .overlay(RoundedRectangle(cornerRadius:10,style:.continuous).stroke(gold.opacity(0.38),lineWidth:0.8))
                         VStack(alignment:.leading,spacing:2) {
-                            Text("HGH Translator").foregroundStyle(Color(red:0.85,green:0.71,blue:0.46)).font(.subheadline.weight(.semibold))
+                            Text("HGH Translator").foregroundStyle(gold).font(.subheadline.weight(.semibold))
                             Text(GameProfiles.title(live.game)).font(.caption).foregroundStyle(.secondary)
                         }
-                    }.listRowBackground(Color(red:0.078,green:0.078,blue:0.098))
+                    }.listRowBackground(Color.clear)
                 }
-                switch item {
-                case .hub: hub
-                case .translation: translation
-                case .voice: voices
-                case .captions: captions
-                case .recognition: recognition
-                case .tv: television
-                case .profiles: profiles
-                case .catalog: EmptyView()
-                }
+                Group {
+                    switch item {
+                    case .hub: hub
+                    case .translation: translation
+                    case .voice: voices
+                    case .captions: captions
+                    case .recognition: recognition
+                    case .tv: television
+                    case .profiles: profiles
+                    case .catalog: EmptyView()
+                    }
+                }.listRowBackground(Color(red:0.175,green:0.171,blue:0.178))
             }.scrollContentBackground(.hidden)
-                .background(LinearGradient(colors:[Color(red:0.04,green:0.20,blue:0.38),Color(red:0.02,green:0.06,blue:0.15)],startPoint:.top,endPoint:.bottom))
+                .environment(\.defaultMinListRowHeight, 49)
+                .textCase(nil)
+                .background(LinearGradient(colors:[Color(red:0.17,green:0.16,blue:0.16),Color(white:0.06)],startPoint:.top,endPoint:.bottom))
                 .scrollDismissesKeyboard(.immediately)
         }
     }
@@ -265,7 +271,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     Label("Groq · Siêu tốc",systemImage:"bolt.fill").tag("groq")
                 }.pickerStyle(.inline).labelsHidden()
                 Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
-                if engine != "local" { Stepper("Câu trước gửi kèm · \(context)",value:$context,in:0...10) }
             }
             if engine == "groq" {
                 PersonalGeminiSettings(configured:$live.groqKey, groq:true)
@@ -274,20 +279,38 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             } else if engine == "gemini" {
                 PersonalGeminiSettings(configured:$live.personalKey)
             }
+            if engine != "local" {
+                Section {
+                    Stepper(value:$context,in:0...10) {
+                        HStack {
+                            Text("Câu trước gửi kèm")
+                            Spacer()
+                            Text("\(context)").foregroundStyle(gold).monospacedDigit()
+                        }
+                    }
+                } footer: {
+                    Text("AI dùng các câu trước để giữ mạch chuyện và cách xưng hô. Chọn 0 để chỉ gửi câu hiện tại.")
+                }
+            }
             row(.profiles,"gamecontroller",GameProfiles.title(game))
         }
     }
     private var captions: some View {
         Group {
             Section {
-                Text("Âm lượng giọng đọc · \(Int((volume*100).rounded()))%")
-                Slider(value:$volume,in:0...2,step:0.05)
-                Text("Vị trí phụ đề")
+                voiceSlider("Âm lượng giọng đọc",value:$volume,range:0...2,step:0.05,
+                            left:"speaker.fill",right:"speaker.wave.3.fill",reading:String(format:"%.0f%%",volume*100))
+            }
+            Section {
+                Label("Vị trí phụ đề",systemImage:"display").font(.headline)
                 Picker("Vị trí",selection:$position) {
                     Text("Trên").tag(0)
                     Text("Giữa").tag(1)
                     Text("Dưới").tag(2)
                 }.pickerStyle(.segmented)
+            }
+            Section {
+                Label("Thời gian hiện phụ đề",systemImage:"timer").font(.headline)
                 Picker("Thời gian",selection:$fixed) {
                     Text("Theo phụ đề game").tag(false)
                     Text("Cố định").tag(true)
@@ -340,7 +363,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                             live.game = id
                         }
                     }
-                NavigationLink("Chọn trong Kho game",value:SettingsPage.catalog)
+                NavigationLink(value:SettingsPage.catalog) {
+                    Label("Chọn trong Kho game",systemImage:"square.grid.2x2")
+                        .font(.headline).foregroundStyle(.black)
+                        .frame(maxWidth:.infinity,minHeight:42).background(.white,in:Capsule())
+                }
                 if live.game != "default" {
                     Button("Xóa hồ sơ này",role:.destructive) {
                         let id = live.game
@@ -428,54 +455,90 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             }
         }
     }
+    private func reloadVoices() {
+        installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
+        if !installed.contains(where:{ $0.identifier == localVoice }) { localVoice = "" }
+    }
+
+    private var voiceSource: some View {
+        Section {
+            HStack(spacing:14) {
+                Image(systemName:"headphones").font(.largeTitle).foregroundStyle(gold)
+                Text("Dùng chung giọng đọc cho phụ đề và thuyết minh.").foregroundStyle(.secondary)
+            }.padding(.vertical,6).listRowBackground(Color.clear)
+            Picker("Nguồn giọng",selection:Binding(get:{voice > 0},set:{ ai in
+                if voice > 0 { lastAI = voice }
+                voice = ai ? min(max(1,lastAI),live.names.count-1) : 0
+                preview.stopSpeaking(at:.immediate)
+                player?.stop()
+                prompt = ""
+            })) {
+                Text("Giọng cơ bản").tag(false)
+                Text("Giọng AI").tag(true)
+            }.pickerStyle(.segmented).listRowBackground(Color.clear)
+            Toggle("Đọc phụ đề",isOn:$speak)
+            if voice > 0 {
+                Picker("Giọng",selection:$voice) {
+                    ForEach(1..<live.names.count,id:\.self) { i in Text(live.names[i]).tag(i) }
+                }
+            } else {
+                Picker("Giọng",selection:$localVoice) {
+                    Text("Mặc định").tag("")
+                    ForEach(installed,id:\.identifier) { item in Text(item.name).tag(item.identifier) }
+                }
+                Button("Làm mới danh sách giọng",action:reloadVoices)
+            }
+            NavigationLink {
+                Form { castEditor }.navigationTitle("Giọng theo nhân vật").navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Label("Giọng theo nhân vật",systemImage:"person.2.wave.2")
+            }
+        } footer: {
+            Text(voice > 0 ? "Cấu hình ViNeu bên dưới để nghe giọng AI." : "Tải thêm giọng tiếng Việt trong phần Trợ năng của iPhone.")
+        }
+    }
+
+    private func voiceSlider(_ label:String, value:Binding<Double>, range:ClosedRange<Double>, step:Double,
+                             left:String, right:String, reading:String) -> some View {
+        VStack(spacing:8) {
+            HStack {
+                Text(label)
+                Spacer()
+                Text(reading).monospacedDigit().foregroundStyle(.secondary)
+            }
+            HStack {
+                Image(systemName:left).foregroundStyle(.secondary)
+                Slider(value:value,in:range,step:step).accessibilityLabel(label)
+                Image(systemName:right).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical,6)
+    }
+
     private var voices: some View {
         Group {
+            voiceSource
             Section {
-                Toggle("Đọc phụ đề",isOn:$speak)
-                Picker("Loại giọng",selection:Binding(get:{voice > 0},set:{voice = $0 ? 1 : 0})) {
-                    Text("Giọng cơ bản").tag(false)
-                    Text("Giọng AI").tag(true)
-                }.pickerStyle(.segmented)
-                if voice == 0 {
-                    Picker("Giọng",selection:$localVoice) {
-                        Text("Mặc định").tag("")
-                        ForEach(installed,id:\.identifier) { option in Text(option.name).tag(option.identifier) }
-                    }
-                    Button("Làm mới danh sách giọng") {
-                        installed = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("vi") }
-                        if !installed.contains(where:{ $0.identifier == localVoice }) { localVoice = "" }
-                    }
-                } else {
-                    Picker("Giọng ViNeu",selection:$voice) {
-                        ForEach(1..<live.names.count,id:\.self) { i in Text(live.names[i]).tag(i) }
-                    }
-                }
-                if voice > 0 {
-                    Text("Bật ViNeu bên dưới để đọc bằng giọng đã chọn.").font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            Section("Giọng đọc trên iPhone") {
-                Text("iOS dùng giọng hệ thống (AVSpeechSynthesizer vi-VN) hoặc máy chủ VieNeu nếu bạn bật ở mục bên dưới. Chỉnh tốc độ, âm lượng và đọc theo cảm xúc bên dưới.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section {
-                Text(String(format:"Tốc độ đọc · %.1f×",speed))
-                Slider(value:$speed,in:0.8...2,step:0.1)
-                Text("Âm lượng giọng đọc · \(Int((volume*100).rounded()))%")
-                Slider(value:$volume,in:0...2,step:0.05)
+                voiceSlider("Tốc độ đọc",value:$speed,range:0.8...2,step:0.1,
+                            left:"tortoise.fill",right:"hare.fill",reading:String(format:"%.1f×",speed))
+                voiceSlider("Âm lượng giọng đọc",value:$volume,range:0...2,step:0.05,
+                            left:"speaker.fill",right:"speaker.wave.3.fill",reading:String(format:"%.0f%%",volume*100))
                 Toggle("Tự đọc nhanh khi câu dồn lại",isOn:$accelerate)
                 Toggle("Bỏ câu cũ, đọc câu mới ngay",isOn:$interruptSpeech)
-                if !interruptSpeech { Text("Đọc hết câu hiện tại, giữ tối đa hai câu chờ mới nhất.").font(.footnote).foregroundStyle(.secondary) }
-                Toggle("Đọc theo cảm xúc nhân vật (tự nhận diện)",isOn:$emotion)
-                if emotion { Text("Tự phát hiện vui, buồn, tức giận, sợ hãi, ngạc nhiên, thì thầm, hét lớn để chỉnh cao độ, tốc độ, âm lượng; nếu dùng VieNeu sẽ gửi kèm gợi ý cảm xúc.").font(.footnote).foregroundStyle(.secondary) }
-                if volume > 1 { Text("Mức 101–200% khuếch đại WAV trực tiếp khi phát VieNeu (tối đa +6 dB). Giọng hệ thống giới hạn ở 100% của iOS.").font(.footnote).foregroundStyle(.secondary) }
+                Toggle("Đọc theo cảm xúc",isOn:$emotion)
+            } footer: {
+                VStack(alignment:.leading,spacing:5) {
+                    if !interruptSpeech { Text("Đọc hết câu hiện tại rồi giữ tối đa hai câu chờ mới nhất.") }
+                    if emotion { Text("Tự nhận diện cảm xúc để chỉnh cao độ, tốc độ và âm lượng. ViNeu cũng nhận gợi ý cảm xúc khi được bật.") }
+                    if volume > 1 { Text("Trên 100% chỉ khuếch đại âm thanh ViNeu, tối đa +6 dB.") }
+                }
             }
             Section {
-                Button(previewing ? "Đang chuẩn bị…" : "Nghe thử") { Task { await audition() } }.disabled(previewing)
+                Button { Task { await audition() } } label: {
+                    Label(previewing ? "Đang chuẩn bị…" : "Nghe thử",systemImage:"play.circle.fill")
+                }.disabled(previewing)
                 if !prompt.isEmpty { Text(prompt).font(.footnote).foregroundStyle(.secondary) }
             }
             if voice > 0 { DirectVoiceFields() }
-            castEditor
         }
     }
     @MainActor private func audition() async {
@@ -494,7 +557,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         previewing = true
         defer { previewing = false }
         let audio = await DirectVoice.shared.render(line,index:voice,override:nil,speed:speed,gain:volume)
-        guard previewing else { return }
+        guard previewing, voice > 0 else { return }
         audio?.volume = min(1, max(0, Float(volume)))
         if let audio, audio.play() { player = audio }
         else { prompt = "Kiểm tra URL, khóa và trạng thái ViNeu. Bản mẫu cần WAV trong 800 ms." }

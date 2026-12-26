@@ -55,9 +55,9 @@ final class TvSender {
         url="http://"+address.getAddress().getHostAddress()+":"+server.getLocalPort();
     }
 
-    private static final int TV_BG=0xff141419, TV_CARD=0xff1c1c23, TV_BORDER=0x26ffffff,
-            TV_GOLD=0xffd9b675, TV_GOLD_LIGHT=0xffe8cb93, TV_GOLD_DEEP=0xffc29b58,
-            TV_INK=0xff16120b, TV_TEXT=0xfff4f2ed, TV_SUB=0xff9b9a9f, TV_OK=0xff34c77b;
+    private static final int TV_BG=0xff252426, TV_CARD=0xff322f2e, TV_BORDER=0x49ffda98,
+            TV_GOLD=0xffffc680, TV_GOLD_LIGHT=0xffffdfa0, TV_GOLD_DEEP=0xffefa054,
+            TV_INK=0xff16120b, TV_TEXT=0xfff4f2ed, TV_SUB=0xffc4bfba, TV_OK=0xff34c77b;
 
     private static android.graphics.drawable.GradientDrawable cardBg(Activity owner,int color,int stroke,float radiusDp){
         float d=owner.getResources().getDisplayMetrics().density;

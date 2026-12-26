@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.*;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
@@ -97,11 +98,17 @@ public class Play extends Activity {
             view.setPadding(0,top,0,0);
         }
     }
+    private GradientDrawable dusk(){
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TR_BL,
+            new int[]{0xff503a2d,0xff211e21,0xff0f1016,0xff161418,0xff35251d});
+        return bg;
+    }
     final class GameScreen extends FrameLayout {
         final FrameLayout videoArea=new FrameLayout(Play.this);
         final GoldPad controls=new GoldPad(Play.this);
         final SurfaceView video=new SurfaceView(Play.this);
-        final LinearLayout toolbar=new LinearLayout(Play.this);
+        final FrameLayout toolbar=new FrameLayout(Play.this);
+        View gameHeader,quickTools,modeRow;
         final FrameLayout bubble=new FrameLayout(Play.this);
         private final android.os.Handler bubbleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
         private final Runnable collapseTask=this::collapseToolbar;
@@ -110,7 +117,7 @@ public class Play extends Activity {
         int videoWidth,videoHeight;
         GameScreen(int width,int height){
             super(Play.this);
-            setBackgroundColor(0xff090910);
+            setBackground(dusk());
             addView(videoArea);
             addView(controls,new FrameLayout.LayoutParams(-1,-1,Gravity.BOTTOM));
             videoArea.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
@@ -245,11 +252,26 @@ public class Play extends Activity {
                 }
             }
             if(toolbar.getParent()!=null)toolbar.getLayoutParams().width=Math.max(1,w-Math.round(16*density));
-            int top=tall?(int)(50*density):0;
+            // Keep the image and touch targets disjoint in portrait. The same
+            // controls move back to the header when the phone rotates.
+            int top=tall?px(quickTools==null?56:94):0;
+            int dock=tall&&quickTools!=null?px(54):0;
             int wanted=(int)Math.min(w*(double)videoHeight/videoWidth,h*.47);
-            int padHeight=tall?Math.max(0,Math.min((int)(440*density),h-top-wanted)):h;
+            int padHeight=tall?Math.max(0,Math.min((int)(440*density),h-top-dock-wanted)):h;
             if(controls.getVisibility()==GONE)padHeight=0;
-            int area=Math.max(1,tall?h-padHeight-top:h);
+            int area=Math.max(1,tall?h-padHeight-top-dock:h);
+            if(quickTools!=null){
+                int available=Math.max(1,w-px(16));
+                int leftWidth=Math.min(px(258),available/2);
+                gameHeader.getLayoutParams().width=tall?available:leftWidth;
+                LayoutParams quick=(LayoutParams)quickTools.getLayoutParams();
+                quick.gravity=Gravity.TOP|(tall?Gravity.CENTER_HORIZONTAL:Gravity.END);
+                quick.width=tall?Math.min(available,px(376)):Math.max(1,Math.min(px(320),available-leftWidth));
+                quick.topMargin=tall?top+area-px(1):0;
+                LayoutParams modes=(LayoutParams)modeRow.getLayoutParams();
+                modes.width=Math.min(available,px(348));
+                modes.gravity=Gravity.TOP|(tall?Gravity.CENTER_HORIZONTAL:Gravity.END);
+            }
             LayoutParams panel=(LayoutParams)videoArea.getLayoutParams();
             panel.height=area;panel.topMargin=top;
             controls.getLayoutParams().height=padHeight;
@@ -327,7 +349,7 @@ public class Play extends Activity {
             connectingOverlay=new LinearLayout(this);
             connectingOverlay.setOrientation(LinearLayout.VERTICAL);
             connectingOverlay.setGravity(Gravity.CENTER);
-            connectingOverlay.setBackgroundColor(0xff09090c);
+            connectingOverlay.setBackground(dusk());
             connectingOverlay.setPadding(Math.round(28*d),Math.round(28*d),Math.round(28*d),Math.round(28*d));
             ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.hghmark);
             mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -335,7 +357,7 @@ public class Play extends Activity {
             bg.setCornerRadius(16*d);bg.setColor(0xff000000);bg.setStroke(Math.max(1,Math.round(d)),0x59d9b675);
             mark.setBackground(bg);mark.setClipToOutline(true);
             connectingOverlay.addView(mark,new LinearLayout.LayoutParams(Math.round(64*d),Math.round(64*d)));
-            ProgressBar bar=new ProgressBar(this);
+            ProgressBar bar=new ProgressBar(this);bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xffffd28c));
             LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(Math.round(38*d),Math.round(38*d));
             blp.topMargin=Math.round(18*d);
             connectingOverlay.addView(bar,blp);
@@ -470,7 +492,7 @@ public class Play extends Activity {
         float d=getResources().getDisplayMetrics().density;
         modernPanel=new ScrollView(this);
         modernPanel.setFillViewport(true);
-        modernPanel.setBackgroundColor(0xff09090c);
+        modernPanel.setBackground(dusk());
         LinearLayout body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(Math.round(20*d),Math.round(18*d),Math.round(20*d),Math.round(28*d));
@@ -483,7 +505,7 @@ public class Play extends Activity {
         body.addView(back);
 
         TextView title=new TextView(this);
-        title.setText("PlayStation Remote Play");
+        title.setText("Chơi trên điện thoại");
         title.setTextColor(0xfff4f2ed);title.setTextSize(22);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         body.addView(title);
@@ -492,7 +514,7 @@ public class Play extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(Math.round(18*d),Math.round(16*d),Math.round(18*d),Math.round(16*d));
         android.graphics.drawable.GradientDrawable cardBg=new android.graphics.drawable.GradientDrawable();
-        cardBg.setColor(0xff141419);cardBg.setCornerRadius(18*d);
+        cardBg.setColor(0xee302d2c);cardBg.setCornerRadius(21*d);
         cardBg.setStroke(Math.max(1,Math.round(d*.75f)),0x26d9b675);
         card.setBackground(cardBg);
         LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
@@ -528,7 +550,7 @@ public class Play extends Activity {
         LinearLayout provCard=new LinearLayout(this);
         provCard.setOrientation(LinearLayout.VERTICAL);
         provCard.setPadding(Math.round(14*d),Math.round(12*d),Math.round(14*d),Math.round(12*d));
-        provCard.setBackground(cardBg);
+        provCard.setBackground(blue());
         LinearLayout.LayoutParams pvLp=new LinearLayout.LayoutParams(-1,-2);
         pvLp.topMargin=Math.round(12*d);
         TextView pvLbl=new TextView(this);
@@ -592,12 +614,15 @@ public class Play extends Activity {
     private void styleOption(Button b,boolean primary){
         float density=getResources().getDisplayMetrics().density;
         android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
-        shape.setCornerRadius(12*density);
-        shape.setColor(primary?0xffd9b675:0xff141419);
+        shape.setCornerRadius((primary?28:17)*density);
+        if(primary){
+            shape.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            shape.setColors(new int[]{0xffffdfa0,0xfff3a155});
+        }else shape.setColor(0xef302d2e);
         shape.setStroke(Math.max(1,Math.round(density*.75f)),primary?0x66f5e2ba:0x26ffffff);
         b.setBackground(shape);
         b.setTextColor(primary?0xff16120b:0xfff4f2ed);
-        b.setMinHeight(Math.round(48*density));
+        b.setMinHeight(Math.round((primary?52:48)*density));
         b.setPadding(Math.round(14*density),8,Math.round(14*density),8);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
         params.topMargin=Math.round(10*density);b.setLayoutParams(params);
@@ -622,14 +647,14 @@ public class Play extends Activity {
         if(connectingOverlay!=null)connectingOverlay.setVisibility(View.GONE);
         form.setVisibility(View.VISIBLE);
         wizardPage=step;fields.removeAllViews();form.scrollTo(0,0);
-        root.setBackgroundColor(0xff09090c);
+        root.setBackground(dusk());
         int pad=Math.round(20*getResources().getDisplayMetrics().density);
         fields.setPadding(pad,pad,pad,pad);
         option(step==1?"‹  Kết nối":"‹  Quay lại",()->{
             if(!pairButton.isEnabled())return;
             if(step==1)finish();else {pin.setText("");wizard(step-1);}
         });
-        guide("① Tìm máy    ② Mã nick    ③ Mã trên máy",13,0xffd9b675);
+        guide("① Tìm máy    ② Tài khoản    ③ Mã liên kết",13,0xffffd393);
         guide("Bước "+step+" · "+new String[]{"","Tìm máy chơi game","Tài khoản PSN","Mã trên máy"}[step],20,0xfff4f2ed);
         status.setText("");
         if(step==1){
@@ -862,7 +887,7 @@ public class Play extends Activity {
     private int px(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private android.graphics.drawable.GradientDrawable blue(){
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xf2141419);bg.setCornerRadius(px(14));bg.setStroke(Math.max(1,px(1)/2),0x26ffffff);return bg;
+        bg.setColor(0xe82b292a);bg.setCornerRadius(px(21));bg.setStroke(Math.max(1,px(1)/2),0x66d6b98b);return bg;
     }
     private TextView tool(String title,View.OnClickListener click){
         TextView v=new TextView(this);v.setGravity(Gravity.CENTER);v.setText(title);v.setTextColor(0xffd9b675);
@@ -1230,7 +1255,9 @@ public class Play extends Activity {
         currentPicker=picker;
         portrait.setChecked(true);
         form.setVisibility(View.GONE);if(modernPanel!=null)modernPanel.setVisibility(View.GONE);root.setBackgroundColor(0xff09090c);
+        root.setBackground(dusk());
         translationBar=new LinearLayout(this);translationBar.setOrientation(LinearLayout.VERTICAL);
+        translationBar.setPadding(px(10),px(5),px(10),px(4));
         root.addView(translationBar);
         LinearLayout top=new LinearLayout(this);top.setBackground(blue());top.setGravity(Gravity.CENTER_VERTICAL);
         translationBar.addView(top,-1,px(50));
@@ -1255,11 +1282,15 @@ public class Play extends Activity {
         iconBg.setCornerRadius(px(14));iconBg.setColor(0xff000000);iconBg.setStroke(Math.max(1,px(1)/2),0x59d9b675);
         icon.setBackground(iconBg);icon.setClipToOutline(true);
         connectionCard.addView(icon,px(64),px(64));
-        connecting=new ProgressBar(this);connectionCard.addView(connecting,px(36),px(36));
+        connecting=new ProgressBar(this);
+        connecting.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xffffcd82));
+        connectionCard.addView(connecting,px(36),px(36));
+        status.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        status.setPadding(0,px(8),0,px(8));
         fields.removeView(status);status.setGravity(Gravity.CENTER);connectionCard.addView(status,-1,-2);
         TextView retry=tool("Thử lại",v->{if(!playing&&start.isEnabled())start.performClick();});
         connectionCard.addView(retry,-1,-2);
-        TextView hint=new TextView(this);hint.setTextColor(0xff9b9a9f);
+        TextView hint=new TextView(this);hint.setTextColor(0xffcec8c1);hint.setGravity(Gravity.CENTER);
         hint.setText("Kiểm tra máy đã bật Remote Play, cùng mạng Wi-Fi và đúng địa chỉ IP.");
         connectionCard.addView(hint);
         connectionCard.addView(tool("Đổi máy hoặc ghép nối",v->{
@@ -1278,7 +1309,11 @@ public class Play extends Activity {
         });
         status.setText("Chọn máy đã ghép để dịch.");
         TextView waiting=tool("Đang đợi câu thoại…",v->SettingsPanel.show(this,"captions"));
-        waiting.setTag("waitingLine");translationBar.addView(waiting,-1,-2);
+        waiting.setTag("waitingLine");
+        GradientDrawable bubble=blue();bubble.setColor(0xe308080c);waiting.setBackground(bubble);
+        waiting.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);waiting.setTextSize(17);waiting.setTextColor(0xfff8eee3);
+        LinearLayout.LayoutParams waitLp=new LinearLayout.LayoutParams(-1,-2);
+        waitLp.bottomMargin=px(8);translationBar.addView(waiting,waitLp);
         LinearLayout tools=new LinearLayout(this);tools.setBackground(blue());tools.setBaselineAligned(false);
         translationBar.addView(tools,-1,px(64));
         addTool(tools,"⌗\nKhung",this::frameMenu);
@@ -1331,12 +1366,10 @@ public class Play extends Activity {
         final float d=getResources().getDisplayMetrics().density;
         final int btnSz=Math.round(38*d);
         final int gap=Math.round(6*d);
-        LinearLayout toolbar=screen.toolbar;
+        FrameLayout toolbar=screen.toolbar;
         toolbar.removeAllViews();
-        toolbar.setOrientation(LinearLayout.VERTICAL);
-        toolbar.setBaselineAligned(false);
         toolbar.setBackgroundColor(0x00000000);
-        toolbar.setPadding(Math.round(6*d),Math.round(4*d),Math.round(6*d),0);
+        toolbar.setPadding(0,0,0,0);
 
         final android.graphics.drawable.GradientDrawable darkPill=new android.graphics.drawable.GradientDrawable();
         darkPill.setColor(0xcc141419);darkPill.setCornerRadius(20*d);
@@ -1359,12 +1392,12 @@ public class Play extends Activity {
         topRow.addView(exitBtn,circleLp(btnSz,0,gap));
 
         final TextView padBtn=glassCircle("🎮",controls.getVisibility()==View.VISIBLE,btnSz,d);
-        padBtn.setContentDescription("Ẩn nút");
+        padBtn.setContentDescription(controls.getVisibility()==View.VISIBLE?"Ẩn nút":"Hiện nút");
         padBtn.setOnClickListener(v->{
             boolean hide=controls.getVisibility()==View.VISIBLE;
             controls.setVisibility(hide?View.GONE:View.VISIBLE);
             if(hide)controls.reset();
-            styleGlassCircle(padBtn,!hide,d);
+            padBtn.setContentDescription(hide?"Hiện nút":"Ẩn nút");styleGlassCircle(padBtn,!hide,d);
         });
         topRow.addView(padBtn,circleLp(btnSz,0,gap));
 
@@ -1384,20 +1417,21 @@ public class Play extends Activity {
             if(currentPicker!=null)chooseLiveGame();
             else SettingsPanel.show(this,"profiles");
         });
-        LinearLayout.LayoutParams gpLp=new LinearLayout.LayoutParams(-2,btnSz);
+        LinearLayout.LayoutParams gpLp=new LinearLayout.LayoutParams(0,btnSz,1f);
         gpLp.rightMargin=gap;
         gamePill.setMaxWidth(Math.round(160*d));
         topRow.addView(gamePill,gpLp);
 
-        View spacer=new View(this);
-        topRow.addView(spacer,new LinearLayout.LayoutParams(0,1,1f));
+
 
         // Right cluster inside a clean HorizontalScrollView so narrow portrait never clips
         android.widget.HorizontalScrollView rightScroll=new android.widget.HorizontalScrollView(this);
         rightScroll.setHorizontalScrollBarEnabled(false);
+        rightScroll.setFillViewport(true);
+        rightScroll.setBackground(blue());
         LinearLayout rightRow=new LinearLayout(this);
         rightRow.setOrientation(LinearLayout.HORIZONTAL);
-        rightRow.setGravity(Gravity.CENTER_VERTICAL);
+        rightRow.setGravity(Gravity.CENTER);
         rightScroll.addView(rightRow);
 
         TextView ocrBtn=glassCircle("▣",false,btnSz,d);
@@ -1451,15 +1485,18 @@ public class Play extends Activity {
         moreBtn.setOnClickListener(v->playTools(v,controls));
         rightRow.addView(moreBtn,circleLp(btnSz,0,0));
 
-        topRow.addView(rightScroll,new LinearLayout.LayoutParams(-2,btnSz));
-        toolbar.addView(topRow,new LinearLayout.LayoutParams(-1,-2));
+        screen.gameHeader=topRow;
+        screen.quickTools=rightScroll;
+        toolbar.addView(topRow,new FrameLayout.LayoutParams(-1,px(44),Gravity.START|Gravity.TOP));
+        toolbar.addView(rightScroll,new FrameLayout.LayoutParams(-1,px(44),Gravity.END|Gravity.TOP));
 
         // Second row on the right: "Dịch hết chữ: TẮT/BẬT" + "⚡ Dịch menu: BẬT/TẮT" (default ON)
         LinearLayout subRow=new LinearLayout(this);
         subRow.setOrientation(LinearLayout.HORIZONTAL);
         subRow.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);
-        subLp.topMargin=Math.round(6*d);
+        screen.modeRow=subRow;
+        FrameLayout.LayoutParams subLp=new FrameLayout.LayoutParams(-1,-2);
+        subLp.topMargin=px(49);
 
         final android.content.SharedPreferences tPrefs=SettingsPanel.prefs(this);
         final boolean[] menuOn={tPrefs.getBoolean("autoMenuOn",true)};
@@ -1468,12 +1505,13 @@ public class Play extends Activity {
         final TextView allTextBtn=new TextView(this);
         final TextView menuBtn=new TextView(this);
         Runnable syncModePills=()->{
-            allTextBtn.setText(allTextOn[0]?"≡  Dịch hết chữ: BẬT":"≡  Dịch hết chữ: TẮT");
+            allTextBtn.setText("Dịch hết chữ");
+            allTextBtn.setSelected(allTextOn[0]);
             allTextBtn.setTextColor(allTextOn[0]?0xff16120b:0xfff4f2ed);
             allTextBtn.setTypeface(allTextOn[0]?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
             if(allTextOn[0]){
                 android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xfff5e0b0,0xffd9b675});
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffffe2a7,0xffffb260});
                 bg.setCornerRadius(18*d);bg.setStroke(Math.max(1,Math.round(d*0.9f)),0x99ffffff);
                 allTextBtn.setBackground(bg);
             }else{
@@ -1483,12 +1521,13 @@ public class Play extends Activity {
                 allTextBtn.setBackground(bg);
             }
 
-            menuBtn.setText(menuOn[0]?"⚡ Dịch menu: BẬT":"⚡ Dịch menu: TẮT");
+            menuBtn.setText("Dịch menu");
+            menuBtn.setSelected(menuOn[0]);
             menuBtn.setTextColor(menuOn[0]?0xff16120b:0xfff4f2ed);
             menuBtn.setTypeface(menuOn[0]?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
             if(menuOn[0]){
                 android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xfff5e0b0,0xffd9b675});
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xffffe2a7,0xffffb260});
                 bg.setCornerRadius(18*d);bg.setStroke(Math.max(1,Math.round(d*0.9f)),0x99ffffff);
                 menuBtn.setBackground(bg);
             }else{
@@ -1520,7 +1559,7 @@ public class Play extends Activity {
                 Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi để quét chữ",Toast.LENGTH_SHORT).show();
             }
         });
-        LinearLayout.LayoutParams allLp=new LinearLayout.LayoutParams(-2,Math.round(32*d));
+        LinearLayout.LayoutParams allLp=new LinearLayout.LayoutParams(0,px(34),1.15f);
         allLp.rightMargin=gap;
         subRow.addView(allTextBtn,allLp);
 
@@ -1545,7 +1584,11 @@ public class Play extends Activity {
                 Toast.makeText(this,"Chọn ngôn ngữ dịch trước khi chơi để dịch menu",Toast.LENGTH_SHORT).show();
             }
         });
-        subRow.addView(menuBtn,new LinearLayout.LayoutParams(-2,Math.round(32*d)));
+        subRow.addView(menuBtn,new LinearLayout.LayoutParams(0,px(34),1f));
+        for(TextView pill:new TextView[]{allTextBtn,menuBtn}){
+            pill.setPadding(px(3),0,px(3),0);
+            pill.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         allTextPill=allTextBtn;
 
         final TextView pingPill=new TextView(this);
@@ -1617,7 +1660,7 @@ public class Play extends Activity {
 
     private TextView glassCircle(String icon,boolean active,int size,float d){
         TextView v=new TextView(this);
-        v.setText(icon);v.setTextSize(icon.length()>1?11:15);
+        v.setText(icon);v.setTextSize(icon.equals("CC")||icon.equals("AA")?12:17);
         v.setGravity(Gravity.CENTER);
         v.setSingleLine(true);
         styleGlassCircle(v,active,d);

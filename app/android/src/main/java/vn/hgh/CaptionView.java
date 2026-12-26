@@ -26,6 +26,7 @@ final class CaptionView extends TextView implements SharedPreferences.OnSharedPr
         setBackgroundColor(0xb0000000);
         applyStyle();
     }
+    static int swatch(int i){return COLORS[i];}
     static int index(SharedPreferences prefs,String key,int fallback){
         int value=prefs.getInt(key,fallback);
         return value>=0&&value<COLORS.length?value:fallback;

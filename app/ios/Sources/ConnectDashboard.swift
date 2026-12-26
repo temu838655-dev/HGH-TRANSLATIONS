@@ -22,7 +22,7 @@ struct ConnectDashboard: View {
     @State private var startAfterSheet = false
     @State private var phoneNow = false
     @State private var play = false
-    @State private var advanced = true
+    @State private var advanced = false
     @AppStorage("hgh.connect.wan") private var wan = ""
     @AppStorage("hgh.connect.vpn") private var vpn = ""
     @State private var translateNow = false
@@ -38,9 +38,9 @@ struct ConnectDashboard: View {
     @State private var scanBusy = false
     @State private var scanMessage = ""
 
-    private let gold = Color(red: 0.85, green: 0.71, blue: 0.46)
-    private let goldLight = Color(red: 0.95, green: 0.87, blue: 0.71)
-    private let goldDeep = Color(red: 0.66, green: 0.51, blue: 0.25)
+    private let gold = Color(red: 1, green: 0.776, blue: 0.50)
+    private let goldLight = Color(red: 1, green: 0.875, blue: 0.627)
+    private let goldDeep = Color(red: 0.94, green: 0.63, blue: 0.33)
     private let ink = Color(red: 0.082, green: 0.063, blue: 0.031)
     private let obsidian = Color(red: 0.024, green: 0.024, blue: 0.035)
     private var goldFill: LinearGradient {
@@ -55,15 +55,15 @@ struct ConnectDashboard: View {
         return ZStack(alignment: .top) {
             shape.fill(LinearGradient(
                 colors: lit
-                    ? [Color(red: 0.11, green: 0.11, blue: 0.145).opacity(0.88), Color(red: 0.072, green: 0.072, blue: 0.095).opacity(0.86), Color(red: 0.045, green: 0.045, blue: 0.065).opacity(0.90)]
-                    : [Color(red: 0.092, green: 0.092, blue: 0.122).opacity(0.85), Color(red: 0.062, green: 0.062, blue: 0.084).opacity(0.83), Color(red: 0.042, green: 0.042, blue: 0.060).opacity(0.88)],
+                    ? [Color(red: 0.22, green: 0.19, blue: 0.18).opacity(0.88), Color(red: 0.14, green: 0.13, blue: 0.145).opacity(0.86), Color(red: 0.1, green: 0.097, blue: 0.11).opacity(0.90)]
+                    : [Color(red: 0.19, green: 0.18, blue: 0.175).opacity(0.85), Color(red: 0.135, green: 0.13, blue: 0.145).opacity(0.83), Color(red: 0.094, green: 0.094, blue: 0.106).opacity(0.88)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
             shape.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.09 : 0.06), .clear], startPoint: .top, endPoint: .center))
         }
         .overlay(shape.strokeBorder(LinearGradient(
             colors: lit
-                ? [goldLight.opacity(0.38), Color.white.opacity(0.12), .clear, gold.opacity(0.24)]
-                : [goldLight.opacity(0.26), Color.white.opacity(0.08), .clear, gold.opacity(0.15)],
+                ? [goldLight.opacity(0.76), Color.white.opacity(0.26), .clear, gold.opacity(0.24)]
+                : [goldLight.opacity(0.52), Color.white.opacity(0.16), .clear, gold.opacity(0.15)],
             startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9))
         .shadow(color: .black.opacity(lit ? 0.55 : 0.40), radius: lit ? 16 : 9, x: 0, y: lit ? 8 : 5)
     }
@@ -360,6 +360,10 @@ struct ConnectDashboard: View {
                     Text("\(resLabel) · mạng \(netLabel)").font(.caption).foregroundStyle(.white.opacity(0.62))
                 }.padding(13).background { glassSurface(14, lit: true) }
             }
+        }
+    }
+
+    private var playAction: some View {
             Button {
                 startAfterSheet = true
                 panel = nil
@@ -376,7 +380,6 @@ struct ConnectDashboard: View {
                     .overlay(Capsule().strokeBorder(goldRim,lineWidth:1))
                     .shadow(color:gold.opacity(0.36),radius:14,x:0,y:7)
             }.buttonStyle(.plain)
-        }
     }
 
     var body: some View {
@@ -524,7 +527,12 @@ struct ConnectDashboard: View {
                     }
                 case .phone:
                     NavigationStack {
-                        ScrollView { phoneSheet.padding(18) }.background(Color(white:0.075))
+                        ScrollView { phoneSheet.padding(18) }
+                            .safeAreaInset(edge: .bottom) {
+                                playAction.padding(.horizontal,18).padding(.vertical,10)
+                                    .background(.ultraThinMaterial)
+                            }
+                            .background(LinearGradient(colors:[Color(white:0.155), Color(white:0.064)],startPoint:.top,endPoint:.bottom))
                     }
                 }
             }.presentationDetents([.large])

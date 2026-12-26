@@ -28,7 +28,7 @@ struct CaptionPresets: View {
         ("Tương phản cao",0xffe04a,0x000000,4,true,false)
     ]
     var body: some View {
-        Menu("Đổi kiểu khác (17)") {
+        Menu {
             ForEach(Self.styles.indices,id:\.self) { index in
                 Button(Self.styles[index].0) {
                     let (_,fill,edge,stroke,bold,handwriting) = Self.styles[index]
@@ -41,6 +41,11 @@ struct CaptionPresets: View {
                     d.set(handwriting,forKey:prefix+"handwriting")
                 }
             }
+        } label: {
+            Label("Đổi kiểu khác (17)",systemImage:"paintpalette.fill")
+                .font(.headline).foregroundStyle(.black)
+                .frame(maxWidth:.infinity,minHeight:44)
+                .background(LinearGradient(colors:[Color(red:1,green:0.85,blue:0.57),Color(red:1,green:0.64,blue:0.31)],startPoint:.leading,endPoint:.trailing),in:Capsule())
         }
     }
 }
@@ -64,6 +69,29 @@ struct CaptionStyleControls: View {
         })
     }
 
+    private func swatches(_ name:String, value:Binding<Int>) -> some View {
+        let colors = [0xffffff,0xffe04a,0xff9948,0x80d4ff,0x74ffcb,0x000000]
+        let labels = ["Trắng","Vàng","Cam","Xanh da trời","Xanh ngọc","Đen"]
+        return VStack(spacing:6) {
+            ColorPicker(name,selection:color(value),supportsOpacity:false)
+            HStack(spacing:0) {
+                ForEach(colors.indices,id:\.self) { index in
+                    Button {
+                        value.wrappedValue = colors[index]
+                    } label: {
+                        Circle().fill(Color(uiColor(colors[index])))
+                            .frame(width:29,height:29)
+                            .padding(3)
+                            .overlay(Circle().stroke(Color(red:1,green:0.84,blue:0.56),lineWidth:value.wrappedValue == colors[index] ? 2 : 0))
+                            .frame(maxWidth:.infinity,minHeight:44)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(name+" · "+labels[index])
+                        .accessibilityAddTraits(value.wrappedValue == colors[index] ? .isSelected : [])
+                }
+            }
+        }.padding(.vertical,6)
+    }
+
     var body: some View {
         Section("Kiểu phụ đề") {
             CaptionText(line:"Theo tôi, đi lối này!", scale:scale)
@@ -77,10 +105,10 @@ struct CaptionStyleControls: View {
                 Text("Viết tay").tag(true)
             }.pickerStyle(.segmented)
             Toggle("Chữ đậm",isOn:$bold)
-            ColorPicker("Màu nền",selection:color($bg),supportsOpacity:false)
+            swatches("Màu nền",value:$bg)
             Text("Độ đậm nền · \(Int((opacity*100).rounded()))%")
             Slider(value:$opacity,in:0...1,step:0.05)
-            ColorPicker("Màu chữ",selection:color($fill),supportsOpacity:false)
+            swatches("Màu chữ",value:$fill)
             ColorPicker("Màu viền",selection:color($edge),supportsOpacity:false)
             Text(String(format:"Độ dày viền · %.1f pt",stroke))
             Slider(value:$stroke,in:0...4,step:0.5)

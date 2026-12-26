@@ -578,7 +578,7 @@ struct PersonalGeminiSettings: View {
             }
             ForEach(keys) { item in row(item) }
             if !keys.isEmpty {
-                Button(checking ? "Đang kiểm tra khóa…" : "Kiểm tra khóa \(provider) (còn dùng được không?)") {
+                Button(checking ? "Đang kiểm tra khóa…" : "Kiểm tra các khóa") {
                     checking = true
                     status = "Đang kiểm tra kết nối \(provider)…"
                     Task {
@@ -588,8 +588,16 @@ struct PersonalGeminiSettings: View {
                         refresh()
                     }
                 }.disabled(checking)
-                Text("Model · " + PersonalGemini.selectedModel(openAI:openAI, groq:groq))
-                Button(checking ? "Đang kiểm tra…" : "Kiểm tra khóa và chọn model "+provider) {
+                if models.isEmpty {
+                    HStack {
+                        Text("Model")
+                        Spacer()
+                        Text(PersonalGemini.selectedModel(openAI:openAI, groq:groq))
+                            .foregroundStyle(Color(red:1,green:0.84,blue:0.56))
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                Button(checking ? "Đang kiểm tra…" : "Tải danh sách model "+provider) {
                     checking = true
                     models = []
                     Task {
