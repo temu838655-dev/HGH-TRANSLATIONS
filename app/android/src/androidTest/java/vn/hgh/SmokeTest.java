@@ -71,8 +71,9 @@ public class SmokeTest {
     }
  }
  @Test public void translationToolsWithoutPairedHost(){
-    start.getScenario().onActivity(home->home.startActivity(new android.content.Intent(home,Play.class)
-        .putExtra("translate",true).putExtra("host","")));
+    android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+    try(androidx.test.core.app.ActivityScenario<Play> play=androidx.test.core.app.ActivityScenario.launch(
+            new android.content.Intent(context,Play.class).putExtra("translate",true).putExtra("host",""))){
     for(String title:new String[]{"Khung","Chữ","TV","Giọng","Tắt màn","Cài đặt"})
         onView(withText(endsWith("\n"+title))).check(matches(isDisplayed()));
     onView(withText(endsWith("\nKhung"))).perform(click());
@@ -83,6 +84,7 @@ public class SmokeTest {
     onView(withContentDescription("Chạm để bật màn hình")).perform(click());
     onView(withText(endsWith("\nChữ"))).perform(click());
     onView(withText("Vị trí phụ đề trên điện thoại")).check(matches(isDisplayed()));
+    }
  }
  @Test public void startToPairingWizard(){
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
@@ -154,6 +156,7 @@ public class SmokeTest {
  @Test public void phoneSetupKeepsPlayVisible() throws Exception {
     onView(withText("HGH Translator")).check(matches(isDisplayed()));
     captureScreen("HGH-home.png");
+    onView(withContentDescription("Chạm để các bạn đồng hành nhảy lên")).perform(click());
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
     onView(withText("Chơi trên điện thoại")).perform(scrollTo(),click());
     onView(withText("Bạn chơi ở đâu?")).check(matches(isDisplayed()));

@@ -59,12 +59,22 @@ final class CatalogCover extends FrameLayout {
         // Soft ambient top sheen + subtle bottom vignette + hairline gold glass border
         sheen=new View(context);
         GradientDrawable glass=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x22ffffff,0x00000000,0x00000000,0x4409080c});
-        glass.setCornerRadius(16*d);
+                new int[]{0x30ffffff,0x00ffffff,0x00000000,0x4409080c});
+        glass.setCornerRadius(10*d);
         glass.setStroke(Math.max(1,Math.round(0.9f*d)),0x38f2d8a2);
         sheen.setBackground(glass);
         addView(sheen,new LayoutParams(-1,-1));
 
+        // A narrow reflective spine keeps the original cover legible.
+        View spine=new View(context);
+        spine.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0x95050815,0xc2a0c5f8,0x95090914,0x33ffffff,0x00ffffff}));
+        addView(spine,new LayoutParams(Math.round(9*d),-1,Gravity.START));
+        setOutlineProvider(new android.view.ViewOutlineProvider(){
+            @Override public void getOutline(View v,android.graphics.Outline o){
+                o.setRoundRect(0,0,v.getWidth(),v.getHeight(),10*d);
+            }
+        });
         setClipToOutline(true);
         setElevation(6*d);
     }
@@ -80,7 +90,7 @@ final class CatalogCover extends FrameLayout {
         int[] pair=palettes[Math.floorMod(title.hashCode(),palettes.length)];
         GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,pair);
         float density=getResources().getDisplayMetrics().density;
-        background.setCornerRadius(16*density);
+        background.setCornerRadius(10*density);
         setBackground(background);
         StringBuilder letters=new StringBuilder();
         for(String word:title.split("\\s+")){

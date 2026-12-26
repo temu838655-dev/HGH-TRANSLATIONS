@@ -268,7 +268,7 @@ public class Main extends Activity {
         interact(guide,v->before());
         add(shortcuts,guide,44,44,0,0);
         add(shortcuts,gear,44,44,8,0);
-        add(shortcuts,new Mascots(this),100,44,10,0);
+        add(shortcuts,new Mascots(this),Math.min(176,Math.max(100,(int)(content/getResources().getDisplayMetrics().density)-140)),54,10,0);
         add(page,shortcuts,-1,-2,0,10);
         header.setPadding(0,0,content/4,0);
 
@@ -584,20 +584,28 @@ public class Main extends Activity {
  }
  private static final class Mascots extends View {
   private final Drawable[] icons;
+  private long jumped;
   Mascots(android.content.Context context){
    super(context);
-   icons=new Drawable[]{context.getDrawable(R.drawable.gem_star),context.getDrawable(R.drawable.gem_cat),context.getDrawable(R.drawable.gem_octo)};
-   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+   icons=new Drawable[]{context.getDrawable(R.drawable.pal0),context.getDrawable(R.drawable.pal1),
+       context.getDrawable(R.drawable.pal2),context.getDrawable(R.drawable.pal3)};
+   setContentDescription("Chạm để các bạn đồng hành nhảy lên");
+   setOnClickListener(v->{jumped=android.os.SystemClock.uptimeMillis();invalidate();});
   }
   @Override protected void onDraw(Canvas c){
    boolean moving=android.animation.ValueAnimator.areAnimatorsEnabled()&&isShown()&&hasWindowFocus();
-   double time=moving?android.os.SystemClock.uptimeMillis()/500.0:0;
-   int step=getWidth()/3,half=step/2-1;
+   long now=android.os.SystemClock.uptimeMillis();
+   float step=getWidth()/4f;
+   int half=(int)Math.min(step*.46f,getHeight()*.37f);
    for(int i=0;i<icons.length;i++){
-    float wave=moving?(float)Math.sin(time+i*1.7):0;
+    double phase=now/440.0+i*1.55;
+    float wave=moving?(float)Math.sin(phase):0;
+    float t=(now-jumped-i*85)/460f;
+    float hop=moving&&jumped!=0&&t>0&&t<1?(float)Math.sin(Math.PI*t):0;
     c.save();
-    c.translate(step*(i+0.5f),getHeight()*(0.5f+wave*0.07f));
-    c.rotate(7*wave);
+    c.translate(step*(i+.5f),getHeight()*(.54f+wave*.058f-hop*.14f));
+    c.rotate(7*wave+hop*(i%2==0?13:-13));
+    c.scale(1+.065f*hop,1-.04f*wave);
     icons[i].setBounds(-half,-half,half,half);
     icons[i].draw(c);
     c.restore();

@@ -64,18 +64,28 @@ struct DarkMetal: ViewModifier {
 private struct MascotRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
+    @State private var jump = Date.distantPast
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0/24, paused: reduced || phase != .active)) { tick in
-            HStack(spacing:4) {
-                ForEach(0..<3,id:\.self) { index in
-                    let t = reduced ? 0 : tick.date.timeIntervalSinceReferenceDate * 2 + Double(index)*1.7
-                    Image(["gem_star","gem_cat","gem_octo"][index]).resizable().scaledToFit()
-                        .frame(width:32,height:32)
-                        .rotationEffect(.degrees(7*sin(t)))
-                        .offset(y:CGFloat(3*sin(t)))
-                }
+        Button { jump = Date() } label: {
+            TimelineView(.animation(minimumInterval:1.0/24,paused:reduced || phase != .active)) { tick in
+                HStack(spacing:3) {
+                    ForEach(0..<4,id:\.self) { index in
+                        sticker(index, tick.date)
+                    }
+                }.frame(height:54).contentShape(Rectangle())
             }
-        }.frame(width:104,height:42).accessibilityHidden(true).allowsHitTesting(false)
+        }.buttonStyle(.plain).accessibilityLabel("Chạm để các bạn đồng hành nhảy lên")
+    }
+
+    private func sticker(_ index:Int,_ date:Date) -> some View {
+        let wave = reduced ? 0.0 : sin(date.timeIntervalSinceReferenceDate/0.44 + Double(index)*1.55)
+        let t = (date.timeIntervalSince(jump) - Double(index)*0.085)/0.46
+        let hop = reduced || t < 0 || t > 1 ? 0.0 : sin(.pi*t)
+        return Image("pal" + String(index)).resizable().scaledToFit()
+            .frame(width:38,height:38)
+            .shadow(color:.black.opacity(0.5),radius:3,y:4)
+            .rotationEffect(.degrees(wave*7 + hop*(index%2 == 0 ? 13 : -13)))
+            .offset(y:CGFloat(wave*3-hop*8))
     }
 }
 

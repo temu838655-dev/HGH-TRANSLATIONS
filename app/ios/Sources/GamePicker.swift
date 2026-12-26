@@ -174,7 +174,19 @@ struct GamePicker: View {
             detail = game
         } label: {
             HStack(spacing:10) {
-                GameCover(id:game.id, title:game.title, width:80, cornerRadius:13)
+                GameCover(id:game.id, title:game.title, width:80, cornerRadius:10)
+                    .overlay(alignment:.leading) {
+                        LinearGradient(colors:[.black.opacity(0.7),.white.opacity(0.48),.black.opacity(0.5),.clear],startPoint:.leading,endPoint:.trailing)
+                            .frame(width:9)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius:10))
+                    .background {
+                        RoundedRectangle(cornerRadius:10)
+                            .fill(LinearGradient(colors:[.white,.indigo,.black,.gray],startPoint:.top,endPoint:.bottom))
+                            .offset(x:5,y:3)
+                    }
+                    .rotation3DEffect(.degrees(-14),axis:(x:0,y:1,z:0),perspective:0.45)
+                    .shadow(color:.black.opacity(0.65),radius:6,x:5,y:6)
                 VStack(alignment:.leading,spacing:8) {
                     Text(game.title)
                         .font(.system(size:19, weight:.semibold, design:.rounded))

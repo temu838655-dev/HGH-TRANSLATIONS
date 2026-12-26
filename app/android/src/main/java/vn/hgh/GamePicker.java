@@ -51,7 +51,7 @@ final class GamePicker {
     }
     private android.graphics.drawable.Drawable cardBg(){
         GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xe0443f42,0xe123222a,0xeb17161f});
+                new int[]{0xec514851,0xe324232c,0xef151420});
         fill.setCornerRadius(dp(20));
         fill.setStroke(Math.max(1,dp(1)),0x75e8c680);
         return new android.graphics.drawable.RippleDrawable(
@@ -361,7 +361,14 @@ final class GamePicker {
             setBackground(cardBg());
             setElevation(dp(4));
             cover=new CatalogCover(owner);
-            addView(cover,new LinearLayout.LayoutParams(dp(84),dp(116)));
+            FrameLayout box=new FrameLayout(owner);
+            box.setClipChildren(false);
+            GradientDrawable edge=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xffcddaf2,0xff334968,0xff192336,0xff536280});
+            edge.setCornerRadius(dp(10));box.setBackground(edge);
+            box.setElevation(dp(9));box.setCameraDistance(dp(820));box.setRotationY(-14f);
+            box.addView(cover,new FrameLayout.LayoutParams(dp(82),dp(114)));
+            addView(box,new LinearLayout.LayoutParams(dp(87),dp(117)));
             LinearLayout labels=column();
             labels.setPadding(dp(12),dp(2),dp(6),dp(2));
             title.setMaxLines(2);
