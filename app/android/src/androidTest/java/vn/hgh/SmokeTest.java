@@ -183,7 +183,13 @@ public class SmokeTest {
  @Test public void phoneSetupKeepsPlayVisible() throws Exception {
     onView(withText("HGH Translator")).check(matches(isDisplayed()));
     captureScreen("HGH-home.png");
-    onView(withContentDescription("Chạm để các bạn đồng hành nhảy lên")).perform(click());
+    onView(withContentDescription("Chạm để các bạn đồng hành nhảy lên")).check(doesNotExist());
+    onView(withContentDescription("Cài đặt")).check((gear,missing)->{
+        if(missing!=null)throw missing;
+        int[] position=new int[2];
+        gear.getLocationOnScreen(position);
+        org.junit.Assert.assertTrue(position[0]>gear.getRootView().getWidth()/2);
+    });
     onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
     onView(withText("Chơi trên điện thoại")).perform(scrollTo(),click());
     onView(withText("Bạn chơi ở đâu?")).check(matches(isDisplayed()));
