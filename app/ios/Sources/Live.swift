@@ -165,7 +165,7 @@ import Translation
         stableHudKey = ""; stableHudSince = 0
         voiceTask?.cancel(); voiceTask = nil; remote?.stop(); voice.stopSpeaking(at:.immediate)
         older = ""; lastTranslation = ""; previous = ""; pending = ""; text = ""
-        epoch = UUID(); analyzing = false
+        epoch = UUID(); scansInFlight = 0
     }
     private func speechRate(_ tone:EmotionTone,queued:Bool) -> Float {
         var rate = speed
@@ -256,7 +256,11 @@ import Translation
         view?.duck = remote?.isPlaying == true || voice.isSpeaking
     }
     private var last = 0.0
-    private var analyzing = false
+    // Keep OCR retries independent of the translation/session epoch. A slow
+    // Vision pass can still finish before its retry, especially on cold start.
+    private var scansInFlight = 0
+    private var scanSequence = 0
+    private var lastDeliveredScan = 0
     private var previous = ""
     private var empty = 0
     private var epoch = UUID()
@@ -295,20 +299,22 @@ import Translation
     func frame(_ image: CVPixelBuffer) {
         view?.duck = remote?.isPlaying == true || voice.isSpeaking
         let now = CACurrentMediaTime()
-        if analyzing && now - analyzingSince > 4.5 {
-            analyzing = false
-            epoch = UUID()
-        }
         let tvIdle = TvSender.shared.approved && lastNonEmptyAt > 0 && now - lastNonEmptyAt > 15.0
         let effectiveInterval = tvIdle ? max(interval, 0.65) : interval
-        guard !analyzing, now - last >= effectiveInterval else { return }
+        // At most one speculative retry. Do not queue a fresh pixel buffer
+        // every few seconds if Vision itself is blocked.
+        guard now - last >= effectiveInterval,
+              scansInFlight == 0 || (scansInFlight == 1 && now - analyzingSince > 4.5)
+        else { return }
         last = now
         let h = CVPixelBufferGetHeight(image)
         guard h > 0 else { return }
         let aspect = CGFloat(CVPixelBufferGetWidth(image)) / CGFloat(h)
         if videoAspect != aspect { videoAspect = aspect }
         guard !editingScan else { return }
-        analyzing = true
+        scansInFlight += 1
+        scanSequence += 1
+        let scanID = scanSequence
         analyzingSince = now
         let isFullOrMenu = (band == 3 || band == 4)
         let userCustom = (band == 5)
@@ -324,7 +330,7 @@ import Translation
         let quick = fast
         let code = source
         let tag = epoch
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .userInitiated).async {
             let effectiveBounds = checkBounds ? Self.detectPixelBufferBounds(image) : fallbackBounds
             let mapped = (isFullOrMenu || userCustom) ? scanBox : OcrRegion.mapRect(scanBox, intoContentBounds: effectiveBounds)
             let rect = OcrRegion.toVisionRegionOfInterest(mapped)
@@ -345,9 +351,11 @@ import Translation
             let dlg = OcrRegion.extractDialogue(blocks: blocks, probeMode: probing)
             DispatchQueue.main.async {
                 guard tag == self.epoch else { return }
+                self.scansInFlight -= 1
+                guard scanID > self.lastDeliveredScan else { return }
+                self.lastDeliveredScan = scanID
                 if checkBounds { self.contentBounds = effectiveBounds }
-                self.analyzing = false
-                if !isFullOrMenu && !userCustom && autoOn {
+                if scanID == self.scanSequence && !isFullOrMenu && !userCustom && autoOn {
                     if dlg.text.isEmpty { self.autoTracker.onEmptyFrame() }
                     else { self.autoTracker.onDialogueFound(scannedBox: scanBox, relTop: dlg.minTop, relBottom: dlg.maxBottom) }
                 }
@@ -536,7 +544,7 @@ import Translation
         view?.frameHandler = nil
         view?.duck = false
         voice.stopSpeaking(at:.immediate)
-        older = ""; lastTranslation = ""; text = ""; pending = ""; previous = ""; analyzing = false
+        older = ""; lastTranslation = ""; text = ""; pending = ""; previous = ""; scansInFlight = 0
     }
 }
 
