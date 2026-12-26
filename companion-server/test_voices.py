@@ -9,7 +9,10 @@ from unittest.mock import patch
 import providers
 
 ROOT = Path(__file__).resolve().parent.parent
-LABELS = ["Giọng hệ thống"] + [f"{region} · {name}" for region, name in providers.CATALOG]
+# Only the apps expose these external presets. They follow the local catalog
+# so previously saved voice indices still refer to the same speakers.
+EDGE_LABELS = ["Edge Neural · vi-VN-HoaiMyNeural", "Edge Neural · vi-VN-NamMinhNeural"]
+LABELS = ["Giọng hệ thống"] + [f"{region} · {name}" for region, name in providers.CATALOG] + EDGE_LABELS
 
 
 def read(*parts):
