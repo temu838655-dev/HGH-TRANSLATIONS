@@ -72,11 +72,10 @@ final class WebPanel extends LinearLayout {
         LinearLayout first=new LinearLayout(context);
         first.setGravity(Gravity.CENTER_VERTICAL);
         start=chip(context,"");
-        start.setTextSize(14);
+        start.setTextSize(18);
         start.setPadding(dp(3),0,dp(3),0);
-        start.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,TypedValue.COMPLEX_UNIT_SP);
         start.setOnClickListener(v->listener.toggle());
-        first.addView(start,new LayoutParams(0,dp(48),2));
+        first.addView(start,new LayoutParams(dp(48),dp(48)));
         modes=new Segment(context,new String[]{"Thuyết minh","Phụ đề","OCR"},listener::mode);
         LayoutParams modeParams=new LayoutParams(0,-2,5);
         modeParams.leftMargin=dp(8);
@@ -160,7 +159,7 @@ final class WebPanel extends LinearLayout {
     }
 
     void running(boolean on){
-        start.setText(on?"■  Dừng":"▶  Bắt đầu");
+        start.setText(on?"■":"▶");
         start.setContentDescription(on?"Dừng dịch":"Bắt đầu dịch");
         start.setTextColor(INK);
         start.setBackground(on?round(ERROR,18):goldButton());
@@ -243,6 +242,7 @@ final class WebPanel extends LinearLayout {
                 cell.setBackground(null);
                 cell.setPadding(Math.round(4*density),0,Math.round(4*density),0);
                 cell.setMaxLines(1);
+                cell.setHorizontallyScrolling(false);
                 cell.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,TypedValue.COMPLEX_UNIT_SP);
                 cell.setOnClickListener(v->{
                     if(index==selected)return;
@@ -250,7 +250,8 @@ final class WebPanel extends LinearLayout {
                     pick.on(index);
                 });
                 cells[i]=cell;
-                addView(cell,new LayoutParams(0,Math.round(44*density),1));
+                float weight=labels.length==3?(i==0?1.6f:i==1?1.1f:0.85f):1f;
+                addView(cell,new LayoutParams(0,Math.round(44*density),weight));
             }
         }
 
