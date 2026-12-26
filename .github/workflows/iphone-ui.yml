@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check Gemini key failover, GameDictionary and OcrRegion without network access
         run: swiftc -swift-version 5 Sources/GeminiRotation.swift Sources/OpenAIResponse.swift Sources/TVDiscovery.swift Sources/GameDictionary.swift Sources/OcrRegion.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
-      - run: brew install xcodegen
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - working-directory: ${{ github.workspace }}
         run: |
           mkdir -p app/mobile-assets

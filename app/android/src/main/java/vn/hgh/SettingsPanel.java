@@ -120,6 +120,7 @@ final class SettingsPanel {
     private void link(String label,String page){action(label+"   ›",()->show(owner,page));}
     private Switch toggle(String text,String key,boolean fallback){
         Switch row=new Switch(owner);row.setText(text);row.setTextSize(16);row.setTextColor(WHITE);row.setMinHeight(dp(48));row.setSwitchPadding(dp(10));
+        row.setThumbTintList(ColorStateList.valueOf(WHITE));
         row.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{GOLD,0xff3a3a40}));
         row.setChecked(p.getBoolean(key,fallback));row.setOnCheckedChangeListener((v,on)->p.edit().putBoolean(key,on).apply());
         group.addView(row);return row;

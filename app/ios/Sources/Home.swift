@@ -258,7 +258,7 @@ struct Home: View {
                         .tracking(-0.3)
                         .foregroundStyle(primaryText)
                         .lineLimit(1).minimumScaleFactor(0.75)
-                    Text("Tiếng Việt trong từng màn chơi").font(.caption).foregroundStyle(mutedText)
+                    Text("Hiểu từng lời thoại").font(.caption).foregroundStyle(mutedText)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 70)

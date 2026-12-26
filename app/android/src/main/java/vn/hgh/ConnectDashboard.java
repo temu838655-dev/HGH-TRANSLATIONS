@@ -101,9 +101,21 @@ public final class ConnectDashboard extends Activity {
  private void choose(LinearLayout box,String name,String description,String value){
   String selected=pref.getString("connect.location","home");
   boolean isSel=selected.equals(value);
-  TextView v=text((isSel?"●  ":"○  ")+name+"\n      "+description,14,
-    isSel?GOLD:WHITE,false);
-  v.setPadding(dp(4),dp(11),dp(4),dp(11));
+  LinearLayout v=row();
+  v.setMinimumHeight(dp(62));
+  v.setPadding(0,dp(6),0,dp(6));
+  LinearLayout labels=column();
+  add(labels,text(name,16,isSel?GOLD_LIGHT:WHITE,true),0);
+  add(labels,text(description,13,MUTED,false),3);
+  v.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+  RadioButton radio=new RadioButton(this);
+  radio.setButtonTintList(ColorStateList.valueOf(isSel?GOLD_LIGHT:MUTED));
+  radio.setChecked(isSel);
+  radio.setClickable(false);radio.setFocusable(false);
+  radio.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  v.addView(radio,new LinearLayout.LayoutParams(dp(36),dp(44)));
+  v.setSelected(isSel);
+  v.setContentDescription(name+". "+description);
   v.setOnClickListener(w->{
    if(value.equals(pref.getString("connect.location","home")))return;
    pref.edit().putString("connect.location",value).apply();
@@ -179,9 +191,9 @@ public final class ConnectDashboard extends Activity {
 
   LinearLayout location=section("Bạn chơi ở đâu?");
   choose(location,"Trong nhà","Cùng Wi-Fi với máy chơi game","home");
-  choose(location,"Ở xa, tự động","Đăng nhập PSN hoặc dùng đường truyền đã cấu hình","auto");
-  choose(location,"Ở xa, tự nhập địa chỉ","IP hoặc tên miền của nhà, cần mở cổng router","manual");
-  if(!pref.getString("connect.location","home").equals("home")){
+  choose(location,"Ở xa, tự động","Thử lần lượt các địa chỉ đã lưu","auto");
+  choose(location,"Ở xa, tự nhập địa chỉ","IP, tên miền hoặc VPN riêng","manual");
+  if(pref.getString("connect.location","home").equals("manual")){
    EditText wan=new EditText(this);wan.setHint("WAN / DDNS");wan.setSingleLine();
    wan.setText(pref.getString("connect.wan",""));add(location,wan,8);
    EditText vpn=new EditText(this);vpn.setHint("VPN riêng");vpn.setSingleLine();
@@ -258,6 +270,15 @@ public final class ConnectDashboard extends Activity {
   detailWrap.setVisibility(View.GONE);
   add(content,detailWrap,0);
   TextView play=goldButton("Chơi",()->{
+   if(!pref.getString("connect.location","home").equals("home")&&
+       pref.getString("connect.wan","").trim().isEmpty()&&pref.getString("connect.vpn","").trim().isEmpty()){
+    Toast.makeText(this,"Nhập địa chỉ kết nối từ xa trước khi chơi.",Toast.LENGTH_SHORT).show();
+    if(pref.getString("connect.location","home").equals("auto")){
+     pref.edit().putString("connect.location","manual").apply();
+     showPlaySheet();
+    }
+    return;
+   }
    if(activeDialog!=null){activeDialog.dismiss();activeDialog=null;}
    SharedPreferences ps=getSharedPreferences("ps",0);
    boolean paired=!host.isEmpty()&&(ps.contains("PS4:"+host)||ps.contains("PS5:"+host));

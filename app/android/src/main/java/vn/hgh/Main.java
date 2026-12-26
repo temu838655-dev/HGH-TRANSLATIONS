@@ -133,7 +133,12 @@ public class Main extends Activity {
         add(row,medallion(icon,primary,38),38,38,0,0);
         LinearLayout words=stack(true);
         add(row,words,0,-2,13,0);
-        add(words,label(title,17,primary?INK:TEXT,true),-1,-2,0,0);
+        TextView heading=label(title,17,primary?INK:TEXT,true);
+        if(primary) {
+            heading.setAutoSizeTextTypeUniformWithConfiguration(12,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            heading.setMaxLines(1);
+        }
+        add(words,heading,-1,primary?32:-2,0,0);
         if(detail!=null)add(words,label(detail,12,primary?0xdd2a2011:SUB,false),-1,-2,0,2);
         add(row,new HomeGlyph(this,"arrow",primary?INK:GOLD_LIGHT),15,15,8,0);
         interact(row,click);
@@ -207,7 +212,7 @@ public class Main extends Activity {
         title.setAutoSizeTextTypeUniformWithConfiguration(15,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         title.setSingleLine(true);title.setLetterSpacing(-0.015f);
         add(brand,title,-1,27,0,0);
-        TextView tag=label("Tiếng Việt trong từng màn chơi",12,SUB,false);
+        TextView tag=label("Hiểu từng lời thoại",12,SUB,false);
         add(brand,tag,-1,-2,0,1);
         FrameLayout gear=new FrameLayout(this);gear.setContentDescription("Cài đặt");gear.setBackground(panel(false,true,14));
         elevate(gear,6f,false);
@@ -250,9 +255,9 @@ public class Main extends Activity {
         add(console,play,-1,-2,0,4);
 
 
-        add(page,card("tv","Phụ đề trên TV","Google TV · LG webOS · Samsung Tizen",false,
+        add(page,card("tv","Phụ đề trên TV","Google TV · LG · Samsung",false,
                 v->SettingsPanel.show(this,"tv")),-1,-2,0,8);
-        add(page,card("video","Dịch video trên web","Dịch phụ đề, đọc lời thoại và quét chữ",false,
+        add(page,card("video","Dịch video trên web","Phụ đề, giọng đọc và OCR",false,
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,10);
 
         add(page,sectionLabel("CÔNG CỤ & CẤU HÌNH"),-1,-2,0,18);
