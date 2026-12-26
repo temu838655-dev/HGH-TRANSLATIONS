@@ -84,11 +84,13 @@ struct GamePicker: View {
                             Text("PS5").tag("ps5")
                         }.pickerStyle(.segmented)
                         Button { castOnly.toggle(); filterGames() } label: {
-                            Label("Có nhân vật",systemImage:castOnly ? "checkmark" : "person.2")
-                                .font(.subheadline.bold()).padding(9)
+                            HStack(spacing:5) {
+                                Image(systemName:castOnly ? "checkmark" : "person.2")
+                                Text("Có nhân vật").lineLimit(1)
+                            }.font(.subheadline.bold()).padding(.horizontal,10).frame(minHeight:44)
                                 .foregroundStyle(castOnly ? Color.black : libraryGold)
                                 .background(castOnly ? libraryGold : Color.white.opacity(0.09),in:Capsule())
-                        }.fixedSize(horizontal:true,vertical:false).buttonStyle(.plain)
+                        }.fixedSize().buttonStyle(.plain).accessibilityIdentifier("castFilter")
                     }
                 }.padding(14).modifier(DarkMetal(radius:22,lit:true))
             }.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top:4,leading:6,bottom:4,trailing:6))

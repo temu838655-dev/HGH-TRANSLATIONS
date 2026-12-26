@@ -165,6 +165,9 @@ final class Smoke: XCTestCase {
         XCTAssertFalse(app.buttons["Xbox Series"].exists)
         let rows = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@", "catalogRow."))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout:8))
+        let filter = app.buttons["castFilter"]
+        XCTAssertTrue(filter.isHittable)
+        XCTAssertGreaterThan(filter.frame.width,filter.frame.height)
         try capture("library.png")
         search.tap()
         search.typeText("GTA 6\n")

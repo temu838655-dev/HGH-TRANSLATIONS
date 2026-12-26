@@ -506,7 +506,10 @@ struct PlayView: View {
                                 }
                         )
                         .onTapGesture { expandLandscapeToolbar() }
+                        .accessibilityElement(children:.ignore)
                         .accessibilityLabel("Mở thanh công cụ")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { expandLandscapeToolbar() }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
