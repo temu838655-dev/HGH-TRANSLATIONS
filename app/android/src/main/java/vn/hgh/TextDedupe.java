@@ -124,10 +124,22 @@ final class TextDedupe {
     }
 
     /** Removes obvious HUD clutter (button prompts, standalone signs, garbled OCR, skill cooldowns, numeric counters) while keeping dialogue and numbered choices. */
+    private static final java.util.regex.Pattern INDEX=java.util.regex.Pattern.compile("^([0-9]{1,2})[.)]\\s+.+");
+    static String recoverChoices(String raw){
+        String[] rows=raw.split("\\r?\\n");
+        for(int j=1;j+1<rows.length;j++){
+            String middle=rows[j].trim();
+            java.util.regex.Matcher before=INDEX.matcher(rows[j-1].trim()),after=INDEX.matcher(rows[j+1].trim());
+            if(!before.matches()||!after.matches()||middle.isEmpty()||!Character.isLetter(middle.charAt(0)))continue;
+            int n=Integer.parseInt(before.group(1))+1;
+            if(Integer.parseInt(after.group(1))==n+1)rows[j]=n+". "+middle;
+        }
+        return String.join("\n",rows);
+    }
     static String filterHudLines(String raw) {
         if (raw == null) return "";
         StringBuilder out = new StringBuilder();
-        for (String line : raw.split("\\r?\\n")) {
+        for (String line : recoverChoices(raw).split("\\r?\\n")) {
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
             if (!NUMBERED_CHOICE.matcher(trimmed).matches()) {

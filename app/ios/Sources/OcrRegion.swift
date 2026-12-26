@@ -182,7 +182,19 @@ enum OcrRegion {
     static func filterHudLines(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
-        let rows = trimmed.components(separatedBy: .newlines)
+        var rows = trimmed.components(separatedBy: .newlines)
+        if rows.count > 2 {
+            for j in 1..<(rows.count-1) {
+                let left=rows[j-1].trimmingCharacters(in:.whitespaces)
+                let right=rows[j+1].trimmingCharacters(in:.whitespaces)
+                if let first=Int(left.prefix(while:{$0.isNumber})), let last=Int(right.prefix(while:{$0.isNumber})),
+                   last==first+2, left.range(of:#"^\d{1,2}[.)]\s+"#,options:.regularExpression) != nil,
+                   right.range(of:#"^\d{1,2}[.)]\s+"#,options:.regularExpression) != nil,
+                   rows[j].trimmingCharacters(in:.whitespaces).first?.isLetter == true {
+                    rows[j]="\(first+1). "+rows[j]
+                }
+            }
+        }
         var kept: [String] = []
         for row in rows {
             let line = row.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")

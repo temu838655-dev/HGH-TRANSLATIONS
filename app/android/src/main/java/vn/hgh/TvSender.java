@@ -441,7 +441,8 @@ final class TvSender {
         connectCard.addView(status);
 
         Button start=primaryBtn(owner,connectCard,"Mở địa chỉ ghép nối");
-        Button approve=primaryBtn(owner,connectCard,"Mã trùng khớp · Kết nối");
+        Button qr=primaryBtn(owner,connectCard,"Quét QR trên TV");
+        Button approve=secondaryBtn(owner,connectCard,"Mã trùng khớp · Kết nối");
         Button test=secondaryBtn(owner,connectCard,"Gửi phụ đề thử");
         Button stop=secondaryBtn(owner,connectCard,"Ngắt kết nối và dừng chia sẻ");
         android.widget.Switch tvSpeakSwitch=new android.widget.Switch(owner);
@@ -533,6 +534,7 @@ final class TvSender {
                 state.setTextColor(paired?TV_OK:tv==null?TV_SUB:TV_GOLD);
                 if(!status.getText().toString().equals(message))status.setText(message);
                 start.setVisibility(tv==null&&!starting?View.VISIBLE:View.GONE);
+                qr.setVisibility(shown!=null?View.VISIBLE:View.GONE);
                 approve.setVisibility(shown!=null?View.VISIBLE:View.GONE);
                 test.setVisibility(paired?View.VISIBLE:View.GONE);
                 stop.setVisibility(tv!=null?View.VISIBLE:View.GONE);
@@ -544,6 +546,18 @@ final class TvSender {
         Panel panel=new Panel();
         status.addOnAttachStateChangeListener(panel);
         start.setOnClickListener(v->{start(owner.getApplicationContext());panel.run();});
+        qr.setOnClickListener(v->{
+            TvSender tv=running;
+            String expected=panel.shown;
+            if(tv==null||expected==null)return;
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(owner).startScan()
+                .addOnSuccessListener(barcode->{
+                    if(tv==running&&expected.equals(barcode.getRawValue())){
+                        tv.session.approve(expected,SystemClock.elapsedRealtime());
+                        panel.run();
+                    }else if(status.isAttachedToWindow())android.widget.Toast.makeText(owner,"Mã không khớp với TV đang chờ",android.widget.Toast.LENGTH_SHORT).show();
+                }).addOnFailureListener(e->android.widget.Toast.makeText(owner,"Chưa mở được máy quét. Hãy đối chiếu 8 số.",android.widget.Toast.LENGTH_SHORT).show());
+        });
         approve.setOnClickListener(v->{
             TvSender tv=running;
             if(tv!=null)tv.session.approve(panel.shown,SystemClock.elapsedRealtime());

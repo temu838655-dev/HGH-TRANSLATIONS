@@ -11,11 +11,28 @@ import okhttp3.HttpUrl;
 
 public class Home extends Activity {
     private TextView status;
+    private String lastCode="";
+    private void updateQR() throws Exception{
+        String text=Captions.status;
+        String code=text.substring(text.lastIndexOf('\n')+1);
+        if(code.equals(lastCode))return;
+        lastCode=code;
+        if(!code.matches("[0-9]{8}")){status.setCompoundDrawables(null,null,null,null);return;}
+        int side=getResources().getDisplayMetrics().heightPixels/4;
+        com.google.zxing.common.BitMatrix bits=new com.google.zxing.qrcode.QRCodeWriter().encode(
+            code,com.google.zxing.BarcodeFormat.QR_CODE,side,side);
+        int[] pixels=new int[side*side];
+        for(int y=0;y<side;y++)for(int x=0;x<side;x++)pixels[y*side+x]=bits.get(x,y)?0xff000000:0xffffffff;
+        android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(pixels,side,side,android.graphics.Bitmap.Config.ARGB_8888);
+        status.setCompoundDrawablePadding(24);
+        status.setCompoundDrawablesWithIntrinsicBounds(new android.graphics.drawable.BitmapDrawable(getResources(),b),null,null,null);
+    }
     private Button permission, connect;
     private EditText address;
     private final Runnable refresh = new Runnable() {
         public void run() {
             status.setText(Captions.status);
+            try{updateQR();}catch(Exception ignored){}
             status.postDelayed(this, 400);
         }
     };

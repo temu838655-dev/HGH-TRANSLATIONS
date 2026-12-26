@@ -228,3 +228,6 @@ precondition(largeStats.totalInDb == 10001 && largeStats.bytesRead == largeInput
 precondition(LargeDatasetStore.lookupNormalized(dbURL:sampleDb,normKey:GameDictionary.compactKey("Line 10000")) == "Test 10000")
 LargeDatasetStore.delete(dbURL:sampleDb)
 print("SQLite roundtrip passed for 10001 entries over 16 MiB")
+
+precondition(OcrRegion.filterHudLines("1. Go home\nTalk\n3. Run away") == "1. Go home\n2. Talk\n3. Run away")
+precondition(LargeDatasetStore.ocrSimilarity("boardplatform12","boardplatform13") == 0)

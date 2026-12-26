@@ -254,7 +254,7 @@ final class OcrRegion {
             if (b.top < minTop) minTop = b.top;
             if (b.bottom > maxBottom) maxBottom = b.bottom;
         }
-        return new FilteredDialogue(sb.toString(), minTop, maxBottom);
+        return new FilteredDialogue(TextDedupe.recoverChoices(sb.toString()), minTop, maxBottom);
     }
 
     private static boolean isCornerHudBadge(String clean, DetectedBlock b) {

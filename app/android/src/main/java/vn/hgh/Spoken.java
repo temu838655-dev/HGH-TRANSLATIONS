@@ -13,6 +13,8 @@ final class Spoken {
         game=id;style=SettingsPanel.prefs(owner).getString("style."+id,"natural");
         GameDatabase.preload(owner,id);
     }
+    private final java.util.concurrent.ExecutorService dictionary=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private GameDatabase.LookupResult pendingHit;
     private String pending;
     private String lastSubmitted="";
     private final java.util.ArrayList<String> recent=new java.util.ArrayList<>();
@@ -25,7 +27,7 @@ final class Spoken {
     private int active;
     private long nextAllowedAt;
     private boolean closed;
-    int seq;
+    volatile int seq;
 
     Spoken(Play owner,String game,boolean openAI){
         this(owner,game,openAI?MODE_OPENAI:MODE_GEMINI);
@@ -48,9 +50,24 @@ final class Spoken {
             return;
         }
         if(TextDedupe.isNoise(line)||TextDedupe.sameSubtitle(line,lastSubmitted))return;
-        pending=line;
-        seq++;
-        startPending();
+        int ticket=++seq;
+        pending=null;
+        pendingHit=null;
+        if("Tiếng Việt".equals(destination)&&GameDatabase.isEnabled(owner)){
+            final String id=game;
+            dictionary.execute(()->{
+                if(ticket!=seq)return;
+                GameDatabase.LookupResult result;
+                try{result=GameDatabase.lookup(owner,id,line);}
+                catch(RuntimeException error){IssueLog.add(owner,IssueLog.Kind.LOCAL);result=GameDatabase.LookupResult.miss();}
+                GameDatabase.LookupResult hit=result;
+                owner.runOnUiThread(()->{
+                    if(closed||ticket!=seq)return;
+                    if(hit.fullHit){lastSubmitted=line;display(line,hit.text);return;}
+                    pendingHit=hit;pending=line;startPending();
+                });
+            });
+        }else{pending=line;startPending();}
     }
     private String callProvider(android.content.Context ctx,int mode,String line,String game,String style,java.util.List<String> history)throws Exception{
         if(mode==MODE_GROQ)return CompatChat.translateGroq(ctx,line,game,style,history,destination);
@@ -92,16 +109,7 @@ final class Spoken {
         key.add(game);key.add(style);key.add(promptNote);
         key.add(providerMode==MODE_GROQ?CompatChat.selectedGroqModel(owner):providerMode==MODE_OPENAI?OpenAI.selectedModel(owner):Gemini.selectedModel(owner));key.add(line);
         final boolean useGameDb="Tiếng Việt".equals(destination)&&GameDatabase.isEnabled(owner);
-        GameDatabase.LookupResult fastDb=null;
-        if(useGameDb&&GameDatabase.isLoaded(game)){
-            fastDb=GameDatabase.lookup(owner,game,line);
-            if(fastDb.fullHit){
-                pending=null;
-                lastSubmitted=line;
-                display(line,fastDb.text);
-                return;
-            }
-        }
+        GameDatabase.LookupResult fastDb=pendingHit;
         String cached=cache.get(key);
         if(cached==null){
             cached=TranslationCache.get(owner,game,destination,cacheStyle,line);
@@ -207,7 +215,7 @@ final class Spoken {
         }
         target.display(sourceLine,text);
     }
-    void close(){retryHandler.removeCallbacksAndMessages(null);cache.evictAll();recent.clear();closed=true;pending=null;target=null;pool.shutdownNow();}
+    void close(){retryHandler.removeCallbacksAndMessages(null);cache.evictAll();recent.clear();closed=true;pending=null;target=null;pool.shutdownNow();dictionary.shutdownNow();}
     static MediaDataSource source(byte[] data){
             return new MediaDataSource(){
                 public long getSize(){return data.length;}

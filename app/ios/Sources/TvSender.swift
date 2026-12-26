@@ -1,4 +1,6 @@
 import SwiftUI
+import VisionKit
+import AVFoundation
 import Network
 import Darwin
 
@@ -336,6 +338,8 @@ import Darwin
 }
 
 @MainActor struct TVPairing: View {
+    @State private var scanning = false
+    @State private var scanNote = ""
     @ObservedObject private var sender = TvSender.shared
     @AppStorage("hgh.tv.stroke") private var tvStroke = 1.0
     @AppStorage("hgh.tv.position") private var position = 2
@@ -528,6 +532,25 @@ import Darwin
                     let code = sender.pending
                     Text(code).font(.largeTitle.monospacedDigit().bold()).privacySensitive()
                     Text("Mã có hiệu lực 3 phút. Chỉ xác nhận nếu mã trên TV của bạn trùng khớp.")
+                    if DataScannerViewController.isSupported {
+                        Button("Quét QR trên TV") {
+                            Task {
+                                if await AVCaptureDevice.requestAccess(for:.video),DataScannerViewController.isAvailable {
+                                    scanning=true
+                                } else { scanNote="Không mở được camera. Hãy đối chiếu 8 số." }
+                            }
+                        }.sheet(isPresented:$scanning) {
+                            ZStack(alignment:.bottom) {
+                                PairScanner { value in
+                                    scanning=false
+                                    if value == code && sender.pending == code { sender.approve(code) }
+                                    else { scanNote="Mã không khớp với TV đang chờ." }
+                                }
+                                Button("Đóng") { scanning=false }.buttonStyle(.borderedProminent).padding()
+                            }
+                        }
+                        if !scanNote.isEmpty { Text(scanNote) }
+                    }
                     Button("Mã trùng khớp · Ghép TV") { sender.approve(code) }
                     Button("Từ chối",role:.destructive) { sender.disconnect("Đã từ chối yêu cầu ghép.") }
                 }
@@ -584,5 +607,38 @@ import Darwin
             Text("Giữ ứng dụng mở khi chơi. Khi đã ghép, TV nhận phụ đề game và video web. Trình duyệt TV không tự hiển thị đè lên nguồn HDMI.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+    }
+}
+
+private struct PairScanner: UIViewControllerRepresentable {
+    let matched: (String)->Void
+    final class Handler:NSObject,DataScannerViewControllerDelegate {
+        var completion:((String)->Void)?
+        func dataScanner(_ dataScanner:DataScannerViewController,didAdd addedItems:[RecognizedItem],allItems:[RecognizedItem]){
+            for item in addedItems {
+                if case .barcode(let code)=item,let value=code.payloadStringValue,let done=completion {
+                    completion=nil
+                    dataScanner.stopScanning()
+                    done(value)
+                    return
+                }
+            }
+        }
+    }
+    func makeCoordinator()->Handler {
+        let handler=Handler()
+        handler.completion=matched
+        return handler
+    }
+    func makeUIViewController(context:Context)->DataScannerViewController {
+        let scanner=DataScannerViewController(recognizedDataTypes:[.barcode(symbologies:[.qr])],recognizesMultipleItems:false)
+        scanner.delegate=context.coordinator
+        DispatchQueue.main.async { try? scanner.startScanning() }
+        return scanner
+    }
+    func updateUIViewController(_ scanner:DataScannerViewController,context:Context){}
+    static func dismantleUIViewController(_ scanner:DataScannerViewController,coordinator:Handler){
+        coordinator.completion=nil
+        scanner.stopScanning()
     }
 }

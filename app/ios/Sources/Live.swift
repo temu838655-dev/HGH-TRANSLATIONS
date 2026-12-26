@@ -423,15 +423,26 @@ import Translation
         pending = ""
         if hold == 0 { text = "" }
         if source != "vi" && destination == "Tiếng Việt" && GameDictionary.isEnabled {
-            let dbHit = GameDictionary.shared.lookup(game: game, text: line)
-            if dbHit.fullHit {
-                publish(dbHit.text)
-                return
+            request?.cancel()
+            let id = game
+            seq += 1
+            let ticket = seq
+            let tag = epoch
+            request = Task {
+                let hit = await Task.detached(priority:.userInitiated) {
+                    GameDictionary.shared.lookup(game:id,text:line)
+                }.value
+                guard !Task.isCancelled, ticket == seq, tag == epoch, id == game else { return }
+                request=nil
+                if hit.fullHit {
+                    recent.append(String(hit.text.prefix(200)))
+                    recent=Array(recent.suffix(contextSize))
+                    publish(hit.text)
+                } else if sendText && (personalKey || openAIKey || groqKey) {
+                    direct(line,partial:hit.partialHit ? hit : nil)
+                } else { translateLocally(line) }
             }
-            if sendText && (personalKey || openAIKey || groqKey) {
-                direct(line, partial: dbHit.partialHit ? dbHit : nil)
-                return
-            }
+            return
         }
         if sendText && (personalKey || openAIKey || groqKey) {
             if source == "vi" { publish(line) } else { direct(line, partial: nil) }

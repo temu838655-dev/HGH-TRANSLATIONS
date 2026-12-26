@@ -56,6 +56,7 @@ targets:
       properties:
         CFBundleDisplayName: "HGH Translator"
         UILaunchScreen: {}
+        NSCameraUsageDescription: Quét mã ghép nối trên TV của bạn.
         NSLocalNetworkUsageDescription: Tìm máy chơi game và gửi phụ đề đến TV qua Wi-Fi riêng.
         CFBundleName: "HGH Translator"
         UIRequiresFullScreen: true

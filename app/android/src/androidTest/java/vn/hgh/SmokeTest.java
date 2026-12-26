@@ -12,6 +12,32 @@ import static org.hamcrest.Matchers.*;
 
 public class SmokeTest {
  @Rule public ActivityScenarioRule<Main> start=new ActivityScenarioRule<>(Main.class);
+ @Test public void communityPackAndMixedDialogue() throws Exception {
+    android.content.Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+    String game="qa-"+java.util.UUID.randomUUID();
+    java.io.File file=CommunityPack.local(c,game);
+    String original="Follow the glowing blue path tonight";
+    String translated="Đi theo con đường xanh đang phát sáng tối nay";
+    try(CommunityPack.PackWriter pack=new CommunityPack.PackWriter(c,"","",new java.util.HashSet<>())){
+        pack.row(original,translated);
+        pack.out.flush();
+        byte[] data=java.nio.file.Files.readAllBytes(pack.tmp.toPath());
+        String json=new String(data,java.nio.charset.StandardCharsets.UTF_8)+"]";
+        byte[] bytes=json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        LargeDatasetStore.importStream(file,new java.io.ByteArrayInputStream(bytes),false,bytes.length,null);
+        GameDatabase.LookupResult answer=GameDatabase.lookup(c,game,original+"\nUnlisted glimmering silver boulders");
+        org.junit.Assert.assertTrue(answer.partialHit);
+        org.junit.Assert.assertEquals("Unlisted glimmering silver boulders",answer.missingTextForAi());
+        org.junit.Assert.assertEquals(translated+"\nCâu còn thiếu",answer.mergeAiLines("Câu còn thiếu"));
+        try{pack.row("github_pat_DO_NOT_SHARE","secret");org.junit.Assert.fail();}catch(java.io.IOException expected){}
+        try{CommunityPack.copy(new java.io.ByteArrayInputStream(bytes),new java.io.ByteArrayOutputStream(),8);org.junit.Assert.fail();}
+        catch(java.io.IOException expected){}
+    }finally{LargeDatasetStore.delete(file);}
+ }
+ @Test public void missingChoiceAndUniqueCount(){
+    org.junit.Assert.assertEquals("1. Go home\n2. Talk\n3. Run away",TextDedupe.filterHudLines("1. Go home\nTalk\n3. Run away"));
+    org.junit.Assert.assertEquals(0.0,LargeDatasetStore.ocrSimilarity("boardplatform12","boardplatform13"),0);
+ }
  @Test public void streamDatabaseAcrossBatches() throws Exception {
     long large=50L*1024*1024*1024;
     org.junit.Assert.assertTrue(DatasetImportActivity.shouldStream(large,"game.json"));
@@ -303,8 +329,19 @@ public class SmokeTest {
     onView(withContentDescription("Khóa API OpenAI")).check(matches(not(isDisplayed())));
     onView(withContentDescription("Khóa API Groq")).check(matches(not(isDisplayed())));
     captureScreen("HGH-keys.png");
+    android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+    GeminiKeys vault=GeminiKeys.get(context);
+    if(!vault.has()){
+        try{
+            onView(withContentDescription("Khóa API Gemini")).perform(replaceText("qa_test_only_1612345678")).check(matches(withText("")));
+            for(int wait=0;wait<50&&!vault.has();wait++)Thread.sleep(100);
+            org.junit.Assert.assertEquals("qa_test_only_1612345678",vault.firstSecret());
+        }finally{
+            for(GeminiKeys.Summary entry:vault.summaries())if(entry.mask.endsWith("5678"))vault.remove(entry.id);
+        }
+    }
     onView(withText("Dịch trên máy")).perform(scrollTo(),click());
-    onView(withText("Dịch sang   ·   Dịch trên máy")).check(matches(isDisplayed()));
+    onView(withText("Dịch sang   ·   Dịch trên máy")).perform(scrollTo()).check(matches(isDisplayed()));
  }
  @Test public void lgSelection() throws Exception {
     onView(withText("Phụ đề trên TV")).perform(scrollTo(),click());

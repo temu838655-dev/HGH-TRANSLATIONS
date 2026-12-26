@@ -151,6 +151,7 @@ final class LiveText implements Runnable {
         TvSender.clearCaption();
         if(cloud!=null)cloud.submit(null,this);
     }
+    private final java.util.concurrent.ExecutorService localDb=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Play activity;
     private final Spoken cloud;
     private boolean bilingual;
@@ -560,15 +561,24 @@ final class LiveText implements Runnable {
                 reads=1;quickUntil=0;
                 previous=line;
                 if(cloud!=null){cloud.submit(line,this);next();return;}
-                if(GameDatabase.isEnabled(activity)){
-                    GameDatabase.LookupResult dbHit=GameDatabase.lookup(activity,activity.gameId(),line);
-                    if(dbHit.fullHit){show(dbHit.text);return;}
-                }
-                if(translator==null){show(line);return;}
-                translator.translate(line).addOnCompleteListener(t->{
-                    if(closed)return;
-                    if(snapshot!=revision){next();return;}
-                    if(t.isSuccessful())show(t.getResult());else{IssueLog.add(activity,IssueLog.Kind.LOCAL);previous="";signature=0;next();}
+                String source=line;
+                String id=activity.gameId();
+                localDb.execute(()->{
+                    GameDatabase.LookupResult result;
+                    try{result=GameDatabase.lookup(activity,id,source);}
+                    catch(RuntimeException e){IssueLog.add(activity,IssueLog.Kind.LOCAL);result=GameDatabase.LookupResult.miss();}
+                    GameDatabase.LookupResult hit=result;
+                    ui.post(()->{
+                        if(closed)return;
+                        if(snapshot!=revision){next();return;}
+                        if(hit.fullHit){show(hit.text);return;}
+                        if(translator==null){show(source);return;}
+                        translator.translate(source).addOnCompleteListener(t->{
+                            if(closed)return;
+                            if(snapshot!=revision){next();return;}
+                            if(t.isSuccessful())show(t.getResult());else{IssueLog.add(activity,IssueLog.Kind.LOCAL);previous="";signature=0;next();}
+                        });
+                    });
                 });
             });
         },ui);}catch(IllegalArgumentException e){next();}
@@ -631,7 +641,7 @@ final class LiveText implements Runnable {
         next();
     }
     void close(){
-        closed=true;waiting.clear();stopSpeech();speech.shutdownNow();clips.evictAll();ui.removeCallbacksAndMessages(null);reader.close();if(translator!=null)translator.close();
+        closed=true;localDb.shutdownNow();waiting.clear();stopSpeech();speech.shutdownNow();clips.evictAll();ui.removeCallbacksAndMessages(null);reader.close();if(translator!=null)translator.close();
         if(tts!=null)tts.shutdown();if(probeBitmap!=null){probeBitmap.recycle();probeBitmap=null;}activity.duck=false;
     }
 }

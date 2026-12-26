@@ -60,3 +60,13 @@ test("all 10 TV subtitle themes apply safely and audioOnly hides text",()=>{
   assert.equal(cap.textContent,"")
   assert.equal(cap.style.background,"transparent")
 })
+
+test("pairing QR encodes only the numeric confirmation code",()=>{
+  const factory=new Script(script.slice(script.indexOf("var qrcode="))+";qrcode").runInNewContext()
+  const qr=factory(1,"M")
+  qr.addData("01234567","Numeric")
+  qr.make()
+  assert.equal(qr.getModuleCount(),21)
+  assert.match(qr.createSvgTag(6,24),/<svg/)
+  assert.match(script,/qr.addData\(data.code,'Numeric'\)/)
+})
