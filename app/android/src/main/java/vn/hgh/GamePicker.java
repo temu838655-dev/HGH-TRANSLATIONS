@@ -61,7 +61,7 @@ final class GamePicker {
         TextView v=text(label,11,textColor,true);
         v.setSingleLine(true);
         v.setBackground(surface(fillColor,strokeColor,12));
-        v.setPadding(dp(9),dp(3),dp(9),dp(3));
+        v.setPadding(dp(6),dp(3),dp(6),dp(3));
         return v;
     }
     private LinearLayout column(){
@@ -361,9 +361,9 @@ final class GamePicker {
             setBackground(cardBg());
             setElevation(dp(4));
             cover=new CatalogCover(owner);
-            addView(cover,new LinearLayout.LayoutParams(dp(96),dp(132)));
+            addView(cover,new LinearLayout.LayoutParams(dp(84),dp(116)));
             LinearLayout labels=column();
-            labels.setPadding(dp(16),dp(2),dp(10),dp(2));
+            labels.setPadding(dp(12),dp(2),dp(6),dp(2));
             title.setMaxLines(2);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setLineSpacing(dp(3),1.04f);
@@ -381,7 +381,7 @@ final class GamePicker {
             badgeDataset=chip("✦ Có dữ liệu dịch",EMERALD,0x1e34c77b,0x5534c77b);
             LinearLayout.LayoutParams p1=new LinearLayout.LayoutParams(-2,-2);p1.rightMargin=dp(6);
             badges.addView(badgePlatform,p1);
-            badges.addView(badgeCast);
+            badgeCast.setSingleLine(false);badges.addView(badgeCast);
             labels.addView(badges);
             LinearLayout.LayoutParams dsLp=new LinearLayout.LayoutParams(-2,-2);
             dsLp.topMargin=dp(6);

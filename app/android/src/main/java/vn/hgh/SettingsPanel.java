@@ -32,6 +32,7 @@ final class SettingsPanel {
     private TextToSpeech preview;
     private android.media.MediaPlayer sample;
     private int generation;
+    private Runnable onClosed;
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("hgh.play.settings",Context.MODE_PRIVATE);}
     static void show(Activity owner,String page){new SettingsPanel(owner,page);}
     static void select(Context c,String id,String title){
@@ -74,7 +75,7 @@ final class SettingsPanel {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         TextView title=label(name,24,WHITE);title.setTypeface(Typeface.DEFAULT_BOLD);
         if(page.equals("engine")||page.equals("settings")){
-            header.addView(GlassPanel.icon(owner,page.equals("engine")?R.drawable.gem_engine:R.drawable.gem_games,dp(44)));
+            header.addView(GlassPanel.icon(owner,page.equals("engine")?R.drawable.gem_engine:R.drawable.hghmark,dp(44)));
             title.setPadding(dp(10),0,0,0);
         }
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -98,7 +99,7 @@ final class SettingsPanel {
                 card("GAME & MÀN HÌNH");
                 setting("Hồ sơ game","profiles",R.drawable.gem_games);
                 setting("Phụ đề trên TV","tv",R.drawable.gem_tv);
-                setting("Nhận diện chữ (OCR)","ocr",R.drawable.gem_video);
+                setting("Nhận diện chữ (OCR)","ocr",R.drawable.scan_text);
                 card("ỨNG DỤNG");
                 action("Kiểm tra cập nhật · "+AppUpdater.currentTag(),()->AppUpdater.check(owner,true));
                 help("Tự kiểm tra bản phát hành mới trên GitHub Releases khi mở app (tối đa mỗi 6 giờ).");
@@ -137,11 +138,12 @@ final class SettingsPanel {
         line.addView(value);line.addView(label("›",22,SUB));
         line.setOnClickListener(v->{
             SettingsPanel child=new SettingsPanel(owner,page);
-            child.sheet.setOnDismissListener(d->{child.cleanup();value.setText(detail(page));});
+            child.onClosed=()->value.setText(detail(page));
         });
         group.addView(line);
     }
     private void cleanup(){
+        if(onClosed!=null)onClosed.run();
         generation++;
         if(sample!=null){sample.release();sample=null;}
         if(preview!=null){preview.shutdown();preview=null;}
@@ -922,7 +924,7 @@ final class SettingsPanel {
         p.registerOnSharedPreferenceChangeListener(dbWatch);
         sheet.setOnDismissListener(d->{
             p.unregisterOnSharedPreferenceChangeListener(dbWatch);
-            generation++;if(sample!=null){sample.release();sample=null;}if(preview!=null){preview.shutdown();preview=null;}
+            cleanup();
         });
         toggle("Ưu tiên dữ liệu game trước khi gọi AI",GameDatabase.PREF_ENABLED,true);
         toggle("Tự lưu bản dịch AI vào dữ liệu game",GameDatabase.PREF_AUTO_LEARN,true);

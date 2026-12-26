@@ -559,13 +559,22 @@ final class LargeDatasetStore {
     private static final class JsonScanner {
         private final Reader reader;
         private int peeked = -2;
+        private final char[] buffer = new char[32768];
+        private int position, limit;
 
         JsonScanner(Reader reader) {
             this.reader = reader;
         }
 
         int peek() throws IOException {
-            if (peeked == -2) peeked = reader.read();
+            if (peeked == -2) {
+                if (position >= limit) {
+                    limit = reader.read(buffer, 0, buffer.length);
+                    position = 0;
+                    if (limit < 0) return peeked = -1;
+                }
+                peeked = buffer[position++];
+            }
             return peeked;
         }
 

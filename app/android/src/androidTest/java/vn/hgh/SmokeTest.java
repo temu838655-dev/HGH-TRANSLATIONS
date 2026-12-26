@@ -260,6 +260,7 @@ public class SmokeTest {
     onView(withText("Chọn ảnh phụ đề")).check(doesNotExist());
     captureScreen("HGH-settings.png");
     onView(withText("Cách dịch")).perform(scrollTo(),click());
+    captureScreen("HGH-engine.png");
     onView(withText("Google Gemini · Cần khóa")).perform(scrollTo(),click()).check(matches(isChecked()));
     onView(withText("Dịch trên máy")).perform(scrollTo(),click()).check(matches(isChecked()));
  }
@@ -269,6 +270,7 @@ public class SmokeTest {
     onView(withText("Tiếp tục")).perform(scrollTo(),click());
     onView(withText(endsWith("TV đời cũ"))).perform(scrollTo(),click());
     onView(withText("◉  TV đời cũ")).check(matches(isDisplayed()));
+    onView(withText(startsWith("Lựa chọn này lưu"))).perform(scrollTo());
     captureScreen("HGH-lg.png");
     onView(withText(endsWith("TV đời mới"))).perform(scrollTo(),click());
     onView(withText("◉  TV đời mới")).check(matches(isDisplayed()));
