@@ -341,6 +341,15 @@ public class SmokeTest {
         }
     }
     onView(withText("Dịch trên máy")).perform(scrollTo(),click());
+    for(String name:OfflinePacks.names)onView(withContentDescription("Gói tiếng "+name)).perform(scrollTo()).check(matches(isDisplayed()));
+    java.util.Set<String> models=new java.util.HashSet<>();
+    org.junit.Assert.assertFalse(OfflinePacks.ready(models,"en"));
+    models.add("vi");
+    org.junit.Assert.assertTrue(OfflinePacks.ready(models,"en"));
+    org.junit.Assert.assertFalse(OfflinePacks.ready(models,"ja"));
+    models.add("ja");
+    org.junit.Assert.assertTrue(OfflinePacks.ready(models,"ja"));
+    captureScreen("HGH-offline.png");
     onView(withText("Dịch sang   ·   Dịch trên máy")).perform(scrollTo()).check(matches(isDisplayed()));
  }
  @Test public void lgSelection() throws Exception {

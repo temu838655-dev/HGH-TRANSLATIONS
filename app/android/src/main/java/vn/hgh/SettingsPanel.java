@@ -289,6 +289,20 @@ final class SettingsPanel {
             end[n]=stack.getChildCount();
         }
         select.set(initialChoice);
+        card("GÓI DỊCH NGOẠI TUYẾN");
+        help("Tải trước khi chơi, nên dùng Wi-Fi. Mỗi mô hình khoảng 30 MB. Khi mất mạng hoặc AI gặp lỗi, máy dịch sang tiếng Việt bằng gói đã tải.");
+        TextView[] packs=new TextView[OfflinePacks.codes.length];
+        for(int i=0;i<packs.length;i++){
+            packs[i]=label(OfflinePacks.names[i]+" → Việt     Đang kiểm tra…",16,WHITE);
+            packs[i].setContentDescription("Gói tiếng "+OfflinePacks.names[i]);
+            packs[i].setGravity(Gravity.CENTER_VERTICAL);packs[i].setMinHeight(dp(50));
+            group.addView(packs[i]);
+        }
+        TextView all=label("Tải các gói còn thiếu",16,GOLD);
+        all.setGravity(Gravity.CENTER);all.setMinHeight(dp(50));
+        all.setBackground(GlassPanel.pane(dp(18),true));
+        group.addView(all);
+        new OfflinePacks(all,packs);
         card("TÙY CHỈNH GAME");
 
         link("Phong cách dịch theo game","profiles");

@@ -829,7 +829,7 @@ public class Play extends Activity {
         }
         if(!pairing&&provider.getSelectedItemPosition()!=0&&language.getSelectedItemPosition()!=5){
             boolean anyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasGroq(this);
-            if(!anyKey){
+            if(!anyKey&&!"Tiếng Việt".equals(SettingsPanel.destination(SettingsPanel.prefs(this)))){
                 int pIdx=provider.getSelectedItemPosition();
                 String pName=pIdx==3?"Groq":pIdx==2?"OpenAI":"Gemini";
                 status.setText("Mở Cách dịch để thêm khóa "+pName+" hoặc chọn dịch trên máy.");
@@ -1354,8 +1354,7 @@ public class Play extends Activity {
         }else root.addView(screen);
         int lang=language.getSelectedItemPosition();
         boolean hasAnyKey=Gemini.has(this)||OpenAI.has(this)||CompatChat.hasGroq(this);
-        boolean autoFromDashboard=(getIntent().getBooleanExtra("connectDashboard",false)||getIntent().getBooleanExtra("translate",false)||cleanLaunch)&&hasAnyKey;
-        if(!ip.isEmpty()&&(provider.getSelectedItemPosition()!=0||autoFromDashboard)&&lang>0&&lang<5){
+        if(!ip.isEmpty()&&provider.getSelectedItemPosition()!=0&&hasAnyKey&&lang>0&&lang<5){
             int pSel=provider.getSelectedItemPosition();
             int mode=pSel==3?Spoken.MODE_GROQ:pSel==2?Spoken.MODE_OPENAI:pSel==1?Spoken.MODE_GEMINI
                 :(CompatChat.hasGroq(this)&&!Gemini.has(this)&&!OpenAI.has(this)?Spoken.MODE_GROQ

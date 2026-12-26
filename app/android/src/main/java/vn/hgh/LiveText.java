@@ -616,7 +616,7 @@ final class LiveText implements Runnable {
     void local(String line,int id){local(line,id,null);}
     void local(String line,int id,String errHint){
         if(closed||id!=cloud.seq)return;
-        IssueLog.add(activity,errHint!=null&&errHint.contains("429")?IssueLog.Kind.LIMIT:IssueLog.Kind.AI);
+        if(errHint!=null)IssueLog.add(activity,errHint.contains("429")?IssueLog.Kind.LIMIT:IssueLog.Kind.AI);
         if(!cloud.destination.equals("Tiếng Việt")){
             lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
             overlay.setText(line);TvSender.clearCaption();return;

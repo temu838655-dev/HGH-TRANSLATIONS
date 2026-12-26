@@ -121,6 +121,11 @@ final class Spoken {
             display(line,cached);
             return;
         }
+        if("Tiếng Việt".equals(destination)&&(!OfflinePacks.online(owner)||nextAllowedAt-android.os.SystemClock.elapsedRealtime()>500L)){
+            pending=null;lastSubmitted=line;
+            target.local(line,current);
+            return;
+        }
         long nowMono=android.os.SystemClock.elapsedRealtime();
         if(nowMono<nextAllowedAt){
             // Keep newest line queued and retry automatically when rate-limit window clears.

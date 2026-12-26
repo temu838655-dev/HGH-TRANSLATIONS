@@ -300,8 +300,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         prefs.edit().putBoolean("web.ai",value).apply();
         panel.setEngine(value);
         if(was){start();return;}
-        if(value&&!Gemini.has(this))panel.status("Dịch AI cần khóa Gemini. Thêm trong Cách dịch.",true);
-        else panel.status(value?"Dịch AI: dùng Gemini, hợp với lời thoại.":"Dịch cơ bản: chạy ngay trên máy.",false);
+        panel.status(value?"Dịch AI · dự phòng bằng gói ngoại tuyến":"Dịch cơ bản trên máy",false);
     }
 
     @Override public void pickRegion(){pickRegion(running);}
@@ -354,10 +353,6 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
 
     private void start(){
         if(dead||running)return;
-        if(ai&&!Gemini.has(this)&&!OpenAI.has(this)){
-            panel.status("Thêm khóa Gemini/OpenAI hoặc chọn Dịch cơ bản trong Cách dịch.",true);
-            return;
-        }
         if(mode==WebPanel.OCR&&region==null){
             pickRegion(true);
             return;

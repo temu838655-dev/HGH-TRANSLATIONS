@@ -2,6 +2,20 @@ import SwiftUI
 import AVFoundation
 import Vision
 import Translation
+import Network
+
+@MainActor private final class TranslationNetwork {
+    static let shared = TranslationNetwork()
+    private let monitor = NWPathMonitor()
+    private(set) var offline = false
+    private init() {
+        monitor.pathUpdateHandler = { path in
+            let unavailable = path.status == .unsatisfied
+            Task { @MainActor in TranslationNetwork.shared.offline = unavailable }
+        }
+        monitor.start(queue:DispatchQueue(label:"hgh.translation.path"))
+    }
+}
 
 @MainActor final class Live: ObservableObject {
     static let destinations = ["Tiếng Việt","Tiếng Ả Rập","Tiếng Thái","Tiếng Indonesia","Tiếng Hindi","Tiếng Trung (Giản thể)","Tiếng Trung (Phồn thể)","Tiếng Nhật","Tiếng Hàn"]
@@ -452,6 +466,10 @@ import Translation
     private func direct(_ line: String, partial: GameDictionary.LookupResult? = nil) {
         request?.cancel()
         seq += 1
+        if destination == "Tiếng Việt" && TranslationNetwork.shared.offline {
+            translateLocally(line)
+            return
+        }
         let id = seq
         let tag = epoch
         let openAI = useOpenAI
@@ -584,12 +602,22 @@ struct LiveOutput: View {
                 Color.clear.frame(height: 1).id("\(expectedEpoch.uuidString)-\(line)")
                     .translationTask(source: Locale.Language(identifier:live.source),target:Locale.Language(identifier:"vi")) { session in
                         do {
+                            let availability = LanguageAvailability()
+                            let status = await availability.status(from:Locale.Language(identifier:live.source),to:Locale.Language(identifier:"vi"))
+                            guard live.currentEpoch == expectedEpoch && live.pending == line else { return }
+                            guard case .installed = status else {
+                                IssueLog.record(.local)
+                                live.pending = ""
+                                live.text = line
+                                return
+                            }
                             let answer = try await session.translate(line)
                             if live.currentEpoch == expectedEpoch && live.pending == line { live.publish(answer.targetText) }
                         } catch {
                             if live.currentEpoch == expectedEpoch && live.pending == line {
                                 live.pending = ""
-                                live.text = line + "\nChưa tải gói dịch ngoại tuyến"
+                                IssueLog.record(.local)
+                                live.text = line
                             }
                         }
                     }

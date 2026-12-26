@@ -1,3 +1,4 @@
+import Translation
 import SwiftUI
 import AVFoundation
 
@@ -321,6 +322,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 provider("groq","Groq","Ưu tiên tốc độ","bolt.fill",.orange)
                 Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và ngữ cảnh game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
             }
+            if #available(iOS 18.0, *) { OfflineLanguagePacks() }
             if engine == "groq" {
                 PersonalGeminiSettings(configured:$live.groqKey, groq:true)
             } else if engine == "openai" {
@@ -656,5 +658,61 @@ struct IssueHistory: View {
                 }
             }
         }.navigationTitle("Nhật ký lỗi")
+    }
+}
+
+@available(iOS 18.0, *)
+private struct OfflineLanguagePacks: View {
+    private let codes = ["en","ja","zh-Hans","ko"]
+    private let names = ["Anh","Nhật","Trung","Hàn"]
+    @Environment(\.scenePhase) private var phase
+    @State private var states: [String:String] = [:]
+    @State private var selected: String?
+    @State private var retries = 0
+
+    var body: some View {
+        Section {
+            ForEach(codes.indices,id: \.self) { index in
+                let code = codes[index]
+                let status = states[code] ?? "Đang kiểm tra…"
+                Button {
+                    selected = code
+                } label: {
+                    HStack {
+                        Text("\(names[index]) → Việt").foregroundStyle(.primary)
+                        Spacer()
+                        if selected == code { ProgressView() }
+                        else { Text(status).font(.subheadline).foregroundStyle(status == "Sẵn sàng" ? Color.green : Color.orange) }
+                    }.frame(minHeight:38)
+                }.disabled(selected != nil || status == "Sẵn sàng" || status == "Không hỗ trợ" || states[code] == nil)
+            }
+            if let code = selected {
+                Text("Xác nhận tải gói khi iOS yêu cầu.").font(.footnote)
+                    .id(code)
+                    .translationTask(source:Locale.Language(identifier:code),target:Locale.Language(identifier:"vi")) { session in
+                        do { try await session.prepareTranslation() }
+                        catch { if !Task.isCancelled { IssueLog.record(.local) } }
+                        if selected == code { selected = nil; retries += 1 }
+                    }
+            }
+        } header: {
+            Text("Gói dịch ngoại tuyến")
+        } footer: {
+            Text("Chạm từng gói để tải trước qua Wi-Fi. Khi mất mạng hoặc AI gặp lỗi, ứng dụng dùng gói đã cài để dịch sang tiếng Việt.")
+        }
+        .onChange(of:phase) { value in if value == .active { retries += 1 } }
+        .task(id:retries) {
+            let availability = LanguageAvailability()
+            for code in codes {
+                let status = await availability.status(from:Locale.Language(identifier:code),to:Locale.Language(identifier:"vi"))
+                guard !Task.isCancelled else { return }
+                switch status {
+                case .installed: states[code] = "Sẵn sàng"
+                case .supported: states[code] = "↓ Tải gói"
+                case .unsupported: states[code] = "Không hỗ trợ"
+                @unknown default: states[code] = "Kiểm tra lại"
+                }
+            }
+        }
     }
 }

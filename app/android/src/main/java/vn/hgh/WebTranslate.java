@@ -203,15 +203,15 @@ final class WebTranslate {
         boolean hasGemini=Gemini.has(context);
         boolean hasOpenAI=OpenAI.has(context);
         boolean hasGroq=CompatChat.hasGroq(context);
-        boolean hasAI=hasGemini||hasOpenAI||hasGroq;
+        boolean hasAI=ai&&(hasGemini||hasOpenAI||hasGroq)&&OfflinePacks.online(context);
         boolean preferOpenAI=prefs.getBoolean("openAI",false);
         boolean preferGroq=prefs.getBoolean("groq",false);
         String label=preferGroq&&hasGroq?"Groq":preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasGroq?"Groq":"OpenAI";
-        String cacheKey=(ai||hasAI?"ai:":"ml:")+activeModelLang+":"+line;
+        String cacheKey=(hasAI?"ai:":"ml:")+activeModelLang+":"+line;
         String game=prefs.getString("game","default");
         String style=prefs.getString("style."+game,"natural");
         String hit=cache.get(cacheKey);
-        if(hit==null&&(ai||hasAI)){
+        if(hit==null&&hasAI){
             hit=TranslationCache.get(context,"web:"+activeModelLang,"Tiếng Việt",style,line);
             if(hit!=null)cache.put(cacheKey,hit);
         }
@@ -220,7 +220,7 @@ final class WebTranslate {
             output.show(line,hit,true);
             return;
         }
-        if(ai||(hasAI&&!modelReady)){
+        if(hasAI){
             if(nearDuplicate(line,lastAiLine)){
                 pending=null;
                 return;
@@ -265,18 +265,6 @@ final class WebTranslate {
                     active=Math.max(0,active-1);
                     cache.put(cacheKey,task.getResult());
                     finish(id,line,task.getResult(),false,label);
-                }else if(hasAI){
-                    worker.execute(()->{
-                        String translated=translateAI(line,game,style,preferOpenAI,preferGroq,hasGemini,hasOpenAI,hasGroq);
-                        ui.post(()->{
-                            active=Math.max(0,active-1);
-                            if(translated!=null){
-                                cache.put(cacheKey,translated);
-                                TranslationCache.put(context,"web:"+activeModelLang,"Tiếng Việt",style,line,translated);
-                            }
-                            finish(id,line,translated,translated==null,label);
-                        });
-                    });
                 }else{
                     active=Math.max(0,active-1);
                     finish(id,line,null,false,label);
@@ -302,14 +290,10 @@ final class WebTranslate {
         if(id==generation){
             if(result!=null){
                 output.show(line,result,true);
-                if(aiFailed){
-                    String reason=lastError.isEmpty()?"":" · "+lastError;
-                    output.status(label+" lỗi"+reason+", đang dùng dịch cơ bản.",true);
-                }
+                if(aiFailed)IssueLog.add(context,IssueLog.Kind.AI);
             }else{
                 output.show(line,line,false);
-                String reason=lastError.isEmpty()?"":" · "+lastError;
-                output.status(aiFailed?label+" tạm nghỉ"+reason+" (đang tải gói "+labelFor(activeModelLang)+" dự phòng…)":"Đang tải gói "+labelFor(activeModelLang)+"… (thêm khóa Gemini/OpenAI để dịch tức thì)",false);
+                IssueLog.add(context,IssueLog.Kind.MODEL);
             }
         }
         next();
