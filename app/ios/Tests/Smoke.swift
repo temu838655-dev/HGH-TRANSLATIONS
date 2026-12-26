@@ -140,7 +140,8 @@ final class Smoke: XCTestCase {
             XCTFail("Không bấm được Kết thúc sau khi mở lại thanh công cụ")
             return
         }
-        finish.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5)).tap()
+        finish.tap()
+        XCTAssertTrue(demo.waitForExistence(timeout:20), "Chưa trở về màn hình chơi sau khi kết thúc")
         expectLayout(app, portrait: true)
     }
     func testLocalCatalog() {

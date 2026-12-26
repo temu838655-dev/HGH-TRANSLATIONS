@@ -358,7 +358,7 @@ struct PlayView: View {
 
     private var gameHeader: some View {
         HStack(spacing:9) {
-            Button { player.stop() } label: {
+            Button { DisplayPolicy.apply(landscape:false); player.stop() } label: {
                 Image(systemName:"xmark").frame(width:44,height:44)
             }.accessibilityLabel("Kết thúc")
             Button { releasePad(); showPad.toggle() } label: {
@@ -434,7 +434,7 @@ struct PlayView: View {
     @State private var bubbleDragging = false
     @State private var collapseWork: DispatchWorkItem?
 
-    private func scheduleToolbarCollapse() {
+    private func scheduleToolbarCollapse(after delay: TimeInterval = 5) {
         collapseWork?.cancel()
         let work = DispatchWorkItem {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
@@ -442,14 +442,14 @@ struct PlayView: View {
             }
         }
         collapseWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func expandLandscapeToolbar() {
         withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
             toolbarCollapsed = false
         }
-        scheduleToolbarCollapse()
+        scheduleToolbarCollapse(after: 20)
     }
 
     private var sideways: some View {
