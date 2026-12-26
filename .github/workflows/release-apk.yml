@@ -24,6 +24,13 @@ jobs:
           TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            assets=$(gh release view "$TAG" -R "$GH_REPO" --json assets --jq '.assets[] | select(.state=="uploaded") | .name')
+            if grep -Fxq "HGH-Android-$TAG.apk" <<< "$assets" && grep -Fxq "HGH-TV-$TAG.apk" <<< "$assets"; then
+              echo "Both APKs were staged before publication."
+              exit 0
+            fi
+          fi
           echo "Resolving commit for tag $TAG in $GH_REPO..."
           SHA=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha')
           TYPE=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type')
