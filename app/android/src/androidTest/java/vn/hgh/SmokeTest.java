@@ -39,9 +39,15 @@ public class SmokeTest {
     } finally {LargeDatasetStore.delete(db);source.delete();}
  }
  @Test public void pairingWelcomePresentation() throws Exception {
-    start.getScenario().onActivity(home->new PairWelcome(home,()->{}));
-    onView(withText("Chào mừng bạn đã kết nối thành công")).check(matches(isDisplayed()));
-    captureScreen("HGH-welcome.png");
+    PairWelcome[] shown=new PairWelcome[1];
+    try {
+        start.getScenario().onActivity(home->shown[0]=new PairWelcome(home,()->{}));
+        onView(withText("Chào mừng bạn đã kết nối thành công"))
+            .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(isDisplayed()));
+        captureScreen("HGH-welcome.png");
+    } finally {
+        start.getScenario().onActivity(home->{if(shown[0]!=null)shown[0].close();});
+    }
  }
  @Test public void webTranslationControls() throws Exception {
     onView(withText("Dịch video trên web")).perform(scrollTo(),click());

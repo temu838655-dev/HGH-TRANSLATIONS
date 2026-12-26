@@ -32,7 +32,9 @@ final class PairWelcome {
         dialog.setContentView(card);
         dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         card.setOnClickListener(v->dialog.dismiss());
-        Runnable hide=dialog::dismiss;
+        Runnable hide=()->{
+            if(!owner.isDestroyed()&&dialog.isShowing()&&card.isAttachedToWindow())dialog.dismiss();
+        };
         dialog.setOnDismissListener(v->{
             card.removeCallbacks(hide);
             friend.animate().cancel();
@@ -45,7 +47,7 @@ final class PairWelcome {
         card.postDelayed(hide,4300);
         try {
             voice=new TextToSpeech(owner.getApplicationContext(),result->card.post(()->{
-                if(!dialog.isShowing()||voice==null||result!=TextToSpeech.SUCCESS)return;
+                if(owner.isFinishing()||owner.isDestroyed()||!dialog.isShowing()||voice==null||result!=TextToSpeech.SUCCESS)return;
                 try {
                     if(voice.setLanguage(Locale.forLanguageTag("vi-VN"))<0)return;
                     voice.setPitch(1.17f);
