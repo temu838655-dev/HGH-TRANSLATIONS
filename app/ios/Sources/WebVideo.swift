@@ -55,6 +55,7 @@ struct WebVideoView: View {
     @StateObject private var live = Live()
     @State private var address = ""
     @State private var target: URL?
+    @State private var expanded = false
     @State private var warning = ""
     @State private var sourceLang = "en"
     private let honey = Color(red:1,green:0.83,blue:0.55)
@@ -72,6 +73,7 @@ struct WebVideoView: View {
             warning = "Nhập khóa " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Gemini") + " trong Cách dịch hoặc chọn Dịch máy."; return
         }
         warning = ""
+        expanded = false
         target = url
     }
 
@@ -130,19 +132,30 @@ struct WebVideoView: View {
         NavigationStack {
             Group {
                 if let target {
-                    VStack(spacing:10) {
-                        addressBar
-                        languages
+                    VStack(spacing:5) {
+                        if expanded {
+                            addressBar
+                            languages
+                        }
                         if !warning.isEmpty { Text(warning).foregroundStyle(honey) }
                         VideoPage(url:target,live:live).id(target).clipShape(RoundedRectangle(cornerRadius:16))
-                        LiveOutput(live:live).frame(height:110).modifier(DarkMetal(radius:18,lit:true))
+                        LiveOutput(live:live).frame(height:80).modifier(DarkMetal(radius:18,lit:true))
                     }.padding(.horizontal,12)
                 } else { setup }
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
                 .background(ConsoleBackdrop())
                 .navigationTitle(target == nil ? "" : "Dịch video trên web")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Xong") { dismiss() } }
+                .toolbar {
+                    ToolbarItem(placement:.navigationBarLeading) {
+                        if target != nil {
+                            Button { expanded.toggle() } label: {
+                                Image(systemName:expanded ? "chevron.up" : "slider.horizontal.3")
+                            }.accessibilityLabel(expanded ? "Thu gọn" : "Tùy chỉnh dịch web")
+                        }
+                    }
+                    ToolbarItem(placement:.navigationBarTrailing) { Button("Xong") { dismiss() } }
+                }
         }.preferredColorScheme(.dark).tint(honey).onDisappear { live.stop() }
     }
 }

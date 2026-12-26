@@ -87,23 +87,12 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
 
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout heading=new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(12),dp(6),dp(10),0);
-        heading.addView(GlassPanel.icon(this,R.drawable.gem_video,dp(38)));
-        TextView title=new TextView(this);
-        title.setText("Dịch video trên web");
-        title.setTextColor(0xfffff8ec);title.setTextSize(20);
-        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(8),0,dp(4),0);
-        heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         bar.setPadding(dp(6),dp(4),dp(6),dp(4));
         TextView close=WebPanel.chip(this,"×");
         close.setTextSize(20);
         close.setContentDescription("Đóng");
         close.setOnClickListener(v->finish());
-        heading.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        bar.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
         url=new EditText(this);
         url.setSingleLine(true);
         url.setHint("Nhập địa chỉ https://…");
@@ -150,7 +139,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         captions.setFramed(true);
         captions.setMaxLines(4);
         captions.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        captions.setHint("Phụ đề đã dịch sẽ hiện ở đây");
+        captionFrame.setVisibility(mode==WebPanel.OCR?View.VISIBLE:View.GONE);
         captions.setHintTextColor(0xd8f0d998);
         captions.setGravity(android.view.Gravity.CENTER);
         captions.setPadding(dp(14),dp(10),dp(14),dp(10));
@@ -168,12 +157,14 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         panel.setEngine(ai);
         panel.setLanguage(lang);
         panel.running(false);
+        updateCaptionSpace();
         panel.status(hint(),false);
 
         translate=new WebTranslate(this,new WebTranslate.Output(){
             @Override public void show(String original,String text,boolean translated){
                 if(!running||dead)return;
                 captions.setText(text);
+
                 if(!translated)return;
                 TvSender.send(WebVideo.this,text);
                 if(mode==WebPanel.VOICE||prefs.getBoolean("voice",true))voice.say(text,original);
@@ -211,6 +202,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
                 translate.reset();
                 voice.stop();
                 captions.setText("");
+
             }
             @Override public void doUpdateVisitedHistory(WebView v,String address,boolean reload){
                 if(!dead&&address!=null&&!url.hasFocus())url.setText(address);
@@ -226,6 +218,10 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
     /** The caption strip grows with the chosen text size so long Vietnamese lines stay readable. */
+    private void updateCaptionSpace(){
+        ((View)captions.getParent()).setVisibility(running||mode==WebPanel.OCR?View.VISIBLE:View.GONE);
+    }
+
     private void fit(){
         int size=Math.max(70,Math.min(160,prefs.getInt("size",100)));
         int height=Math.max(dp(62),Math.min(dp(126),dp(80)*size/100));
@@ -285,6 +281,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         boolean was=running;
         stop(false);
         mode=next;
+        updateCaptionSpace();
         prefs.edit().putInt("web.mode",next).apply();
         panel.setMode(next);
         if(next==WebPanel.OCR&&region==null){
@@ -369,7 +366,9 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         sourceStarted=false;
         hinted=false;
         panel.running(true);
+        updateCaptionSpace();
         captions.setText("");
+
         translate.use(ai);
         translate.reset();
         translate.prepare(this::begin);
@@ -382,6 +381,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
                 translate.reset();
                 voice.stop();
                 captions.setText("");
+
                 return;
             }
             if(hinted){
@@ -424,6 +424,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         voice.stop();
         quieten(false);
         panel.running(false);
+        updateCaptionSpace();
         if(announce&&was)panel.status("Đã dừng.",false);
     }
 
@@ -448,6 +449,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
                 panel.status("Đã lưu vùng quét OCR.",false);
             }else if(region==null&&mode==WebPanel.OCR){
                 mode=WebPanel.CAPTION;
+                updateCaptionSpace();
                 prefs.edit().putInt("web.mode",mode).apply();
                 panel.setMode(mode);
                 panel.status("Chưa chọn vùng quét nên đã về chế độ Phụ đề.",false);

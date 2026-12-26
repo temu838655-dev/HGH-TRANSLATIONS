@@ -42,7 +42,7 @@ public class SmokeTest {
     PairWelcome[] shown=new PairWelcome[1];
     try {
         start.getScenario().onActivity(home->shown[0]=new PairWelcome(home,()->{}));
-        onView(withText("Chào mừng bạn đã kết nối thành công"))
+        onView(withText("Đã kết nối thành công"))
             .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(isDisplayed()));
         onView(withText(PairWelcome.LINE)).check((view,missing)->{
             if(missing!=null)throw missing;
@@ -59,6 +59,10 @@ public class SmokeTest {
     onView(withContentDescription("Thanh địa chỉ")).check(matches(isDisplayed()));
     onView(withContentDescription("Bắt đầu dịch")).check(matches(isDisplayed()));
     captureScreen("HGH-web.png");
+    onView(withContentDescription("Tùy chỉnh dịch web")).perform(click());
+    onView(withContentDescription("Cỡ chữ phụ đề")).check(matches(isDisplayed()));
+    onView(withContentDescription("Thu gọn")).perform(click());
+    onView(withContentDescription("Cỡ chữ phụ đề")).check(matches(not(isDisplayed())));
     onView(withContentDescription("Đóng")).perform(click());
  }
  @Test public void switchVoiceEngines(){

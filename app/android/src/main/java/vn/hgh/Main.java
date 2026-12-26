@@ -267,8 +267,8 @@ public class Main extends Activity {
         guide.setContentDescription("Hướng dẫn");
         interact(guide,v->before());
         add(shortcuts,guide,44,44,0,0);
+        shortcuts.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(0,1,1));
         add(shortcuts,gear,44,44,8,0);
-        add(shortcuts,new Mascots(this),Math.min(176,Math.max(100,(int)(content/getResources().getDisplayMetrics().density)-140)),54,10,0);
         add(page,shortcuts,-1,-2,0,10);
         header.setPadding(0,0,content/4,0);
 
@@ -581,44 +581,6 @@ public class Main extends Activity {
    Toast.makeText(this,"Tay cầm · "+KeyEvent.keyCodeToString(key),Toast.LENGTH_SHORT).show();return true;
   }
   return super.onKeyDown(key,event);
- }
- private static final class Mascots extends View {
-  private final Drawable[] icons;
-  private long jumped;
-  private int pair;
-  Mascots(android.content.Context context){
-   super(context);
-   icons=new Drawable[]{context.getDrawable(R.drawable.pal0),context.getDrawable(R.drawable.pal1),
-       context.getDrawable(R.drawable.pal2),context.getDrawable(R.drawable.pal3),
-       context.getDrawable(R.drawable.pal4),context.getDrawable(R.drawable.pal5),context.getDrawable(R.drawable.pal6),
-       context.getDrawable(R.drawable.pal7),context.getDrawable(R.drawable.pal8),context.getDrawable(R.drawable.pal9)};
-   setContentDescription("Chạm để các bạn đồng hành nhảy lên");
-   setOnClickListener(v->{pair=2-pair;jumped=android.os.SystemClock.uptimeMillis();invalidate();});
-  }
-  @Override protected void onDraw(Canvas c){
-   boolean moving=android.animation.ValueAnimator.areAnimatorsEnabled()&&isShown()&&hasWindowFocus();
-   long now=android.os.SystemClock.uptimeMillis();
-   float step=getWidth()/4f;
-   int half=(int)Math.min(step*.46f,getHeight()*.37f);
-   for(int i=0;i<4;i++){
-    double phase=now/440.0+i*1.55;
-    float wave=moving?(float)Math.sin(phase):0;
-    float t=(now-jumped-i*85)/460f;
-    float hop=moving&&jumped!=0&&t>0&&t<1?(float)Math.sin(Math.PI*t):0;
-    c.save();
-    c.translate(step*(i+.5f),getHeight()*(.54f+wave*.058f-hop*.14f));
-    c.rotate(7*wave+hop*(i%2==0?13:-13));
-    c.scale(1+.065f*hop,1-.04f*wave);
-    long cycle=moving?(now+i*670)%3300:1500;
-    int pose=cycle<150?1:cycle>2650||hop>.5f?2:0;
-    int id=i==0?4+pose:i==1?7+pose:pair+i-2;
-    icons[id].setBounds(-half,-half,half,half);
-    icons[id].draw(c);
-    c.restore();
-   }
-   if(moving)postInvalidateDelayed(42);
-  }
-  @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)invalidate();}
  }
  private static final class PearlAmbient extends View {
   private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);

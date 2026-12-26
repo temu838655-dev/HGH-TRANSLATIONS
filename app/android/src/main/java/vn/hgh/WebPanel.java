@@ -39,7 +39,7 @@ final class WebPanel extends LinearLayout {
         prefs=SettingsPanel.prefs(context);
         setOrientation(VERTICAL);
         setBackground(GlassPanel.pane(dp(20),false));
-        setPadding(dp(10),dp(8),dp(10),dp(10));
+        setPadding(dp(6),dp(4),dp(6),dp(4));
 
         LinearLayout top=new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -82,7 +82,10 @@ final class WebPanel extends LinearLayout {
         modeParams.leftMargin=dp(8);
         first.addView(modes,modeParams);
         LayoutParams firstParams=new LayoutParams(-1,-2);
-        firstParams.topMargin=dp(4);
+        TextView adjust=chip(context,"⌃");
+        adjust.setPadding(0,0,0,0);
+        adjust.setTextSize(19);
+        first.addView(adjust,new LayoutParams(dp(44),dp(44)));
         addView(first,firstParams);
 
         LinearLayout second=new LinearLayout(context);
@@ -125,6 +128,17 @@ final class WebPanel extends LinearLayout {
         secondParams.topMargin=dp(6);
         addView(second,secondParams);
 
+        top.setVisibility(GONE);
+        second.setVisibility(GONE);
+        adjust.setText("⌃");
+        adjust.setContentDescription("Tùy chỉnh dịch web");
+        adjust.setOnClickListener(v->{
+            boolean expand=second.getVisibility()!=VISIBLE;
+            second.setVisibility(expand?VISIBLE:GONE);
+            top.setVisibility(expand?VISIBLE:GONE);
+            adjust.setText(expand?"⌄":"⌃");
+            adjust.setContentDescription(expand?"Thu gọn":"Tùy chỉnh dịch web");
+        });
         running(false);
         setMode(CAPTION);
         setEngine(false);
@@ -154,9 +168,11 @@ final class WebPanel extends LinearLayout {
 
     /** One line of state. An error also offers the retry button. */
     void status(String message,boolean error){
+        boolean changed=!android.text.TextUtils.equals(message,status.getText());
         status.setText(message);
         status.setTextColor(error?ERROR:MUTED);
         retry.setVisibility(error?VISIBLE:GONE);
+        if(error&&changed&&!status.isShown()) android.widget.Toast.makeText(getContext(),message,android.widget.Toast.LENGTH_SHORT).show();
     }
 
     static GradientDrawable goldButton(){

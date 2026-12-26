@@ -61,38 +61,6 @@ struct DarkMetal: ViewModifier {
     }
 }
 
-private struct MascotRow: View {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.scenePhase) private var phase
-    @State private var jump = Date.distantPast
-    @State private var pair = 0
-    var body: some View {
-        Button { pair = 2 - pair; jump = Date() } label: {
-            TimelineView(.animation(minimumInterval:1.0/24,paused:reduced || phase != .active)) { tick in
-                HStack(spacing:3) {
-                    ForEach(0..<4,id:\.self) { index in
-                        sticker(index, tick.date)
-                    }
-                }.frame(height:54).contentShape(Rectangle())
-            }
-        }.buttonStyle(.plain).accessibilityLabel("Chạm để các bạn đồng hành nhảy lên")
-    }
-
-    private func sticker(_ index:Int,_ date:Date) -> some View {
-        let wave = reduced ? 0.0 : sin(date.timeIntervalSinceReferenceDate/0.44 + Double(index)*1.55)
-        let t = (date.timeIntervalSince(jump) - Double(index)*0.085)/0.46
-        let hop = reduced || t < 0 || t > 1 ? 0.0 : sin(.pi*t)
-        let cycle = reduced ? 1.5 : (date.timeIntervalSinceReferenceDate + Double(index)*0.67).truncatingRemainder(dividingBy:3.3)
-        let pose = cycle < 0.15 ? 1 : (cycle > 2.65 || hop > 0.5 ? 2 : 0)
-        let id = index == 0 ? 4 + pose : (index == 1 ? 7 + pose : pair + index - 2)
-        return Image("pal" + String(id)).resizable().scaledToFit()
-            .frame(width:38,height:38)
-            .shadow(color:.black.opacity(0.5),radius:3,y:4)
-            .rotationEffect(.degrees(wave*7 + hop*(index%2 == 0 ? 13 : -13)))
-            .offset(y:CGFloat(wave*3-hop*8))
-    }
-}
-
 private struct PearlAmbient: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
@@ -318,8 +286,8 @@ struct Home: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 70)
             HStack(spacing: 8) {
                 roundAction("questionmark", "Hướng dẫn", .guide)
+                Spacer()
                 roundAction("gearshape", "Cài đặt", .settings)
-                MascotRow().padding(.leading,4)
             }
         }.padding(.top, 8).padding(.bottom, 4)
     }
