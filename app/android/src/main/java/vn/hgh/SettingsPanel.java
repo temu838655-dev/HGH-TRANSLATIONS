@@ -459,6 +459,9 @@ final class SettingsPanel {
             }).show());
     }
     private void segments(RadioGroup tabs){
+        // A wrapped label must not shift below the touch area of its single-line siblings.
+        tabs.setBaselineAligned(false);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setPadding(dp(3),dp(3),dp(3),dp(3));
         tabs.setBackground(surface(0xff1b1a1d,24));
         for(int i=0;i<tabs.getChildCount();i++){
