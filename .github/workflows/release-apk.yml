@@ -33,10 +33,7 @@ jobs:
           echo "Tag $TAG points to commit $SHA"
           RUN_ID=$(gh run list -R "$GH_REPO" --workflow=build.yml --commit="$SHA" --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
           if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh run list -R "$GH_REPO" --workflow=build.yml --branch=main --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty')
-          fi
-          if [ -z "$RUN_ID" ]; then
-            echo "::error::No successful build.yml run found to attach APKs"
+            echo "::error::No successful build.yml run for $SHA. Refusing to attach an unrelated APK."
             exit 1
           fi
           echo "Downloading artifacts from run $RUN_ID..."

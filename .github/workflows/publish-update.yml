@@ -1,0 +1,110 @@
+name: Verify and publish Android update
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Mobile run on main
+        required: true
+      tag:
+        description: New version including v
+        required: true
+      notes:
+        description: Release notes
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency: android-update
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      previous: ${{ steps.check.outputs.previous }}
+    steps:
+      - id: check
+        name: Verify source, versions, packages and signing certificates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+(\.[0-9]+){3}$ ]]
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq 'select(.path==".github/workflows/build.yml" and .head_branch=="main" and .event=="push" and .conclusion=="success") | .head_sha')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          old=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          [[ "$old" =~ ^v[0-9]+(\.[0-9]+){3}$ && "$TAG" != "$old" ]]
+          test "$(printf '%s\n' "$old" "$TAG" | sort -V | tail -1)" = "$TAG"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "previous=$old" >> "$GITHUB_OUTPUT"
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          mkdir old new
+          for kind in Android TV; do
+            gh release download "$old" -p "HGH-$kind-$old.apk" -D old
+            gh run download "$RUN_ID" -n "HGH-$kind" -D "$kind"
+            cp "$kind"/*.apk "new/HGH-$kind-$TAG.apk"
+            pkg=vn.hgh.translations
+            if [[ $kind == TV ]]; then pkg=vn.hgh.tv; fi
+            for file in old/HGH-$kind-* new/HGH-$kind-*; do
+              apksigner verify --print-certs "$file" > "$file.sign"
+              grep 'certificate SHA-256 digest:' "$file.sign" > "$file.cert"
+              aapt dump badging "$file" > "$file.info"
+              grep "^package: name='$pkg'" "$file.info"
+            done
+            diff old/HGH-$kind-*.cert new/HGH-$kind-*.cert
+            grep -F "versionName='${TAG#v}'" new/HGH-$kind-*.info
+            code() { sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$1"; }
+            test "$(code new/HGH-$kind-*.info)" -gt "$(code old/HGH-$kind-*.info)"
+          done
+          echo "${TAG#v}" > expected-version
+          sha256sum new/*.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install old/HGH-Android-*.apk
+            adb install old/HGH-TV-*.apk
+            adb install -r new/HGH-Android-*.apk
+            adb install -r new/HGH-TV-*.apk
+            adb shell dumpsys package vn.hgh.translations | grep -F "versionName=$(cat expected-version)"
+            adb shell dumpsys package vn.hgh.tv | grep -F "versionName=$(cat expected-version)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-update
+          path: new/*.apk
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-update
+          path: new
+      - name: Publish both APKs together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ needs.verify.outputs.sha }}
+          PREVIOUS: ${{ needs.verify.outputs.previous }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$PREVIOUS"
+          test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')"
+          gh release create "$TAG" new/*.apk --target "$SHA" --title "HGH Translator $TAG" --notes "$NOTES" --latest
