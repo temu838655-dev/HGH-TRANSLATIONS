@@ -228,9 +228,11 @@ public class OcrRegionTest {
     }
 
     @Test
-    public void streamingJsonParserHandlesNestedFlatArrayJsonlAnd100GbLimit() throws Exception {
-        assertEquals(100L * 1024L * 1024L * 1024L, LargeDatasetStore.MAX_IMPORT_BYTES);
-        assertEquals(100L * 1024L * 1024L * 1024L, GameDatabase.MAX_IMPORT_BYTES);
+    public void streamingJsonParserHandlesNestedFlatArrayJsonlAnd1TbLimit() throws Exception {
+        assertEquals(1024L * 1024L * 1024L * 1024L, LargeDatasetStore.MAX_IMPORT_BYTES);
+        assertEquals(1024L * 1024L * 1024L * 1024L, GameDatabase.MAX_IMPORT_BYTES);
+        assertTrue(LargeDatasetStore.ocrSimilarity("stay close to the r1dge", "stay close to the ridge") > 0.90);
+        assertEquals("stay close t", LargeDatasetStore.prefixKey("stay close to the ridge"));
 
         java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
         String nested = "\uFEFF{\"game\":\"gta6\",\"title\":\"GTA VI\",\"entries\":{\"Let's go!\":\"Đi thôi!\",\"Watch out!\":\"Cẩn thận!\"}}";

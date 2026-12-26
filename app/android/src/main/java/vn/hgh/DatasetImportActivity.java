@@ -72,7 +72,7 @@ public final class DatasetImportActivity extends Activity {
         final String displayName = resolveName(uri);
         final long fileSize = resolveSize(uri);
         if (fileSize > LargeDatasetStore.MAX_IMPORT_BYTES) {
-            showDoneDialog("Tệp vượt quá 100 GB", "HGH Translator hỗ trợ nhập tệp dữ liệu JSON tối đa 100 GB.", null);
+            showDoneDialog("Tệp vượt quá 1 TB", "HGH Translator hỗ trợ nhập tệp dữ liệu JSON tối đa 1 TB.", null);
             return;
         }
         if (fileSize > LargeDatasetStore.STREAMING_THRESHOLD_BYTES) {
@@ -118,7 +118,7 @@ public final class DatasetImportActivity extends Activity {
                     new AlertDialog.Builder(this)
                             .setTitle("Nhập tệp dữ liệu lớn (" + formatBytes(fileSize) + ")")
                             .setMessage("Game «" + gameTitle + "» hiện đã có " + existingCount
-                                    + " mục dữ liệu.\n\nTệp lớn sẽ được nạp theo luồng trực tiếp vào cơ sở dữ liệu SQLite trên máy (hỗ trợ tối đa 100 GB, không tràn RAM).\n\nBạn muốn gộp thêm hay ghi đè?")
+                                    + " mục dữ liệu.\n\nTệp lớn sẽ được nạp theo luồng trực tiếp vào cơ sở dữ liệu SQLite có chỉ mục tra cứu nhanh cho OCR (hỗ trợ tối đa 1 TB, không tràn RAM).\n\nBạn muốn gộp thêm hay ghi đè?")
                             .setPositiveButton("Gộp thêm (khuyên dùng)", (d, w) -> runLargeStreamingImport(uri, displayName, fileSize, false))
                             .setNeutralButton("Ghi đè toàn bộ", (d, w) -> runLargeStreamingImport(uri, displayName, fileSize, true))
                             .setNegativeButton("Hủy", (d, w) -> finish())
@@ -312,6 +312,9 @@ public final class DatasetImportActivity extends Activity {
 
     private static String formatBytes(long bytes) {
         if (bytes < 0) return "đang đọc…";
+        if (bytes >= 1024L * 1024L * 1024L * 1024L) {
+            return String.format(java.util.Locale.US, "%.2f TB", bytes / (1024.0 * 1024.0 * 1024.0 * 1024.0));
+        }
         if (bytes >= 1024L * 1024L * 1024L) {
             return String.format(java.util.Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
         }

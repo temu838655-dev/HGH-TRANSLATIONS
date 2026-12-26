@@ -165,7 +165,7 @@ import UniformTypeIdentifiers
                 ?? ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)
             if fileSize > GameDictionary.maxImportBytes {
                 if granted { url.stopAccessingSecurityScopedResource() }
-                statusMessage = "Tệp vượt quá giới hạn tối đa 100 GB."
+                statusMessage = "Tệp vượt quá giới hạn tối đa 1 TB."
                 return
             }
             if fileSize > GameDictionary.streamingThresholdBytes {
@@ -173,7 +173,7 @@ import UniformTypeIdentifiers
                 let targetTitle = gameTitle
                 let fileName = url.lastPathComponent
                 busy = true
-                statusMessage = "Đang nạp luồng tệp lớn «\(fileName)» vào SQLite (hỗ trợ tối đa 100 GB)…"
+                statusMessage = "Đang nạp luồng tệp lớn «\(fileName)» vào SQLite có chỉ mục OCR nhanh (hỗ trợ tối đa 1 TB)…"
                 Task.detached(priority: .userInitiated) {
                     defer { if granted { url.stopAccessingSecurityScopedResource() } }
                     do {

@@ -198,21 +198,23 @@ precondition(OcrRegion.loadSaved(forGame: "elden-ring", defaults: ud) == nil)
 ud.removePersistentDomain(forName: suite)
 print("OcrRegion 90x30 geometry, letterbox, AutoTracker, HUD filter and per-game ROI checks passed")
 
-// LargeDatasetStore 100 GB streaming JSON + SQLite3 check
-precondition(GameDictionary.maxImportBytes == 100 * 1024 * 1024 * 1024)
+// LargeDatasetStore 1 TB streaming JSON + indexed OCR SQLite3 check
+precondition(GameDictionary.maxImportBytes == 1024 * 1024 * 1024 * 1024)
 let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("hgh-large-\(UUID().uuidString)")
 try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: tmpDir) }
 let sampleJson = tmpDir.appendingPathComponent("big.json")
 let sampleDb = tmpDir.appendingPathComponent("imported.db")
-let payload = #"{"game":"gta6","entries":{"Let's go!":"Đi thôi!","Watch out!":"Cẩn thận!"}}"#
+let payload = #"{"game":"gta6","entries":{"Stay close to the ridge!":"Đi sát theo sườn núi!","Watch out!":"Cẩn thận!"}}"#
 try payload.data(using: .utf8)!.write(to: sampleJson)
 let st = try LargeDatasetStore.importFile(sourceURL: sampleJson, dbURL: sampleDb, overwrite: true)
 precondition(st.importedCount == 2 && st.totalInDb == 2)
 precondition(LargeDatasetStore.count(dbURL: sampleDb) == 2)
-precondition(LargeDatasetStore.lookupNormalized(dbURL: sampleDb, normKey: GameDictionary.compactKey("Let's go!")) == "Đi thôi!")
+precondition(LargeDatasetStore.lookupNormalized(dbURL: sampleDb, normKey: GameDictionary.compactKey("Stay close to the ridge!")) == "Đi sát theo sườn núi!")
+// OCR typo tolerance via indexed (pfx, len) lookup (no table scan!)
+precondition(LargeDatasetStore.lookupNormalized(dbURL: sampleDb, normKey: GameDictionary.compactKey("Stay close to the r1dge!")) == "Đi sát theo sườn núi!")
 LargeDatasetStore.delete(dbURL: sampleDb)
 precondition(LargeDatasetStore.count(dbURL: sampleDb) == 0)
-print("LargeDatasetStore 100GB streaming JSON + SQLite3 checks passed")
+print("LargeDatasetStore 1TB streaming JSON + indexed OCR SQLite3 checks passed")
 
 

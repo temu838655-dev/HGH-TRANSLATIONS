@@ -481,24 +481,53 @@ final class GameDatabase {
         return readImported(app, gid).size() + LargeDatasetStore.count(importedDbFile(app, gid));
     }
 
-    private static String lookupLargeDb(File dbFile, String rawText) {
-        if (dbFile == null || !dbFile.isFile() || rawText == null) return null;
-        String norm = TextDedupe.normalize(rawText);
+    private static String lookupLargeSingle(File dbFile, String text) {
+        if (text == null) return null;
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) return null;
+        String norm = TextDedupe.normalize(trimmed);
         if (!norm.isEmpty()) {
             String hit = LargeDatasetStore.lookupNormalized(dbFile, norm);
             if (hit != null && !hit.isEmpty()) return hit;
         }
-        java.util.regex.Matcher sm = SPEAKER_PREFIX.matcher(rawText.trim());
+        java.util.regex.Matcher sm = SPEAKER_PREFIX.matcher(trimmed);
         if (sm.matches()) {
             String bodyNorm = TextDedupe.normalize(sm.group(3));
             String hit = LargeDatasetStore.lookupNormalized(dbFile, bodyNorm);
             if (hit != null && !hit.isEmpty()) return sm.group(1).trim() + ": " + hit;
         }
-        java.util.regex.Matcher nm = NUMBERED_PREFIX.matcher(rawText.trim());
+        java.util.regex.Matcher nm = NUMBERED_PREFIX.matcher(trimmed);
         if (nm.matches()) {
             String bodyNorm = TextDedupe.normalize(nm.group(2));
             String hit = LargeDatasetStore.lookupNormalized(dbFile, bodyNorm);
             if (hit != null && !hit.isEmpty()) return nm.group(1) + hit;
+        }
+        return null;
+    }
+
+    private static String lookupLargeDb(File dbFile, String rawText) {
+        if (dbFile == null || !dbFile.isFile() || rawText == null) return null;
+        // 1. Direct full-text hit
+        String direct = lookupLargeSingle(dbFile, rawText);
+        if (direct != null) return direct;
+        // 2. Multi-line OCR subtitle: try joined wrapped line, then line-by-line
+        if (rawText.indexOf('\n') >= 0) {
+            String joined = rawText.replaceAll("\\s*\\r?\\n\\s*", " ").trim();
+            String joinedHit = lookupLargeSingle(dbFile, joined);
+            if (joinedHit != null) return joinedHit;
+            String[] lines = rawText.split("\\r?\\n");
+            StringBuilder out = new StringBuilder();
+            int hitCount = 0;
+            for (String line : lines) {
+                String t = line.trim();
+                if (t.isEmpty()) continue;
+                String lh = lookupLargeSingle(dbFile, t);
+                if (lh == null) return null;
+                if (out.length() > 0) out.append('\n');
+                out.append(lh);
+                hitCount++;
+            }
+            if (hitCount > 0) return out.toString();
         }
         return null;
     }
