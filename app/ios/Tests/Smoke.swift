@@ -113,7 +113,21 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(caption.waitForExistence(timeout:30))
         app.buttons["rotateGameplay"].tap()
         expectLayout(app, portrait: false)
-        app.buttons["Kết thúc"].tap()
+        // The landscape controls auto-hide five seconds after rotation.
+        // Exercise the same reopen path a player uses instead of tapping a stale button.
+        let bubble = app.descendants(matching:.any).matching(
+            NSPredicate(format:"label == %@", "Mở thanh công cụ")).firstMatch
+        guard bubble.waitForExistence(timeout:20) else {
+            XCTFail("Không tìm thấy nút mở lại thanh công cụ")
+            return
+        }
+        bubble.tap()
+        let finish = app.buttons["Kết thúc"]
+        guard finish.waitForExistence(timeout:5), finish.isHittable else {
+            XCTFail("Không bấm được Kết thúc sau khi mở lại thanh công cụ")
+            return
+        }
+        finish.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5)).tap()
         expectLayout(app, portrait: true)
     }
     func testLocalCatalog() {
