@@ -58,6 +58,7 @@ struct GamePicker: View {
     @State private var localPage = 1
     @State private var matches: [CatalogGame] = []
     @State private var detail: CatalogGame?
+    @State private var castOnly = false
     @State private var selected = false
     @State private var launchAfterDismiss = false
     @Environment(\.dismiss) private var dismiss
@@ -65,15 +66,32 @@ struct GamePicker: View {
     var body: some View {
         List {
             Section {
-                TextField("Tìm tên game", text: $query)
-                    .accessibilityIdentifier("gameSearch")
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                Picker("Hệ máy", selection: $platform) {
-                    Text("PS4").tag("ps4")
-                    Text("PS5").tag("ps5")
-                }.pickerStyle(.segmented)
-            }
+                VStack(spacing:14) {
+                    HStack(spacing:12) {
+                        Image("gem_games").resizable().scaledToFit().frame(width:42,height:42)
+                        TextField("Tìm tên game", text: $query)
+                            .accessibilityIdentifier("gameSearch")
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            .submitLabel(.search)
+                        if !query.isEmpty {
+                            Button { query = "" } label: { Image(systemName:"xmark.circle.fill") }
+                                .buttonStyle(.plain).accessibilityLabel("Xóa tìm kiếm")
+                        } else { Image(systemName:"magnifyingglass").foregroundStyle(libraryGold) }
+                    }
+                    HStack {
+                        Picker("Hệ máy", selection: $platform) {
+                            Text("PS4").tag("ps4")
+                            Text("PS5").tag("ps5")
+                        }.pickerStyle(.segmented)
+                        Button { castOnly.toggle(); filterGames() } label: {
+                            Label("Có nhân vật",systemImage:castOnly ? "checkmark" : "person.2")
+                                .font(.subheadline.bold()).padding(9)
+                                .foregroundStyle(castOnly ? Color.black : libraryGold)
+                                .background(castOnly ? libraryGold : Color.white.opacity(0.09),in:Capsule())
+                        }.fixedSize(horizontal:true,vertical:false).buttonStyle(.plain)
+                    }
+                }.padding(14).modifier(DarkMetal(radius:22,lit:true))
+            }.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top:4,leading:6,bottom:4,trailing:6))
             offlineResults
             if let url = Bundle.main.url(forResource:"SOURCES", withExtension:"md"),
                let sources = try? String(contentsOf:url, encoding:.utf8) {
@@ -83,7 +101,7 @@ struct GamePicker: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Color(red:0.07, green:0.062, blue:0.07))
+        .background(ConsoleBackdrop())
         .preferredColorScheme(.dark).tint(libraryGold)
         .scrollDismissesKeyboard(.immediately)
         .sheet(item:$detail, onDismiss:{
@@ -113,7 +131,8 @@ struct GamePicker: View {
 
     private func filterGames() {
         localPage = 1
-        let games = CatalogGame.byPlatform[platform] ?? []
+        let entries = CatalogGame.byPlatform[platform] ?? []
+        let games = castOnly ? entries.filter { !$0.names.isEmpty || !GameProfiles.catalogCast($0.id).isEmpty } : entries
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let compact = term.lowercased().filter { !$0.isWhitespace }
         matches = term.isEmpty ? games : games.filter {
@@ -152,8 +171,8 @@ struct GamePicker: View {
         return Button {
             detail = game
         } label: {
-            HStack(spacing:16) {
-                GameCover(id:game.id, title:game.title, width:96, cornerRadius:16)
+            HStack(spacing:10) {
+                GameCover(id:game.id, title:game.title, width:80, cornerRadius:13)
                 VStack(alignment:.leading,spacing:8) {
                     Text(game.title)
                         .font(.system(size:19, weight:.semibold, design:.rounded))
@@ -206,17 +225,7 @@ struct GamePicker: View {
                     .font(.body.weight(.semibold))
             }
             .padding(14)
-            .background(
-                LinearGradient(colors:[Color(red:0.12,green:0.115,blue:0.15), Color(red:0.08,green:0.078,blue:0.105)],
-                               startPoint:.topLeading, endPoint:.bottomTrailing),
-                in:RoundedRectangle(cornerRadius:20, style:.continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius:20, style:.continuous)
-                    .stroke(libraryGold.opacity(live.game == game.id ? 0.55 : 0.20), lineWidth:0.9)
-            )
-            .shadow(color:.black.opacity(0.32), radius:8, y:4)
-            .contentShape(Rectangle())
+            .modifier(DarkMetal(radius:22,lit:live.game == game.id))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(game.title)

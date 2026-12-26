@@ -44,7 +44,7 @@ final class Smoke: XCTestCase {
         XCTAssertTrue(pair.waitForExistence(timeout:5))
     }
 
-    func testPersonalGeminiSettings() {
+    func testPersonalGeminiSettings() throws {
         let app = XCUIApplication()
         app.launch()
         let settings = app.buttons["Cách dịch"]
@@ -53,6 +53,7 @@ final class Smoke: XCTestCase {
         settings.tap()
         let gemini = app.buttons["Google Gemini"]
         XCTAssertTrue(gemini.waitForExistence(timeout:8))
+        try capture("engine.png")
         gemini.tap()
         let key = app.secureTextFields["geminiKey"]
         if !key.exists { app.swipeUp() }
@@ -179,27 +180,17 @@ final class Smoke: XCTestCase {
                                                  appropriateFor:nil,create:true)
         try shot.pngRepresentation.write(to:folder.appendingPathComponent(filename))
     }
-    func testVietnamese() {
+    func testSettingsWithoutStandaloneTranslation() throws {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["Cài đặt"].waitForExistence(timeout:20))
         XCTAssertFalse(app.buttons["Nhận diện/OCR"].exists)
         app.buttons["Cài đặt"].tap()
-        let open = app.buttons["Dịch văn bản"]
-        XCTAssertTrue(open.waitForExistence(timeout: 20))
-        if !open.isHittable { app.swipeUp() }
-        open.tap()
-        let picker = app.buttons["sourceLanguage"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Xong"].waitForExistence(timeout:10))
+        try capture("settings.png")
+        XCTAssertFalse(app.buttons["Dịch văn bản"].exists)
+        app.swipeUp()
+        XCTAssertFalse(app.buttons["Dịch văn bản"].exists)
         XCTAssertFalse(app.buttons["Chọn ảnh phụ đề"].exists)
-        picker.tap()
-        app.buttons["Việt"].tap()
-        let field = app.textFields["sourceText"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.tap()
-        field.typeText("Xin chao\n")
-        app.buttons["Dịch sang tiếng Việt"].tap()
-        XCTAssertTrue(app.staticTexts["Phụ đề tiếng Việt"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Xin chao"].exists)
     }
 }

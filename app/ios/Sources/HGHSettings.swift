@@ -186,9 +186,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             GamePicker(live: live, onPlayNow: onPlayNow)
         } else {
             Form {
-                if [.translation,.profiles,.captions,.voice,.recognition].contains(item) {
+                if [.hub,.translation,.profiles,.captions,.voice,.recognition].contains(item) {
                     HStack(spacing:12) {
-                        Image("HGHMark").resizable().scaledToFill().frame(width:40,height:40)
+                        Image(item == .translation ? "gem_engine" : "HGHMark").resizable().scaledToFill().frame(width:40,height:40)
                             .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
                             .overlay(RoundedRectangle(cornerRadius:10,style:.continuous).stroke(gold.opacity(0.38),lineWidth:0.8))
                         VStack(alignment:.leading,spacing:2) {
@@ -208,11 +208,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                     case .profiles: profiles
                     case .catalog: EmptyView()
                     }
-                }.listRowBackground(Color(red:0.175,green:0.171,blue:0.178))
+                }.listRowBackground(Rectangle().fill(.thinMaterial)
+                    .overlay(LinearGradient(colors:[.white.opacity(0.07),.black.opacity(0.26)],startPoint:.topLeading,endPoint:.bottomTrailing)))
             }.scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 49)
                 .textCase(nil)
-                .background(LinearGradient(colors:[Color(red:0.17,green:0.16,blue:0.16),Color(white:0.06)],startPoint:.top,endPoint:.bottom))
+                .background(ConsoleBackdrop())
                 .scrollDismissesKeyboard(.immediately)
         }
     }
@@ -220,28 +221,34 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     private func row(_ item:SettingsPage,_ icon:String,_ detail:String = "") -> some View {
         NavigationLink(value:item) {
             HStack {
-                Image(systemName:icon).foregroundStyle(gold).frame(width:30,height:30)
-                    .background(gold.opacity(0.13),in:RoundedRectangle(cornerRadius:9))
-                Text(item.rawValue)
+                Group {
+                    switch item {
+                    case .translation: Image("gem_engine").resizable()
+                    case .voice: Image("gem_voice").resizable()
+                    case .captions: Image("gem_captions").resizable()
+                    case .catalog: Image("gem_games").resizable()
+                    case .tv: Image("gem_tv").resizable()
+                    default: Image(systemName:icon).font(.title2).foregroundStyle(gold)
+                    }
+                }.scaledToFit().frame(width:38,height:38).accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(item.rawValue).font(.headline)
+                    if !detail.isEmpty { Text(detail).foregroundStyle(gold).font(.subheadline).lineLimit(2) }
+                }.padding(.vertical,5)
                 Spacer()
-                Text(detail).foregroundStyle(.secondary).font(.subheadline).lineLimit(1)
             }
         }
     }
-    @State private var showText = false
     private var hub: some View {
         Group {
-            Section {
+            Section("Dịch & âm thanh") {
                 row(.translation,"character.book.closed",engine == "groq" ? "Groq · Siêu tốc" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy")
                 row(.voice,"waveform",String(format:"%.1f×",speed))
-                row(.captions,"captions.bubble")
+                row(.captions,"captions.bubble",["Trên","Giữa","Dưới"][min(2,max(0,position))])
                 row(.profiles,"gamecontroller",GameProfiles.title(game))
             }
-            Section {
+            Section("Game & màn hình") {
                 row(.recognition,"viewfinder")
-                Button { showText = true } label: {
-                    Label("Dịch văn bản",systemImage:"text.quote")
-                }.sheet(isPresented:$showText) { Subtitles() }
                 row(.catalog,"books.vertical")
                 row(.tv,"tv")
             }
@@ -251,6 +258,22 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             }
         }
     }
+    private func provider(_ key:String,_ title:String,_ symbol:String,_ color:Color) -> some View {
+        Button { withAnimation(.easeOut(duration:0.18)) { engine = key } } label: {
+            HStack(spacing:12) {
+                Image(systemName:symbol).foregroundStyle(color).frame(width:36,height:36)
+                    .background(color.opacity(0.18),in:RoundedRectangle(cornerRadius:11))
+                Text(title).font(.headline).foregroundStyle(.white)
+                Spacer(minLength:4)
+                Image(systemName:engine == key ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(engine == key ? gold : Color.gray)
+            }.padding(10).modifier(DarkMetal(radius:16,lit:engine == key))
+        }.buttonStyle(.plain).accessibilityLabel(title)
+            .accessibilityAddTraits(engine == key ? .isSelected : [])
+            .listRowInsets(EdgeInsets(top:4,leading:8,bottom:4,trailing:8))
+            .listRowSeparator(.hidden)
+    }
+
     private var translation: some View {
         Group {
             Picker("Chế độ",selection:$narrate) {
@@ -269,12 +292,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 }
             }
             Section("Bộ dịch") {
-                Picker("Bộ dịch",selection:$engine) {
-                    Label("Dịch máy",systemImage:"iphone").tag("local")
-                    Label("Google Gemini",systemImage:"sparkles").tag("gemini")
-                    Label("OpenAI · PlayStation",systemImage:"character.bubble").tag("openai")
-                    Label("Groq · Siêu tốc",systemImage:"bolt.fill").tag("groq")
-                }.pickerStyle(.inline).labelsHidden()
+                provider("local","Dịch máy","iphone",.orange)
+                provider("gemini","Google Gemini","sparkles",.purple)
+                provider("openai","OpenAI · PlayStation","character.bubble.fill",.mint)
+                provider("groq","Groq · Siêu tốc","bolt.fill",.pink)
                 Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
             }
             if engine == "groq" {
@@ -571,7 +592,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         Group {
             TVPairing()
             row(.recognition,"viewfinder")
-            row(.captions,"captions.bubble")
+            row(.captions,"captions.bubble",["Trên","Giữa","Dưới"][min(2,max(0,position))])
         }
     }
 }

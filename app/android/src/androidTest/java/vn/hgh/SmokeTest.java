@@ -12,6 +12,32 @@ import static org.hamcrest.Matchers.*;
 
 public class SmokeTest {
  @Rule public ActivityScenarioRule<Main> start=new ActivityScenarioRule<>(Main.class);
+ @Test public void streamDatabaseAcrossBatches() throws Exception {
+    long large=50L*1024*1024*1024;
+    org.junit.Assert.assertTrue(DatasetImportActivity.shouldStream(large,"game.json"));
+    org.junit.Assert.assertTrue(DatasetImportActivity.shouldStream(-1,"game.JSON"));
+    java.io.File dir=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir();
+    java.io.File db=new java.io.File(dir,"qa-import.db");
+    java.io.File source=new java.io.File(dir,"qa-import.json");
+    try {
+        try(java.io.Writer out=new java.io.BufferedWriter(new java.io.FileWriter(source))){
+            out.write("[");
+            String padding=new String(new char[1800]).replace((char)0,' ');
+            for(int i=0;i<10001;i++){
+                if(i>0)out.write(",");
+                out.write("[\"Line "+i+"\",\"Test "+i+"\"]"+padding);
+            }
+            out.write("]");
+        }
+        org.junit.Assert.assertTrue(source.length()>LargeDatasetStore.STREAMING_THRESHOLD_BYTES);
+        try(java.io.InputStream in=new java.io.FileInputStream(source)){
+            LargeDatasetStore.ImportStats stats=LargeDatasetStore.importStream(db,in,true,source.length(),null);
+            org.junit.Assert.assertEquals(10001,stats.totalInDb);
+            org.junit.Assert.assertEquals(source.length(),stats.bytesRead);
+        }
+        org.junit.Assert.assertEquals("Test 10000",LargeDatasetStore.lookupNormalized(db,TextDedupe.normalize("Line 10000")));
+    } finally {LargeDatasetStore.delete(db);source.delete();}
+ }
  @Test public void switchVoiceEngines(){
     onView(withText("Giọng đọc")).perform(scrollTo(),click());
     for(String engine:new String[]{"Giọng cơ bản","Giọng AI","Giọng máy","Giọng cơ bản"}){
@@ -227,16 +253,25 @@ public class SmokeTest {
     onView(withText("Dò trong mạng")).perform(scrollTo(),click());
     onView(withText("IPv4 không hợp lệ")).check(matches(isDisplayed()));
  }
- @Test public void vietnamesePassThrough(){
+ @Test public void settingsAndTranslation() throws Exception {
     onView(withText("Nhận diện/OCR")).check(doesNotExist());
     onView(withContentDescription("Cài đặt")).perform(click());
-    onView(withText("Dịch văn bản")).perform(scrollTo(),click());
+    onView(withText("Dịch văn bản")).check(doesNotExist());
     onView(withText("Chọn ảnh phụ đề")).check(doesNotExist());
-    onView(withTagValue(is((Object)"sourceLanguage"))).perform(scrollTo(),click());
-    onData(is("Tiếng Việt")).perform(click());
-    onView(withTagValue(is((Object)"sourceText"))).perform(scrollTo(),replaceText("Xin chào"),closeSoftKeyboard());
-    onView(withText("Dịch trên thiết bị")).perform(scrollTo(),click());
-    onView(allOf(withText("Xin chào"),not(isAssignableFrom(android.widget.EditText.class)))).perform(scrollTo()).check(matches(isDisplayed()));
+    captureScreen("HGH-settings.png");
+    onView(withText("Cách dịch")).perform(scrollTo(),click());
+    onView(withText("Google Gemini · Cần khóa")).perform(scrollTo(),click()).check(matches(isChecked()));
+    onView(withText("Dịch trên máy")).perform(scrollTo(),click()).check(matches(isChecked()));
+ }
+ @Test public void lgSelection() throws Exception {
+    onView(withText("Phụ đề trên TV")).perform(scrollTo(),click());
+    onView(withText("TV LG")).perform(scrollTo(),click());
+    onView(withText("Tiếp tục")).perform(scrollTo(),click());
+    onView(withText(endsWith("TV đời cũ"))).perform(scrollTo(),click());
+    onView(withText("◉  TV đời cũ")).check(matches(isDisplayed()));
+    captureScreen("HGH-lg.png");
+    onView(withText(endsWith("TV đời mới"))).perform(scrollTo(),click());
+    onView(withText("◉  TV đời mới")).check(matches(isDisplayed()));
  }
  @Test public void geminiErrorClassificationDoesNotRevokeOnServerFailure() throws Exception {
     org.json.JSONObject misleading=new org.json.JSONObject()

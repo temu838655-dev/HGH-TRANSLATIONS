@@ -9,7 +9,6 @@
  <application android:label="HGH Translator" android:icon="@mipmap/hgh" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
  <activity android:name=".WebVideo" android:screenOrientation="portrait" android:exported="false"
   android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"/>
- <activity android:name=".Subtitles" android:screenOrientation="portrait" android:exported="false"/>
  <activity android:name=".ConnectDashboard" android:screenOrientation="portrait" android:exported="false"/>
  <activity android:name=".DatasetImportActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
  <activity android:name=".Play" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:supportsPictureInPicture="true" android:screenOrientation="portrait" android:exported="false"/>

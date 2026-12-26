@@ -512,7 +512,9 @@ final class GameDictionary {
             throw NSError(domain: "GameDictionary", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Tệp vượt quá giới hạn tối đa 1 TB."])
         }
-        let data = try Data(contentsOf: url)
+        let source = try FileHandle(forReadingFrom: url)
+        defer { try? source.close() }
+        let data = try source.read(upToCount: Int(Self.streamingThresholdBytes)+1) ?? Data()
         guard Int64(data.count) <= Self.streamingThresholdBytes else {
             throw NSError(domain: "GameDictionary", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Tệp lớn hơn 16 MB cần nhập qua luồng SQLite (importLargeFile)."])
@@ -1307,8 +1309,17 @@ enum LargeDatasetStore {
         }
         defer { sqlite3_close_v2(writeDb) }
 
-        sqlite3_exec(writeDb, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16000;", nil, nil, nil)
-        sqlite3_exec(writeDb, "CREATE TABLE IF NOT EXISTS entries (norm TEXT PRIMARY KEY, pfx TEXT NOT NULL DEFAULT '', len INTEGER NOT NULL DEFAULT 0, src TEXT NOT NULL, tgt TEXT NOT NULL);", nil, nil, nil)
+        func databaseError() -> NSError {
+            let code = sqlite3_errcode(writeDb)
+            let detail = code == SQLITE_FULL ? "Không đủ dung lượng để lưu dữ liệu và chỉ mục." : String(cString:sqlite3_errmsg(writeDb))
+            return NSError(domain:"LargeDatasetStore",code:Int(code),userInfo:[NSLocalizedDescriptionKey:detail])
+        }
+        func execute(_ sql:String) throws {
+            guard sqlite3_exec(writeDb,sql,nil,nil,nil) == SQLITE_OK else { throw databaseError() }
+        }
+        try execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=FILE; PRAGMA cache_size=-16000;")
+        try execute("CREATE TABLE IF NOT EXISTS entries (norm TEXT PRIMARY KEY, pfx TEXT NOT NULL DEFAULT '', len INTEGER NOT NULL DEFAULT 0, src TEXT NOT NULL, tgt TEXT NOT NULL);")
+        try execute("CREATE INDEX IF NOT EXISTS idx_entries_pfx_len ON entries(pfx, len);")
 
         var insertStmt: OpaquePointer?
         guard sqlite3_prepare_v2(writeDb, "INSERT OR REPLACE INTO entries (norm, pfx, len, src, tgt) VALUES (?, ?, ?, ?, ?);", -1, &insertStmt, nil) == SQLITE_OK,
@@ -1326,7 +1337,7 @@ enum LargeDatasetStore {
         var lastReport = Date().timeIntervalSinceReferenceDate
         let scanner = ByteJsonScanner(handle: handle, limit: GameDictionary.maxImportBytes)
 
-        sqlite3_exec(writeDb, "BEGIN TRANSACTION;", nil, nil, nil)
+        try execute("BEGIN TRANSACTION;")
         var parseError: Error?
         do {
             try streamParse(scanner: scanner) { src, tgt in
@@ -1343,11 +1354,12 @@ enum LargeDatasetStore {
                 sqlite3_bind_int64(stmt, 3, Int64(norm.count))
                 k.withCString { sqlite3_bind_text(stmt, 4, $0, -1, sqliteTransient) }
                 v.withCString { sqlite3_bind_text(stmt, 5, $0, -1, sqliteTransient) }
-                if sqlite3_step(stmt) == SQLITE_DONE {
+                guard sqlite3_step(stmt) == SQLITE_DONE else { throw databaseError() }
+                do {
                     imported += 1
                     inBatch += 1
                     if inBatch >= batchSize {
-                        sqlite3_exec(writeDb, "COMMIT; BEGIN TRANSACTION;", nil, nil, nil)
+                        try execute("COMMIT; BEGIN TRANSACTION;")
                         inBatch = 0
                         let now = Date().timeIntervalSinceReferenceDate
                         if now - lastReport >= 0.25 {
@@ -1357,7 +1369,7 @@ enum LargeDatasetStore {
                     }
                 }
             }
-            sqlite3_exec(writeDb, "COMMIT;", nil, nil, nil)
+            try execute("COMMIT;")
         } catch {
             sqlite3_exec(writeDb, "ROLLBACK;", nil, nil, nil)
             parseError = error
@@ -1370,7 +1382,7 @@ enum LargeDatasetStore {
             throw NSError(domain: "LargeDatasetStore", code: 4,
                           userInfo: [NSLocalizedDescriptionKey: "Không tìm thấy cặp dịch hợp lệ trong tệp JSON."])
         }
-        sqlite3_exec(writeDb, "CREATE INDEX IF NOT EXISTS idx_entries_pfx_len ON entries(pfx, len);", nil, nil, nil)
+        closeCached()
         var countStmt: OpaquePointer?
         var totalInDb: Int64 = imported
         if sqlite3_prepare_v2(writeDb, "SELECT COUNT(*) FROM entries;", -1, &countStmt, nil) == SQLITE_OK,
@@ -1384,7 +1396,7 @@ enum LargeDatasetStore {
 
     // MARK: - O(1)-RAM Chunked UTF-8 JSON / JSONL Scanner
 
-    private static func streamParse(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+    private static func streamParse(scanner: ByteJsonScanner, emit: (String, String) throws -> Void) throws {
         var b = try scanner.skipWs(stripBom: true)
         if b == -1 { return }
         if b == 91 { // '['
@@ -1405,7 +1417,7 @@ enum LargeDatasetStore {
                       userInfo: [NSLocalizedDescriptionKey: "Tệp lớn chỉ hỗ trợ định dạng JSON / JSONL hợp lệ."])
     }
 
-    private static func parseRootOrRowObject(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+    private static func parseRootOrRowObject(scanner: ByteJsonScanner, emit: (String, String) throws -> Void) throws {
         var b = try scanner.skipWs(stripBom: false)
         if b == 125 { _ = try scanner.readByte(); return }
         var rowSrc: String?
@@ -1440,7 +1452,7 @@ enum LargeDatasetStore {
                 } else if targetFields.contains(low) {
                     if rowTgt == nil || rowTgt!.isEmpty { rowTgt = val }
                 } else if !metadataKeys.contains(low) {
-                    emit(key, val)
+                    try emit(key, val)
                 }
             } else {
                 try scanner.skipValue()
@@ -1449,10 +1461,10 @@ enum LargeDatasetStore {
             if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
             else if b == 125 { _ = try scanner.readByte(); break }
         }
-        if !sawNested, let s = rowSrc, let t = rowTgt { emit(s, t) }
+        if !sawNested, let s = rowSrc, let t = rowTgt { try emit(s, t) }
     }
 
-    private static func parseKeyValueObject(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+    private static func parseKeyValueObject(scanner: ByteJsonScanner, emit: (String, String) throws -> Void) throws {
         var b = try scanner.skipWs(stripBom: false)
         if b == 125 { _ = try scanner.readByte(); return }
         while b != -1 && b != 125 {
@@ -1470,7 +1482,7 @@ enum LargeDatasetStore {
             b = try scanner.skipWs(stripBom: false)
             if b == 34 {
                 let val = try scanner.readString()
-                if !metadataKeys.contains(key.lowercased()) { emit(key, val) }
+                if !metadataKeys.contains(key.lowercased()) { try emit(key, val) }
             } else if b == 123 {
                 _ = try scanner.readByte()
                 try parseRowObject(scanner: scanner, emit: emit)
@@ -1486,7 +1498,7 @@ enum LargeDatasetStore {
         }
     }
 
-    private static func parseArray(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+    private static func parseArray(scanner: ByteJsonScanner, emit: (String, String) throws -> Void) throws {
         var b = try scanner.skipWs(stripBom: false)
         if b == 93 { _ = try scanner.readByte(); return }
         while b != -1 && b != 93 {
@@ -1505,7 +1517,7 @@ enum LargeDatasetStore {
         }
     }
 
-    private static func parsePairArray(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+    private static func parsePairArray(scanner: ByteJsonScanner, emit: (String, String) throws -> Void) throws {
         var first: String?
         var second: String?
         var idx = 0
@@ -1522,10 +1534,10 @@ enum LargeDatasetStore {
             if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
             else if b == 93 { _ = try scanner.readByte(); break }
         }
-        if let f = first, let s = second { emit(f, s) }
+        if let f = first, let s = second { try emit(f, s) }
     }
 
-    private static func parseRowObject(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+    private static func parseRowObject(scanner: ByteJsonScanner, emit: (String, String) throws -> Void) throws {
         var src: String?
         var tgt: String?
         var b = try scanner.skipWs(stripBom: false)
@@ -1558,7 +1570,7 @@ enum LargeDatasetStore {
             if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
             else if b == 125 { _ = try scanner.readByte(); break }
         }
-        if let s = src, let t = tgt { emit(s, t) }
+        if let s = src, let t = tgt { try emit(s, t) }
     }
 
     private final class ByteJsonScanner {

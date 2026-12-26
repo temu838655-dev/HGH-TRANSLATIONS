@@ -238,9 +238,11 @@ final class LargeDatasetStore {
 
         try {
             db = SQLiteDatabase.openOrCreateDatabase(dbFile, null);
-            db.execSQL("PRAGMA journal_mode=WAL");
-            db.execSQL("PRAGMA synchronous=NORMAL");
-            db.execSQL("PRAGMA temp_store=MEMORY");
+            // journal_mode returns a row. execSQL rejects it with SQLITE_OK on Android.
+            db.enableWriteAheadLogging();
+            // Avoid an unbounded sort in memory for large imports. Maintain the index
+            // within each transaction, including when a previously interrupted import resumes.
+            db.execSQL("PRAGMA temp_store=FILE");
             db.execSQL("PRAGMA cache_size=-16000");
             db.execSQL("CREATE TABLE IF NOT EXISTS entries (norm TEXT PRIMARY KEY, pfx TEXT NOT NULL DEFAULT '', len INTEGER NOT NULL DEFAULT 0, src TEXT NOT NULL, tgt TEXT NOT NULL)");
             // Upgrade legacy schema if pfx/len columns were missing
@@ -253,6 +255,7 @@ final class LargeDatasetStore {
                 db.execSQL("ALTER TABLE entries ADD COLUMN len INTEGER NOT NULL DEFAULT 0");
             }
 
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_pfx_len ON entries(pfx, len)");
             final SQLiteDatabase writeDb = db;
             final SQLiteStatement insertStmt = writeDb.compileStatement(
                     "INSERT OR REPLACE INTO entries (norm, pfx, len, src, tgt) VALUES (?, ?, ?, ?, ?)"
@@ -307,12 +310,11 @@ final class LargeDatasetStore {
                         ? "Tệp có " + skippedNoSource[0] + " dòng tiếng Việt nhưng chưa có câu gốc (source/en)."
                         : "Không tìm thấy cặp dịch hợp lệ trong tệp JSON.");
             }
-            // Build covering B-tree index after bulk insert for 3-5x faster ingestion & sub-ms OCR lookup
-            writeDb.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_pfx_len ON entries(pfx, len)");
             long totalInDb = 0L;
             try (Cursor c = writeDb.rawQuery("SELECT COUNT(*) FROM entries", null)) {
                 if (c.moveToFirst()) totalInDb = c.getLong(0);
             }
+            closeCached();
             if (progress != null) progress.onProgress(imported[0], counting.bytesRead, totalBytes);
             return new ImportStats(imported[0], totalInDb, skippedNoSource[0], counting.bytesRead);
         } catch (IOException e) {

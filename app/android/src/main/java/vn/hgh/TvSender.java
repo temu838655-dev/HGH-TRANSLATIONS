@@ -83,17 +83,17 @@ final class TvSender {
         row.setPadding(0,px(owner,6),0,px(owner,6));
         TextView badge=new TextView(owner);
         badge.setText(num);
-        badge.setTextSize(12);
+        badge.setTextSize(16);
         badge.setTextColor(TV_INK);
         badge.setTypeface(null,android.graphics.Typeface.BOLD);
         badge.setGravity(android.view.Gravity.CENTER);
         badge.setBackground(goldBg(owner,12));
-        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(px(owner,24),px(owner,24));
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(px(owner,32),px(owner,32));
         bp.rightMargin=px(owner,10);bp.topMargin=px(owner,1);
         row.addView(badge,bp);
         TextView body=new TextView(owner);
         body.setText(text);
-        body.setTextSize(14);
+        body.setTextSize(17);
         body.setTextColor(TV_TEXT);
         body.setLineSpacing(px(owner,2),1f);
         row.addView(body,new LinearLayout.LayoutParams(0,-2,1));
@@ -103,7 +103,7 @@ final class TvSender {
         Button b=new Button(owner);
         b.setAllCaps(false);
         b.setText(label);
-        b.setTextSize(15);
+        b.setTextSize(18);
         b.setTextColor(TV_INK);
         b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         b.setBackground(goldBg(owner,12));
@@ -117,7 +117,7 @@ final class TvSender {
         Button b=new Button(owner);
         b.setAllCaps(false);
         b.setText(label);
-        b.setTextSize(14);
+        b.setTextSize(17);
         b.setTextColor(TV_TEXT);
         b.setBackground(cardBg(owner,TV_CARD,TV_BORDER,12));
         b.setMinimumHeight(px(owner,44));
@@ -138,9 +138,9 @@ final class TvSender {
         stateCard.setPadding(px(owner,14),px(owner,12),px(owner,14),px(owner,12));
         stateCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
         TextView stateTitle=new TextView(owner);
-        stateTitle.setText("Trạng thái");stateTitle.setTextColor(TV_GOLD);stateTitle.setTextSize(13);
+        stateTitle.setText("Trạng thái");stateTitle.setTextColor(TV_GOLD);stateTitle.setTextSize(16);
         stateCard.addView(stateTitle);
-        TextView state=new TextView(owner);state.setTextSize(15);state.setTextColor(TV_SUB);
+        TextView state=new TextView(owner);state.setTextSize(18);state.setTextColor(TV_SUB);
         state.setPadding(0,px(owner,4),0,0);
         stateCard.addView(state);
         container.addView(stateCard,new LinearLayout.LayoutParams(-1,-2));
@@ -166,11 +166,11 @@ final class TvSender {
             cell.setPadding(px(owner,6),px(owner,8),px(owner,6),px(owner,8));
             TextView badge=new TextView(owner);
             badge.setText(String.valueOf(i+1));
-            badge.setTextSize(12);badge.setGravity(android.view.Gravity.CENTER);
+            badge.setTextSize(16);badge.setGravity(android.view.Gravity.CENTER);
             badge.setTypeface(null,android.graphics.Typeface.BOLD);
-            cell.addView(badge,new LinearLayout.LayoutParams(px(owner,24),px(owner,24)));
+            cell.addView(badge,new LinearLayout.LayoutParams(px(owner,32),px(owner,32)));
             TextView name=new TextView(owner);
-            name.setText(titles[i]);name.setTextSize(12);name.setGravity(android.view.Gravity.CENTER);
+            name.setText(titles[i]);name.setTextSize(16);name.setGravity(android.view.Gravity.CENTER);
             LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(-2,-2);nl.topMargin=px(owner,4);
             cell.addView(name,nl);
             LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(0,-2,1);
@@ -186,38 +186,38 @@ final class TvSender {
         brandBox.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
         TextView brandPrompt=new TextView(owner);
         brandPrompt.setText("TV nhà bạn hãng gì?");brandPrompt.setTextColor(TV_TEXT);
-        brandPrompt.setTextSize(16);brandPrompt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
+        brandPrompt.setTextSize(19);brandPrompt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         brandBox.addView(brandPrompt);
-        LinearLayout brandRow=new LinearLayout(owner);
+        LinearLayout brandRow=new LinearLayout(owner);brandRow.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams brLp=new LinearLayout.LayoutParams(-1,-2);brLp.topMargin=px(owner,12);
         brandBox.addView(brandRow,brLp);
 
-        String[][] brands={{"Google TV","Sony, TCL,\nXiaomi…"},{"TV LG","webOS"},{"TV Samsung","Tizen"}};
+        String[][] brands={{"Google TV","Sony, TCL, Xiaomi"},{"TV LG","webOS"},{"TV Samsung","Tizen"}};
         LinearLayout[] brandCards=new LinearLayout[3];
         TextView[] brandTitles=new TextView[3];
         TextView[] brandSubs=new TextView[3];
         for(int i=0;i<3;i++){
             LinearLayout card=new LinearLayout(owner);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setGravity(android.view.Gravity.CENTER);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(android.view.Gravity.CENTER_VERTICAL);
             card.setPadding(px(owner,8),px(owner,14),px(owner,8),px(owner,14));
-            card.setMinimumHeight(px(owner,96));
+            card.setMinimumHeight(px(owner,62));
             TextView bt=new TextView(owner);
-            bt.setText(brands[i][0]);bt.setTextSize(14);bt.setGravity(android.view.Gravity.CENTER);
+            bt.setText(brands[i][0]);bt.setTextSize(17);bt.setGravity(android.view.Gravity.CENTER);
             bt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
-            card.addView(bt);
+            card.addView(bt,new LinearLayout.LayoutParams(0,-2,1));
             TextView bs=new TextView(owner);
-            bs.setText(brands[i][1]);bs.setTextSize(11);bs.setGravity(android.view.Gravity.CENTER);
-            LinearLayout.LayoutParams bsl=new LinearLayout.LayoutParams(-2,-2);bsl.topMargin=px(owner,4);
+            bs.setText(brands[i][1]);bs.setTextSize(16);bs.setGravity(android.view.Gravity.CENTER);
+            LinearLayout.LayoutParams bsl=new LinearLayout.LayoutParams(0,-2,1);
             card.addView(bs,bsl);
-            LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(0,-1,1);
-            if(i>0)cl.leftMargin=px(owner,8);
+            LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(-1,-2);
+            if(i>0)cl.topMargin=px(owner,8);
             brandRow.addView(card,cl);
             brandCards[i]=card;brandTitles[i]=bt;brandSubs[i]=bs;
         }
         TextView wifiNote=new TextView(owner);
         wifiNote.setText("TV và điện thoại dùng chung một mạng Wi-Fi.");
-        wifiNote.setTextColor(TV_SUB);wifiNote.setTextSize(12);
+        wifiNote.setTextColor(TV_SUB);wifiNote.setTextSize(16);
         wifiNote.setPadding(0,px(owner,12),0,0);
         brandBox.addView(wifiNote);
         pages[0].addView(brandBox);
@@ -244,7 +244,7 @@ final class TvSender {
             prepCard.setBackground(cardBg(owner,TV_BG,TV_BORDER,14));
             TextView heading=new TextView(owner);
             heading.setText(b==2?"Chuẩn bị trên TV (làm một lần)":"Cài app HGH TV ("+brands[b][0]+")");
-            heading.setTextColor(TV_TEXT);heading.setTextSize(16);
+            heading.setTextColor(TV_TEXT);heading.setTextSize(19);
             heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
             heading.setPadding(0,0,0,px(owner,8));
             prepCard.addView(heading);
@@ -256,7 +256,7 @@ final class TvSender {
                 prepCard.addView(numberedStep(owner,"3","Mở app HGH TV và cấp quyền Hiển thị trên ứng dụng khác."));
                 TextView once=new TextView(owner);
                 once.setText("Chỉ cần cài một lần. Đã cài rồi thì bấm Tiếp tục.");
-                once.setTextColor(TV_SUB);once.setTextSize(12);once.setPadding(0,px(owner,10),0,0);
+                once.setTextColor(TV_SUB);once.setTextSize(16);once.setPadding(0,px(owner,10),0,0);
                 prepCard.addView(once);
             }else if(b==1){
                 prepCard.addView(numberedStep(owner,"1","Trên TV LG, mở LG Content Store, tìm và cài app Developer Mode."));
@@ -265,7 +265,7 @@ final class TvSender {
                 prepCard.addView(numberedStep(owner,"4","Điện thoại và TV dùng chung một mạng Wi-Fi."));
                 TextView devNote=new TextView(owner);
                 devNote.setText("Developer Mode có thời hạn, hết hạn thì TV gỡ app. Hãy mở lại Developer Mode định kỳ để gia hạn.");
-                devNote.setTextColor(TV_SUB);devNote.setTextSize(12);devNote.setPadding(0,px(owner,8),0,0);
+                devNote.setTextColor(TV_SUB);devNote.setTextSize(16);devNote.setPadding(0,px(owner,8),0,0);
                 prepCard.addView(devNote);
 
                 // Card: Chọn bản app cho TV (photo-1)
@@ -276,33 +276,45 @@ final class TvSender {
                 LinearLayout.LayoutParams vlp=new LinearLayout.LayoutParams(-1,-2);vlp.topMargin=px(owner,10);
                 installCard.addView(variantCard,vlp);
                 TextView vt=new TextView(owner);vt.setText("Chọn bản app cho TV");
-                vt.setTextColor(TV_TEXT);vt.setTextSize(16);
+                vt.setTextColor(TV_TEXT);vt.setTextSize(19);
                 vt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
                 variantCard.addView(vt);
-                String[][] variants={
-                    {"TV đời mới","Phụ đề nổi lên trên hình máy chơi game. Màu hình giữ nguyên như TV."},
-                    {"TV đời cũ hoặc hay bị văng","App tự hiện hình máy chơi game nên TV không tắt được. Màu có thể hơi nhạt; lần đầu chọn cổng HDMI bằng số 1–4 trên remote."}
-                };
-                TextView[] vRows=new TextView[2];
+                String[] names={"TV đời mới","TV đời cũ"};
+                String[] tips={"Ưu tiên bản phủ phụ đề nếu TV hỗ trợ giữ hình HDMI.",
+                    "Nếu ứng dụng hay thoát, thử bản hiển thị hình game trong ứng dụng. Dùng phím 1–4 để chọn HDMI nếu có."};
+                LinearLayout[] choices=new LinearLayout[2];
+                TextView[] labels=new TextView[2];
                 Runnable refreshVariant=()->{
-                    int sel=prefs.getInt("lgVariant",0);
                     for(int i=0;i<2;i++){
-                        boolean on=sel==i;
-                        vRows[i].setText((on?"◉  ":"○  ")+variants[i][0]+"\n      "+variants[i][1]);
-                        vRows[i].setTextColor(on?TV_GOLD_LIGHT:TV_TEXT);
+                        boolean selected=prefs.getInt("lgVariant",0)==i;
+                        choices[i].setSelected(selected);
+                        choices[i].setBackground(GlassPanel.pane(px(owner,16),selected));
+                        labels[i].setText((selected?"◉  ":"○  ")+names[i]);
+                        labels[i].setTextColor(selected?TV_GOLD_LIGHT:TV_TEXT);
                     }
                 };
                 for(int i=0;i<2;i++){
-                    final int vi=i;
-                    TextView opt=new TextView(owner);opt.setTextSize(13);
-                    opt.setPadding(0,px(owner,10),0,px(owner,6));
-                    opt.setOnClickListener(v->{prefs.edit().putInt("lgVariant",vi).apply();refreshVariant.run();});
-                    variantCard.addView(opt);vRows[i]=opt;
+                    int index=i;
+                    LinearLayout choice=choices[i]=new LinearLayout(owner);
+                    choice.setOrientation(LinearLayout.VERTICAL);
+                    int pad=px(owner,14);
+                    choice.setPadding(pad,pad,pad,pad);
+                    TextView variantTitle=labels[i]=new TextView(owner);
+                    variantTitle.setTextSize(20);variantTitle.setTypeface(null,android.graphics.Typeface.BOLD);
+                    choice.addView(variantTitle);
+                    TextView tip=new TextView(owner);
+                    tip.setText(tips[i]);tip.setTextSize(17);tip.setTextColor(TV_TEXT);
+                    tip.setLineSpacing(0,1.16f);tip.setPadding(0,px(owner,8),0,0);
+                    choice.addView(tip);
+                    choice.setOnClickListener(v->{prefs.edit().putInt("lgVariant",index).apply();refreshVariant.run();});
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+                    lp.topMargin=px(owner,12);
+                    variantCard.addView(choice,lp);
                 }
                 refreshVariant.run();
                 TextView vHint=new TextView(owner);
-                vHint.setText("Đổi bản lúc nào cũng được: chọn bản kia rồi bấm Cài lên TV.");
-                vHint.setTextColor(TV_SUB);vHint.setTextSize(12);vHint.setPadding(0,px(owner,6),0,0);
+                vHint.setText("Lựa chọn này lưu trên điện thoại. Cài gói webOS tương ứng từ máy tính.");
+                vHint.setTextColor(TV_SUB);vHint.setTextSize(16);vHint.setPadding(0,px(owner,10),0,0);
                 variantCard.addView(vHint);
 
                 // Card: Kết nối không cần cài app trên LG webOS
@@ -313,14 +325,14 @@ final class TvSender {
                 LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,-2);dlp.topMargin=px(owner,10);
                 installCard.addView(deployCard,dlp);
                 TextView dt=new TextView(owner);dt.setText("Hiển thị trên TV LG (không cần PC)");
-                dt.setTextColor(TV_TEXT);dt.setTextSize(16);
+                dt.setTextColor(TV_TEXT);dt.setTextSize(19);
                 dt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
                 deployCard.addView(dt);
                 // Remove any legacy plaintext passphrase if previously saved.
                 if(prefs.contains("lgPassphrase"))prefs.edit().remove("lgPassphrase").apply();
                 TextView ipHelp=new TextView(owner);
                 ipHelp.setText("Cách nhanh nhất: chuyển sang bước 3 (Kết nối) để lấy địa chỉ HTTP nội bộ, rồi mở trực tiếp bằng trình duyệt Web Browser trên TV LG — không cần PC hay Developer Mode.\nNếu muốn cài gói ứng dụng webOS riêng (.ipk), cần cài qua webOS CLI trên máy tính.");
-                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(12);ipHelp.setPadding(0,px(owner,8),0,px(owner,10));
+                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(16);ipHelp.setPadding(0,px(owner,8),0,px(owner,10));
                 deployCard.addView(ipHelp);
                 Button installBtn=primaryBtn(owner,deployCard,"Sang bước Kết nối TV  ›");
                 installBtn.setOnClickListener(v->{
@@ -334,7 +346,7 @@ final class TvSender {
                 prepCard.addView(numberedStep(owner,"2","Nếu muốn cài gói ứng dụng Tizen (.wgt) lên TV Samsung: cần máy tính cài Tizen Studio / sdb trong cùng mạng Wi-Fi (IP điện thoại hiện tại: "+phoneIp+")."));
                 TextView signNote=new TextView(owner);
                 signNote.setText("HGH Translator không thu thập mật khẩu Samsung trong ứng dụng. TV Samsung đời 2017 trở lên hỗ trợ trình duyệt web nội bộ.");
-                signNote.setTextColor(TV_SUB);signNote.setTextSize(12);
+                signNote.setTextColor(TV_SUB);signNote.setTextSize(16);
                 signNote.setPadding(px(owner,34),px(owner,4),0,px(owner,8));
                 prepCard.addView(signNote);
 
@@ -345,12 +357,12 @@ final class TvSender {
                 LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(-1,-2);dlp.topMargin=px(owner,10);
                 installCard.addView(deployCard,dlp);
                 TextView dt=new TextView(owner);dt.setText("Kết nối TV Samsung");
-                dt.setTextColor(TV_TEXT);dt.setTextSize(16);
+                dt.setTextColor(TV_TEXT);dt.setTextSize(19);
                 dt.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
                 deployCard.addView(dt);
                 TextView ipHelp=new TextView(owner);
                 ipHelp.setText("Đảm bảo điện thoại và TV Samsung chung mạng Wi-Fi, sau đó bấm nút bên dưới để lấy đường dẫn & mã ghép 8 số.");
-                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(12);ipHelp.setPadding(0,px(owner,6),0,px(owner,10));
+                ipHelp.setTextColor(TV_SUB);ipHelp.setTextSize(16);ipHelp.setPadding(0,px(owner,6),0,px(owner,10));
                 deployCard.addView(ipHelp);
                 Button installBtn=primaryBtn(owner,deployCard,"Sang bước Kết nối TV  ›");
                 installBtn.setOnClickListener(v->{
@@ -407,7 +419,7 @@ final class TvSender {
         pages[2].addView(connectCard);
 
         TextView connectTitle=new TextView(owner);
-        connectTitle.setText("Kết nối TV");connectTitle.setTextColor(TV_TEXT);connectTitle.setTextSize(16);
+        connectTitle.setText("Kết nối TV");connectTitle.setTextColor(TV_TEXT);connectTitle.setTextSize(19);
         connectTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         connectTitle.setPadding(0,0,0,px(owner,6));
         connectCard.addView(connectTitle);
@@ -417,12 +429,12 @@ final class TvSender {
 
         TextView warn=new TextView(owner);
         warn.setText("⚠  Đừng đổi cổng HDMI bằng điều khiển TV khi dùng chế độ phủ HDMI: app sẽ bị ẩn và mất phụ đề.");
-        warn.setTextColor(TV_GOLD);warn.setTextSize(12);
+        warn.setTextColor(TV_GOLD);warn.setTextSize(16);
         warn.setPadding(0,px(owner,8),0,px(owner,8));
         connectCard.addView(warn);
 
         TextView status=new TextView(owner);
-        status.setTextSize(14);
+        status.setTextSize(17);
         status.setTextColor(TV_GOLD);
         status.setTextIsSelectable(true);
         status.setPadding(0,px(owner,8),0,px(owner,8));
@@ -435,7 +447,7 @@ final class TvSender {
         android.widget.Switch tvSpeakSwitch=new android.widget.Switch(owner);
         tvSpeakSwitch.setText("Đọc thuyết minh trên loa TV");
         tvSpeakSwitch.setTextColor(TV_TEXT);
-        tvSpeakSwitch.setTextSize(14);
+        tvSpeakSwitch.setTextSize(17);
         tvSpeakSwitch.setMinHeight(px(owner,44));
         tvSpeakSwitch.setChecked(prefs.getBoolean("tvSpeak",true));
         tvSpeakSwitch.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("tvSpeak",on).apply());
@@ -456,12 +468,12 @@ final class TvSender {
         LinearLayout.LayoutParams ocrLp=new LinearLayout.LayoutParams(-1,-2);ocrLp.topMargin=px(owner,10);
         pages[2].addView(ocrCard,ocrLp);
         TextView ocrTitle=new TextView(owner);
-        ocrTitle.setText("Vùng quét OCR cho phụ đề TV");ocrTitle.setTextColor(TV_GOLD);ocrTitle.setTextSize(14);
+        ocrTitle.setText("Vùng quét OCR cho phụ đề TV");ocrTitle.setTextColor(TV_GOLD);ocrTitle.setTextSize(17);
         ocrTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         ocrCard.addView(ocrTitle);
         TextView ocrNote=new TextView(owner);
         ocrNote.setText("Chọn vùng chữ trên màn hình game sẽ quét và gửi lên TV. Khi đang chơi vẫn kéo chỉnh trực tiếp được.");
-        ocrNote.setTextColor(TV_SUB);ocrNote.setTextSize(12);ocrNote.setPadding(0,px(owner,4),0,px(owner,8));
+        ocrNote.setTextColor(TV_SUB);ocrNote.setTextSize(16);ocrNote.setPadding(0,px(owner,4),0,px(owner,8));
         ocrCard.addView(ocrNote);
         String activeGame=prefs.getString("game","default");
         String[] presetLabels={"Phụ đề dưới (mặc định 90% × 30%)","Phụ đề giữa","Phụ đề trên","Dịch menu","Toàn màn hình"};
@@ -492,7 +504,7 @@ final class TvSender {
 
         TextView info=new TextView(owner);
         info.setText("Chỉ dùng Wi-Fi riêng đáng tin cậy. Phụ đề truyền qua HTTP nội bộ không mã hóa. Dừng chia sẻ sau khi chơi.");
-        info.setTextColor(TV_SUB);info.setTextSize(12);info.setPadding(px(owner,4),px(owner,10),px(owner,4),0);
+        info.setTextColor(TV_SUB);info.setTextSize(16);info.setPadding(px(owner,4),px(owner,10),px(owner,4),0);
         pages[2].addView(info);
 
         secondaryBtn(owner,pages[2],"‹ Quay lại").setOnClickListener(v->{currentStep[0]=1;showStepRef[0].run();});

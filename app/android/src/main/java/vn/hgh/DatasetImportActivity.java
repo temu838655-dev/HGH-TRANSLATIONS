@@ -75,7 +75,7 @@ public final class DatasetImportActivity extends Activity {
             showDoneDialog("Tệp vượt quá 1 TB", "HGH Translator hỗ trợ nhập tệp dữ liệu JSON tối đa 1 TB.", null);
             return;
         }
-        if (fileSize > LargeDatasetStore.STREAMING_THRESHOLD_BYTES) {
+        if (shouldStream(fileSize, displayName)) {
             startLargeStreamingFlow(uri, displayName, fileSize);
             return;
         }
@@ -94,7 +94,7 @@ public final class DatasetImportActivity extends Activity {
                     }
                 });
             } catch (Exception e) {
-                final String err = e.getMessage() == null ? "Không đọc được tệp Việt hóa" : e.getMessage();
+                final String err = e instanceof android.database.sqlite.SQLiteFullException ? "Không đủ dung lượng để lưu dữ liệu và chỉ mục. Hãy giải phóng bộ nhớ máy rồi thử lại." : e.getMessage() == null ? "Không đọc được tệp Việt hóa" : e.getMessage();
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     new AlertDialog.Builder(this)
@@ -132,7 +132,7 @@ public final class DatasetImportActivity extends Activity {
     }
 
     private void runLargeStreamingImport(Uri uri, String displayName, long fileSize, boolean overwrite) {
-        final boolean[] cancelled = {false};
+        final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
         final android.widget.TextView progressText = new android.widget.TextView(this);
         int pad = Math.round(20 * getResources().getDisplayMetrics().density);
         progressText.setPadding(pad, pad, pad, pad);
@@ -141,9 +141,10 @@ public final class DatasetImportActivity extends Activity {
                 .setTitle("Đang nhập dữ liệu lớn")
                 .setView(progressText)
                 .setCancelable(false)
-                .setNegativeButton("Hủy", (d, w) -> cancelled[0] = true)
+                .setNegativeButton("Hủy", (d, w) -> cancelled.set(true))
                 .create();
         progressDialog.show();
+        progressDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         final Context app = getApplicationContext();
         final String targetId = gameId;
@@ -165,7 +166,7 @@ public final class DatasetImportActivity extends Activity {
                                 });
                             }
                             @Override public boolean isCancelled() {
-                                return cancelled[0];
+                                return cancelled.get();
                             }
                         });
                 SettingsPanel.select(app, targetId, targetTitle);
@@ -179,7 +180,7 @@ public final class DatasetImportActivity extends Activity {
                     showDoneDialog("Đã nhập dữ liệu lớn cho " + targetTitle, msg, null);
                 });
             } catch (Exception e) {
-                final String err = e.getMessage() == null ? "Không nạp được tệp dữ liệu lớn" : e.getMessage();
+                final String err = e instanceof android.database.sqlite.SQLiteFullException ? "Không đủ dung lượng để lưu dữ liệu và chỉ mục. Hãy giải phóng bộ nhớ máy rồi thử lại." : e.getMessage() == null ? "Không nạp được tệp dữ liệu lớn" : e.getMessage();
                 runOnUiThread(() -> {
                     try { progressDialog.dismiss(); } catch (Exception ignored) {}
                     showDoneDialog("Không nạp được dataset", err, null);
@@ -255,7 +256,7 @@ public final class DatasetImportActivity extends Activity {
                     runOnUiThread(() -> showDoneDialog("Đã lưu trên máy (chờ đồng bộ GitHub)", msg, null));
                 }
             } catch (Exception e) {
-                final String err = e.getMessage() == null ? "Không lưu được dữ liệu" : e.getMessage();
+                final String err = e instanceof android.database.sqlite.SQLiteFullException ? "Không đủ dung lượng để lưu dữ liệu và chỉ mục. Hãy giải phóng bộ nhớ máy rồi thử lại." : e.getMessage() == null ? "Không lưu được dữ liệu" : e.getMessage();
                 runOnUiThread(() -> showDoneDialog("Lỗi lưu dataset", err, null));
             }
         }, "DatasetCommitSync").start();
@@ -287,7 +288,7 @@ public final class DatasetImportActivity extends Activity {
         try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) return c.getString(idx);
+                if (idx >= 0 && !c.isNull(idx)) return c.getString(idx);
             }
         } catch (Exception ignored) {
         }
@@ -295,11 +296,16 @@ public final class DatasetImportActivity extends Activity {
         return last == null ? "localization.json" : last;
     }
 
+    static boolean shouldStream(long size, String name) {
+        return size > LargeDatasetStore.STREAMING_THRESHOLD_BYTES ||
+                (size <= 0 && name.toLowerCase(java.util.Locale.ROOT).matches(".*[.](json|jsonl|ndjson)"));
+    }
+
     private long resolveSize(Uri uri) {
         try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int idx = c.getColumnIndex(OpenableColumns.SIZE);
-                if (idx >= 0 && !c.isNull(idx)) return c.getLong(idx);
+                if (idx >= 0 && !c.isNull(idx) && c.getLong(idx)>0) return c.getLong(idx);
             }
         } catch (Exception ignored) {
         }

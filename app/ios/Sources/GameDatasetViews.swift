@@ -168,7 +168,7 @@ import UniformTypeIdentifiers
                 statusMessage = "Tệp vượt quá giới hạn tối đa 1 TB."
                 return
             }
-            if fileSize > GameDictionary.streamingThresholdBytes {
+            if fileSize > GameDictionary.streamingThresholdBytes || (fileSize <= 0 && ["json","jsonl","ndjson"].contains(url.pathExtension.lowercased())) {
                 let targetId = gameId
                 let targetTitle = gameTitle
                 let fileName = url.lastPathComponent

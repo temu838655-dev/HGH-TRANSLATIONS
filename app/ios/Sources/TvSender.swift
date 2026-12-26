@@ -415,7 +415,7 @@ import Darwin
                             .foregroundStyle(i < step ? Color.green : (i == step ? honey : Color.gray))
                             .font(.title3)
                         Text(["Hãng TV", method == 0 ? "Cách dùng" : "Cài app", "Kết nối"][i])
-                            .font(.caption.weight(i == step ? .bold : .regular))
+                            .font(.subheadline.weight(i == step ? .bold : .regular))
                     }.frame(maxWidth:.infinity,minHeight:64)
                         .background(.white.opacity(i == step ? 0.09 : 0),in:RoundedRectangle(cornerRadius:16))
                         .contentShape(Rectangle())
@@ -427,24 +427,25 @@ import Darwin
     private var chooseBrand: some View {
         VStack(alignment:.leading,spacing:14) {
             Label("Bạn dùng TV nào?",systemImage:"tv").font(.headline)
-            HStack(spacing:6) {
+            VStack(spacing:8) {
                 ForEach([2,1,0],id:\.self) { i in
                     Button {
                         brand = i
                     } label: {
-                        VStack(spacing:6) {
+                        HStack(spacing:12) {
                             Image(systemName:i == 2 ? "appletvremote.gen3" : "tv").font(.title2)
-                            Text(["Samsung","LG","Google TV"][i]).font(.subheadline.bold())
-                            Text(["Tizen","webOS","Android TV"][i]).font(.caption)
+                            Text(["Samsung","LG","Google TV"][i]).font(.title3.bold())
+                            Spacer()
+                            Text(["Tizen","webOS","Android TV"][i]).font(.body)
                         }
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth:.infinity,minHeight:100)
+                        .padding(.horizontal,14).frame(maxWidth:.infinity,minHeight:60)
                         .foregroundStyle(brand == i ? Color.black : Color.white)
                         .background(brand == i ? honey : Color.white.opacity(0.08),in:RoundedRectangle(cornerRadius:15))
                     }.buttonStyle(.plain).accessibilityAddTraits(brand == i ? .isSelected : [])
                 }
             }
-            Text("Kết nối điện thoại và TV với cùng một mạng Wi-Fi riêng.").font(.footnote).foregroundStyle(.secondary)
+            Text("Kết nối điện thoại và TV với cùng một mạng Wi-Fi riêng.").font(.body).foregroundStyle(.secondary)
         }.padding(.vertical,9)
     }
 
@@ -478,7 +479,26 @@ import Darwin
         }.tint(honey)
     }
 
-    private var guide: some View {
+    @AppStorage("hgh.tv.lgVariant") private var lgVariant = 0
+    private var lgOptions: some View {
+        Section("Chọn bản app cho TV LG") {
+            ForEach(0..<2,id:\.self) { i in
+                Button { lgVariant = i } label: {
+                    VStack(alignment:.leading,spacing:8) {
+                        Label(i == 0 ? "TV đời mới" : "TV đời cũ",systemImage:lgVariant == i ? "checkmark.circle.fill" : "circle")
+                            .font(.title3.bold()).foregroundStyle(honey)
+                        Text(i == 0 ? "Ưu tiên bản phủ phụ đề nếu TV hỗ trợ giữ hình HDMI." : "Nếu ứng dụng hay thoát, thử bản hiển thị hình game trong ứng dụng.")
+                            .font(.body).foregroundStyle(.white).fixedSize(horizontal:false,vertical:true)
+                    }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
+                        .modifier(DarkMetal(radius:16,lit:lgVariant == i)).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(lgVariant == i ? .isSelected : [])
+            }
+            Text("Lựa chọn lưu trên iPhone. Cài gói webOS tương ứng từ máy tính.").font(.body)
+        }
+    }
+
+    @ViewBuilder private var guide: some View {
+        if brand == 1 && method == 1 { lgOptions }
         Section("Chuẩn bị trên TV") {
             if method == 2 && brand == 0 {
                 Text(steps[0])

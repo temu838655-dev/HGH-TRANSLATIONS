@@ -25,6 +25,7 @@ final class GamePicker {
     private AlertDialog dialog;
     private EditText query;
     private int selectedPlatform;
+    private boolean castOnly;
     private final Runnable search=this::local;
     private Button previous,next,offline;
     private TextView status;
@@ -50,9 +51,9 @@ final class GamePicker {
     }
     private android.graphics.drawable.Drawable cardBg(){
         GradientDrawable fill=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff1d1c24,0xff14131a,0xff111016});
+                new int[]{0xe0443f42,0xe123222a,0xeb17161f});
         fill.setCornerRadius(dp(20));
-        fill.setStroke(Math.max(1,dp(1)),0x30e8c680);
+        fill.setStroke(Math.max(1,dp(1)),0x75e8c680);
         return new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x28e8c680),fill,null);
     }
@@ -89,20 +90,21 @@ final class GamePicker {
 
     void show(){
         LinearLayout body=column();
-        body.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff14131b,0xff0b0b10,0xff08080c}));
+        body.setBackground(GlassPanel.backdrop(owner));
         body.setPadding(dp(14),dp(14),dp(14),dp(8));
         LinearLayout header=new LinearLayout(owner);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView headTitle=text("Kho game",26,WHITE,true);
         headTitle.setLetterSpacing(-0.01f);
+        header.addView(GlassPanel.icon(owner,R.drawable.gem_games,dp(46)));
+        headTitle.setPadding(dp(10),0,0,0);
         header.addView(headTitle,new LinearLayout.LayoutParams(0,-2,1));
         Button close=action("Đóng");
         close.setOnClickListener(v->dialog.dismiss());
         header.addView(close);
         body.addView(header);
         LinearLayout tabs=new LinearLayout(owner);
-        tabs.setBackground(surface(0xff14131a,0x28ffffff,18));
+        tabs.setBackground(GlassPanel.pane(dp(22),false));
         tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
         LinearLayout.LayoutParams tabsLp=new LinearLayout.LayoutParams(-1,-2);
         tabsLp.topMargin=dp(12);tabsLp.bottomMargin=dp(10);
@@ -120,6 +122,10 @@ final class GamePicker {
                 markTab(tabs);local();
             });
         }
+        Button castFilter=action("Có nhân vật");
+        castFilter.setTextSize(14);
+        castFilter.setOnClickListener(v->{castOnly=!castOnly;markTab(tabs);local();});
+        tabs.addView(castFilter,new LinearLayout.LayoutParams(0,-2,1.7f));
         markTab(tabs);
         body.addView(tabs,tabsLp);
         LinearLayout controls=new LinearLayout(owner);
@@ -199,6 +205,7 @@ final class GamePicker {
         body.setFocusableInTouchMode(true);
         body.requestFocus();
         dialog.show();
+        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
         dialog.getWindow().setLayout(-1,-1);
         local();
     }
@@ -206,7 +213,7 @@ final class GamePicker {
     private void markTab(LinearLayout tabs){
         for(int i=0;i<tabs.getChildCount();i++){
             Button tab=(Button)tabs.getChildAt(i);
-            boolean active=i==selectedPlatform;
+            boolean active=i==PLATFORMS.length?castOnly:i==selectedPlatform;
             tab.setSelected(active);
             tab.setTextColor(active?0xff16120b:SOFT);
             if(active){
@@ -263,6 +270,7 @@ final class GamePicker {
     }
     private void local(){
         query.removeCallbacks(search);
+        boolean requireCast=castOnly;
         int ticket=++epoch;
         String filter=searchTerm(query.getText().toString());
         String platformId=PLATFORMS[selectedPlatform];
@@ -277,6 +285,7 @@ final class GamePicker {
                     JSONArray pair=all.getJSONArray(i);
                     String id=pair.getString(0),title=pair.getString(1);
                     JSONObject profile=profiles.get(id);
+                    if(requireCast&&!named(library.optJSONObject(id))&&(profile==null||roster(profile).isEmpty()))continue;
                     if(filter.equals("grand theft auto v")&&title.equalsIgnoreCase("Grand Theft Auto VI"))continue;
                     if(!title.toLowerCase(Locale.ROOT).contains(filter)&&
                             (profile==null||!profile.optString("title").toLowerCase(Locale.ROOT).contains(filter)))continue;
@@ -342,6 +351,7 @@ final class GamePicker {
     private final class GameRow extends LinearLayout {
         final TextView title=text("",19,WHITE,true),preview=text("",13,SOFT,false);
         final LinearLayout badges=new LinearLayout(owner);
+        final TextView indicator=text("›",24,GOLD,true);
         final TextView badgePlatform,badgeCast,badgeDataset;
         final CatalogCover cover;
         GameRow(){
@@ -377,13 +387,12 @@ final class GamePicker {
             dsLp.topMargin=dp(6);
             labels.addView(badgeDataset,dsLp);
             addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-            TextView chevron=text("›",26,GOLD,false);
-            chevron.setAlpha(0.75f);
-            addView(chevron);
+            addView(indicator);
         }
         void bind(JSONObject game){
             String name=game.optString("title"),id=game.optString("id");
             JSONObject metadata=library.optJSONObject(id);
+            indicator.setText(id.equals(SettingsPanel.prefs(owner).getString("game",""))?"✓":"›");
             title.setText(name);
             cover.bind(name,metadata);
             String platform=system.toUpperCase(Locale.ROOT);

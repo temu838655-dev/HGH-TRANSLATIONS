@@ -215,6 +215,16 @@ precondition(LargeDatasetStore.lookupNormalized(dbURL: sampleDb, normKey: GameDi
 precondition(LargeDatasetStore.lookupNormalized(dbURL: sampleDb, normKey: GameDictionary.compactKey("Stay close to the r1dge!")) == "Đi sát theo sườn núi!")
 LargeDatasetStore.delete(dbURL: sampleDb)
 precondition(LargeDatasetStore.count(dbURL: sampleDb) == 0)
-print("LargeDatasetStore 1TB streaming JSON + indexed OCR SQLite3 checks passed")
+print("Streaming JSON + indexed OCR SQLite3 checks passed")
 
 
+let pad = String(repeating:" ",count:1800)
+let fixture = (0...10000).map { "[\"Line \($0)\",\"Test \($0)\"]" + pad }.joined(separator:",")
+let largeInput = Data(("[" + fixture + "]").utf8)
+precondition(largeInput.count > GameDictionary.streamingThresholdBytes)
+try largeInput.write(to:sampleJson)
+let largeStats = try LargeDatasetStore.importFile(sourceURL:sampleJson,dbURL:sampleDb,overwrite:true)
+precondition(largeStats.totalInDb == 10001 && largeStats.bytesRead == largeInput.count)
+precondition(LargeDatasetStore.lookupNormalized(dbURL:sampleDb,normKey:GameDictionary.compactKey("Line 10000")) == "Test 10000")
+LargeDatasetStore.delete(dbURL:sampleDb)
+print("SQLite roundtrip passed for 10001 entries over 16 MiB")

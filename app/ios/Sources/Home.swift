@@ -22,7 +22,17 @@ private let goldRim = LinearGradient(
     colors: [Color(red: 1.0, green: 0.96, blue: 0.88).opacity(0.80), sunLight.opacity(0.38), sunDeep.opacity(0.28), sunLight.opacity(0.55)],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 
-private struct DarkMetal: ViewModifier {
+struct ConsoleBackdrop: View {
+    var body: some View {
+        GeometryReader { size in
+            Image("HGHBackdrop").resizable().scaledToFill()
+                .frame(width:size.size.width,height:size.size.height).clipped()
+                .overlay(LinearGradient(colors:[.black.opacity(0.38),.black.opacity(0.8)],startPoint:.top,endPoint:.bottom))
+        }.ignoresSafeArea().allowsHitTesting(false)
+    }
+}
+
+struct DarkMetal: ViewModifier {
     let radius: CGFloat
     let lit: Bool
     func body(content: Content) -> some View {
