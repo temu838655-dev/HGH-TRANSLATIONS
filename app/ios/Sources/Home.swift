@@ -453,6 +453,7 @@ struct Home: View {
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }
         .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard(ip:$ip) }
         .onAppear(perform:reloadAddresses)
+        .onAppear { GitHubDatasetSync.schedule(game,title:GameProfiles.title(game)) }
         .onChange(of: ps5) { _ in ip = ""; reloadAddresses() }
     }
 }

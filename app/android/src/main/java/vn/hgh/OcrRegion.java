@@ -243,8 +243,8 @@ final class OcrRegion {
         }
         if (kept.isEmpty()) return new FilteredDialogue("", 0f, 1f);
         kept.sort((a, b) -> {
-            if (Math.abs(a.top - b.top) > 0.04f) return Float.compare(a.top, b.top);
-            return Float.compare(a.left, b.left);
+            int row = Integer.compare(Math.round(a.top*25), Math.round(b.top*25));
+            return row==0?Float.compare(a.left,b.left):row;
         });
         StringBuilder sb = new StringBuilder();
         float minTop = 1f, maxBottom = 0f;

@@ -125,7 +125,7 @@ final class CompatChat {
     static String translateGroq(Context context, String line, String game, String style, List<String> history, String destination) throws Exception {
         String title = SettingsPanel.prefs(context).getString("title." + game, game);
         String custom = SettingsPanel.prefs(context).getString("prompt." + game, "");
-        List<String> brief = history != null && history.size() > 2 ? history.subList(history.size() - 2, history.size()) : history;
+        List<String> brief = history;
         JSONObject prompt = Gemini.payload(line, title, style, custom, brief, destination);
         String sysText = prompt.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text");
         String userText = prompt.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text");

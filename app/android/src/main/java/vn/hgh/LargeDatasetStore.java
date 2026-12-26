@@ -95,6 +95,9 @@ final class LargeDatasetStore {
         synchronized (DB_LOCK) {
             SQLiteDatabase db = openReadOnlyLocked(dbFile);
             if (db == null) return 0L;
+            try (Cursor c=db.rawQuery("SELECT total FROM import_stats WHERE id=1",null)){
+                if(c.moveToFirst())return c.getLong(0);
+            }catch(Exception legacy){}
             try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM entries", null)) {
                 return c.moveToFirst() ? c.getLong(0) : 0L;
             } catch (Exception ignored) {
@@ -136,6 +139,7 @@ final class LargeDatasetStore {
                         String candNorm = c.getString(0);
                         String candTgt = c.getString(1);
                         double sim = ocrSimilarity(normKey, candNorm);
+                        if(sim==bestScore && best!=null && !best.equals(candTgt))best=null;
                         if (sim > bestScore) {
                             bestScore = sim;
                             best = candTgt;
@@ -156,6 +160,7 @@ final class LargeDatasetStore {
     static double ocrSimilarity(String a, String b) {
         if (a == null || b == null || a.isEmpty() || b.isEmpty()) return 0.0;
         if (a.equals(b)) return 1.0;
+        if(!a.replaceAll("[^0-9]","").equals(b.replaceAll("[^0-9]",""))&&(!Character.isLetter(a.charAt(a.length()-1))||!Character.isLetter(b.charAt(b.length()-1))))return 0;
         int n = a.length(), m = b.length();
         int maxLen = Math.max(n, m);
         if (Math.abs(n - m) > Math.max(4, maxLen / 5)) return 0.0;
@@ -256,6 +261,8 @@ final class LargeDatasetStore {
             }
 
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_entries_pfx_len ON entries(pfx, len)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS import_stats(id INTEGER PRIMARY KEY,total INTEGER)");
+            db.execSQL("DELETE FROM import_stats");
             final SQLiteDatabase writeDb = db;
             final SQLiteStatement insertStmt = writeDb.compileStatement(
                     "INSERT OR REPLACE INTO entries (norm, pfx, len, src, tgt) VALUES (?, ?, ?, ?, ?)"
@@ -314,6 +321,7 @@ final class LargeDatasetStore {
             try (Cursor c = writeDb.rawQuery("SELECT COUNT(*) FROM entries", null)) {
                 if (c.moveToFirst()) totalInDb = c.getLong(0);
             }
+            writeDb.execSQL("INSERT OR REPLACE INTO import_stats VALUES(1,?)",new Object[]{totalInDb});
             closeCached();
             if (progress != null) progress.onProgress(imported[0], counting.bytesRead, totalBytes);
             return new ImportStats(imported[0], totalInDb, skippedNoSource[0], counting.bytesRead);

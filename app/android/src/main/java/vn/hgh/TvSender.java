@@ -826,9 +826,7 @@ final class TvSender {
 
     static JSONObject payload(SharedPreferences p,String text)throws Exception{
         int baseSize=Math.max(50,Math.min(200,p.getInt("tvSize",p.getInt("size",100))));
-        int textLen=text==null?0:text.length();
-        // Stabilize TV overlay font size: keep steady unless paragraph is unusually long
-        int autoSize=textLen>220?Math.max(50,Math.round(baseSize*0.88f)):baseSize;
+        int autoSize=baseSize;
         int theme=Math.max(0,Math.min(10,p.getInt("tvTheme",0)));
         org.json.JSONArray lines=new org.json.JSONArray();
         if(text!=null&&!text.isEmpty()){

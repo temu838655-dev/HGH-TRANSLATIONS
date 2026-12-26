@@ -84,7 +84,7 @@ final class Spoken {
         String line=pending;
         final String game=this.game,style=this.style;
         int current=seq;
-        java.util.List<String> history=new java.util.ArrayList<>(recent.subList(Math.max(0,recent.size()-2),recent.size()));
+        java.util.List<String> history=new java.util.ArrayList<>(recent.subList(Math.max(0,recent.size()-contextSize),recent.size()));
         android.content.SharedPreferences prefs=SettingsPanel.prefs(owner);
         String promptNote=prefs.getString("prompt."+game,"");
         String cacheStyle=style+"#"+promptNote.hashCode();

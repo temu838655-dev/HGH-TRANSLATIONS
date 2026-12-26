@@ -90,7 +90,7 @@ final class OpenAI {
     static boolean has(Context context){return GeminiKeys.openAI(context).has();}
     static String translate(Context context,String line,String game,String style,List<String> history,String destination)throws Exception{
         SharedPreferences p=SettingsPanel.prefs(context);
-        List<String> brief=history!=null&&history.size()>2?history.subList(history.size()-2,history.size()):history;
+        List<String> brief=history;
         JSONObject prompt=Gemini.payload(line,p.getString("title."+game,game),style,p.getString("prompt."+game,""),brief,destination);
         String primary=selectedModel(context);
         java.util.ArrayList<String> candidates=new java.util.ArrayList<>();

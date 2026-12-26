@@ -299,6 +299,10 @@ public class SmokeTest {
     captureScreen("HGH-engine.png");
     onView(withText("Google Gemini")).perform(scrollTo(),click());
     onView(withContentDescription("Dịch sang")).check(matches(isDisplayed()));
+    onView(withContentDescription("Khóa API Gemini")).perform(scrollTo()).check(matches(isDisplayed()));
+    onView(withContentDescription("Khóa API OpenAI")).check(matches(not(isDisplayed())));
+    onView(withContentDescription("Khóa API Groq")).check(matches(not(isDisplayed())));
+    captureScreen("HGH-keys.png");
     onView(withText("Dịch trên máy")).perform(scrollTo(),click());
     onView(withText("Dịch sang   ·   Dịch trên máy")).check(matches(isDisplayed()));
  }

@@ -82,6 +82,7 @@ enum GameProfiles {
         guard id.range(of:"^[a-zA-Z0-9_-]{1,64}$",options:.regularExpression) != nil else { return }
         let d = UserDefaults.standard
         d.set(id, forKey:"hgh.game")
+        GitHubDatasetSync.schedule(id,title:title(id))
         var list = d.stringArray(forKey:"hgh.profiles") ?? []
         if id != "default" && !list.contains(id) {
             list.append(id)
@@ -253,6 +254,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 row(.tv,"tv")
             }
             Section("HGH Translator") {
+                NavigationLink("Nhật ký lỗi") { IssueHistory() }
                 Text("Tìm game ngoại tuyến. Gemini, OpenAI và Groq dịch trực tiếp với khóa cá nhân.").font(.footnote).foregroundStyle(.secondary)
                 Link("Giấy phép dữ liệu Wikipedia",destination:URL(string:"https://creativecommons.org/licenses/by-sa/4.0/")!)
             }
@@ -615,5 +617,44 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             row(.recognition,"viewfinder")
             row(.captions,"captions.bubble",["Trên","Giữa","Dưới"][min(2,max(0,position))])
         }
+    }
+}
+
+enum IssueLog {
+    enum Kind:String {
+        case ai = "Dịch AI không thành công"
+        case ocr = "Không đọc được khung hình"
+        case sync = "Chưa đồng bộ được từ điển"
+        case voice = "Không phát được giọng đọc"
+        case local = "Dịch ngoại tuyến không thành công"
+    }
+    static let key = "hgh.localIssues"
+    static func record(_ kind:Kind) {
+        DispatchQueue.main.async {
+            let prefs = UserDefaults.standard
+            let stamp = key + kind.rawValue
+            let now = Date()
+            let delta = now.timeIntervalSince1970 - prefs.double(forKey:stamp)
+            guard delta < 0 || delta >= 30 else { return }
+            prefs.set(now.timeIntervalSince1970,forKey:stamp)
+            let entry = now.formatted(date:.numeric,time:.standard) + "   " + kind.rawValue
+            let old = prefs.stringArray(forKey:key) ?? []
+            prefs.set([entry] + Array(old.prefix(99)),forKey:key)
+        }
+    }
+}
+private struct IssueHistory: View {
+    @State private var rows = UserDefaults.standard.stringArray(forKey:IssueLog.key) ?? []
+    var body: some View {
+        List {
+            if rows.isEmpty { Text("Chưa ghi nhận lỗi.") }
+            ForEach(rows.indices,id:\.self) { index in Text(rows[index]).font(.footnote) }
+            if !rows.isEmpty {
+                Button("Xóa nhật ký",role:.destructive) {
+                    rows = []
+                    UserDefaults.standard.removeObject(forKey:IssueLog.key)
+                }
+            }
+        }.navigationTitle("Nhật ký lỗi")
     }
 }

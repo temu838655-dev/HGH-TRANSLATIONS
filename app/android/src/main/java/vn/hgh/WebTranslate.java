@@ -134,7 +134,17 @@ final class WebTranslate {
             return;
         }
         // Debounce rapid OCR flicker so we send one clean sentence instead of spamming API quota.
-        ui.postDelayed(scheduled,ai?300:0);
+        String game=SettingsPanel.prefs(context).getString("game","default");
+        if(!GameDatabase.isEnabled(context)){ui.postDelayed(scheduled,ai?300:0);return;}
+        int ticket=generation;
+        worker.execute(()->{
+            GameDatabase.LookupResult result=GameDatabase.lookup(context,game,line);
+            ui.post(()->{
+                if(closed||ticket!=generation)return;
+                if(result.fullHit){pending=null;output.show(line,result.text,true);}
+                else ui.postDelayed(scheduled,ai?250:0);
+            });
+        });
     }
 
     /** Sends the last line again, for the retry button. */

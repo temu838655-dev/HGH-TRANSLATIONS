@@ -461,6 +461,7 @@ final class GameDatabase {
         IO_POOL.execute(() -> {
             try {
                 getOrLoad(app, gid);
+                CommunityPack.schedule(app,gid,SettingsPanel.prefs(app).getString("title."+gid,gid),false);
             } catch (Exception ignored) {
             }
         });
@@ -548,6 +549,31 @@ final class GameDatabase {
         }
         LoadedGame loaded = getOrLoad(app, gid);
         LookupResult res = loaded.matcher.resolve(rawText);
+        File shared=CommunityPack.local(app,gid);
+        if(!res.fullHit&&shared.isFile()){
+            String value=lookupLargeDb(shared,rawText);
+            if(value!=null)res=LookupResult.full(value,"community");
+        }
+        if (!res.fullHit && (dbFile.isFile()||shared.isFile()) && rawText.contains("\n")) {
+            String[] lines=rawText.trim().split("\\r?\\n");
+            String[] resolved=new String[lines.length];
+            int[] missing=new int[lines.length];
+            int n=0,hits=0;
+            for(int j=0;j<lines.length;j++){
+                String line=lines[j].trim();
+                if(line.isEmpty()){resolved[j]="";continue;}
+                String local=lookupLargeSingle(dbFile,line);
+                if(local==null&&shared.isFile())local=lookupLargeSingle(shared,line);
+                if(local==null){
+                    LookupResult fallback=loaded.matcher.resolve(line);
+                    if(fallback.fullHit)local=fallback.text;
+                }
+                if(local==null)missing[n++]=j;
+                else {resolved[j]=local;hits++;}
+            }
+            if(hits>0)res=n==0?LookupResult.full(String.join("\n",resolved),"mixed"):
+                LookupResult.partial(lines,resolved,Arrays.copyOf(missing,n));
+        }
         if (res.fullHit) {
             SESSION_DB_HITS.incrementAndGet();
         } else if (res.partialHit) {

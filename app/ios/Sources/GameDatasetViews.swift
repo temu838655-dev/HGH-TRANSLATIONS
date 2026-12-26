@@ -184,10 +184,11 @@ import UniformTypeIdentifiers
                                 self.statusMessage = String(format: "Đang nạp «%@» (%.1f / %.1f MB) · %lld câu thoại…", fileName, mb, totalMb, imported)
                             }
                         }
+                        GitHubDatasetSync.schedule(targetId,title:targetTitle,publish:true)
                         await MainActor.run {
                             self.busy = false
                             self.refresh()
-                            self.statusMessage = "✓ Đã nạp \(importStats.importedCount) cặp dịch từ tệp lớn vào «\(targetTitle)» (tổng SQLite: \(importStats.totalInDb) mục, 0 token AI, không tràn RAM). Tệp > 16 MB được lưu cục bộ trên máy."
+                            self.statusMessage = "✓ Đã nạp \(importStats.importedCount) cặp dịch từ tệp lớn vào «\(targetTitle)» (tổng SQLite: \(importStats.totalInDb) mục, 0 token AI, không tràn RAM)."
                         }
                     } catch {
                         await MainActor.run {
@@ -223,6 +224,11 @@ import UniformTypeIdentifiers
             var msg = "Đã nạp \(parsed.entries.count) mục (\(parsed.format.uppercased())) cho «\(gameTitle)» (tổng trên máy: \(totalLocal) mục)."
             if parsed.skippedNoSource > 0 {
                 msg += " Bỏ qua \(parsed.skippedNoSource) dòng chưa có câu gốc (AI sẽ tự dịch)."
+            }
+            if GitHubDatasetSync.isAutoSyncEnabled && GitHubDatasetSync.hasToken {
+                GitHubDatasetSync.schedule(gameId,title:gameTitle,publish:true)
+                statusMessage = msg + " Đã xếp hàng đăng qua Wi-Fi."
+                return
             }
             guard GitHubDatasetSync.isAutoSyncEnabled && GitHubDatasetSync.isConfigured else {
                 statusMessage = msg + " Đã sẵn sàng dùng ngay (0 token AI). Bật Đồng bộ GitHub trong Hồ sơ game nếu muốn tự tạo nhánh & PR."
@@ -281,16 +287,39 @@ import UniformTypeIdentifiers
 
 @MainActor struct GitHubSyncSettingsSection: View {
     @AppStorage(GitHubDatasetSync.prefAutoSync) private var autoSync = true
+    @State private var token = ""
+    @State private var configured = GitHubDatasetSync.hasToken
+    @State private var warning = ""
 
     var body: some View {
         Section {
             Text(GitHubDatasetSync.statusLabel).font(.footnote)
                 .foregroundStyle(.green)
-            Toggle("Tự động đẩy dataset lên GitHub sau khi nhập file", isOn: $autoSync)
+            Toggle("Tự đồng bộ từ điển qua Wi-Fi",isOn:$autoSync)
+            if configured {
+                Button("Ngừng đăng và xóa khóa GitHub",role:.destructive) {
+                    GitHubDatasetSync.clearToken()
+                    configured=false
+                }
+            } else {
+                DisclosureGroup("Máy đăng từ điển công khai") {
+                    Text("Chỉ dành cho người quản lý kho. Khi bật, toàn bộ cặp câu dịch đã nhập của game sẽ được chia sẻ công khai sau lần nhập tiếp theo. Chỉ đăng nội dung được phép chia sẻ.").font(.footnote)
+                    SecureField("github_pat_…",text:$token).privacySensitive().autocorrectionDisabled().textInputAutocapitalization(.never)
+                    Button("Bật đăng tự động") {
+                        do {
+                            try GitHubDatasetSync.saveToken(token)
+                            configured=true
+                            autoSync=true
+                            token=""
+                        } catch { warning="Chưa lưu được khóa GitHub" }
+                    }.disabled(!token.hasPrefix("github_pat_"))
+                    if !warning.isEmpty { Text(warning) }
+                }
+            }
         } header: {
             Text("Đồng bộ Cloud GitHub tự động")
         } footer: {
-            Text("Mỗi khi bạn chọn game và nhập file .json / .csv / .po / .txt, app lưu dùng ngay trên máy và tự gửi qua Cloud để tạo nhánh + Pull Request an toàn lên GitHub (không cần nhập token trong app).")
+            Text("Tải các gói từ điển khi chọn game. Dữ liệu cá nhân được ưu tiên.")
         }
     }
 }

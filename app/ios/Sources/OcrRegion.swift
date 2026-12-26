@@ -223,7 +223,8 @@ enum OcrRegion {
         }
         guard !kept.isEmpty else { return FilteredDialogue(text: "", minTop: 0, maxBottom: 1) }
         kept.sort { a, b in
-            if abs(a.rect.minY - b.rect.minY) > 0.04 { return a.rect.minY < b.rect.minY }
+            let y1 = (a.rect.minY*25).rounded(), y2 = (b.rect.minY*25).rounded()
+            if y1 != y2 { return y1 < y2 }
             return a.rect.minX < b.rect.minX
         }
         var minTop: CGFloat = 1

@@ -119,7 +119,7 @@ final class LiveText implements Runnable {
         if(warnedNoVoice||!voiceEnabled||!ViNeu.url(activity).isEmpty())return;
         warnedNoVoice=true;
         if(!activity.isFinishing()&&!activity.isDestroyed())
-            Toast.makeText(activity,"Máy chưa có giọng đọc tiếng Việt. Cài gói vi-VN trong Cài đặt TTS hoặc bật ViNeu.",Toast.LENGTH_LONG).show();
+            IssueLog.add(activity,IssueLog.Kind.VOICE);
     }
     private void position(){
         int pos=SettingsPanel.prefs(activity).getInt("captionPosition",2);
@@ -393,7 +393,7 @@ final class LiveText implements Runnable {
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
                 if(t.isSuccessful()){lastTranslation="";captionVersion++;overlay.setText(activity.getIntent().getBooleanExtra("translate",false)?"Đang đợi câu thoại…":"");next();}
-                else overlay.setText("Chưa tải được mô hình dịch");
+                else {overlay.setText("");IssueLog.add(activity,IssueLog.Kind.MODEL);next();}
             });
         }
     }
@@ -516,6 +516,7 @@ final class LiveText implements Runnable {
                         line=TextDedupe.filterHudLines(rawLine);
                     }
                 }
+                if(!task.isSuccessful())IssueLog.add(activity,IssueLog.Kind.OCR);
                 overlay.setContentDescription("OCR "+w+"x"+h+" success="+task.isSuccessful()+" pixels="+signature);
                 if(line.isEmpty()){
                     if(!full&&custom==null&&autoOn)autoTracker.onEmptyFrame();
@@ -559,15 +560,15 @@ final class LiveText implements Runnable {
                 reads=1;quickUntil=0;
                 previous=line;
                 if(cloud!=null){cloud.submit(line,this);next();return;}
-                if(translator==null){show(line);return;}
                 if(GameDatabase.isEnabled(activity)){
                     GameDatabase.LookupResult dbHit=GameDatabase.lookup(activity,activity.gameId(),line);
                     if(dbHit.fullHit){show(dbHit.text);return;}
                 }
+                if(translator==null){show(line);return;}
                 translator.translate(line).addOnCompleteListener(t->{
                     if(closed)return;
                     if(snapshot!=revision){next();return;}
-                    if(t.isSuccessful())show(t.getResult());else{previous="";signature=0;next();}
+                    if(t.isSuccessful())show(t.getResult());else{IssueLog.add(activity,IssueLog.Kind.LOCAL);previous="";signature=0;next();}
                 });
             });
         },ui);}catch(IllegalArgumentException e){next();}
@@ -605,14 +606,14 @@ final class LiveText implements Runnable {
     void local(String line,int id){local(line,id,null);}
     void local(String line,int id,String errHint){
         if(closed||id!=cloud.seq)return;
-        String suffix=(errHint!=null&&!errHint.isEmpty())?"\nAI: "+errHint:"\nChưa có bản dịch ngoại tuyến";
+        IssueLog.add(activity,errHint!=null&&errHint.contains("429")?IssueLog.Kind.LIMIT:IssueLog.Kind.AI);
         if(!cloud.destination.equals("Tiếng Việt")){
             lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
-            overlay.setText(line+"\nKhông dịch được sang "+cloud.destination+(errHint!=null?" ("+errHint+")":""));TvSender.clearCaption();return;
+            overlay.setText(line);TvSender.clearCaption();return;
         }
         if(translator==null){
             lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
-            overlay.setText(line+suffix);
+            overlay.setText(line);
             return;
         }
         translator.translate(line).addOnCompleteListener(t->{
@@ -621,7 +622,7 @@ final class LiveText implements Runnable {
                 display(line,t.getResult());
             }else{
                 lastShown=SystemClock.elapsedRealtime();captionVersion++;lastTranslation="";
-                overlay.setText(line+suffix);
+                overlay.setText(line);
             }
         });
     }

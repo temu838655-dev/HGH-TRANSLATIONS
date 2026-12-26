@@ -170,11 +170,12 @@ public final class DatasetImportActivity extends Activity {
                             }
                         });
                 SettingsPanel.select(app, targetId, targetTitle);
+                CommunityPack.schedule(app,targetId,targetTitle,true);
                 final String msg = "Đã nạp thành công " + String.format(java.util.Locale.US, "%,d", stats.importedCount)
                         + " cặp dịch (" + formatBytes(stats.bytesRead) + ") vào «" + targetTitle + "»."
                         + "\n• Tổng mục trên máy (SQLite): " + String.format(java.util.Locale.US, "%,d", stats.totalInDb)
                         + "\n• Tra cứu tức thì offline, 0 token AI, không tràn RAM."
-                        + "\n\nLưu ý: Tệp > 16 MB được lưu cục bộ trên máy (GitHub Cloud chỉ đồng bộ tệp ≤ 16 MB).";
+                        + "\n\nXem trạng thái đồng bộ trong Hồ sơ game.";
                 runOnUiThread(() -> {
                     try { progressDialog.dismiss(); } catch (Exception ignored) {}
                     showDoneDialog("Đã nhập dữ liệu lớn cho " + targetTitle, msg, null);
@@ -227,14 +228,20 @@ public final class DatasetImportActivity extends Activity {
             try {
                 int totalLocal = GameDatabase.saveImported(app, targetId, parsed.entries, overwrite);
                 SettingsPanel.select(app, targetId, targetTitle);
+                CommunityPack.schedule(app,targetId,targetTitle,true);
                 String localSummary = "Đã nạp " + parsed.entries.size() + " mục (" + parsed.format.toUpperCase(java.util.Locale.ROOT)
                         + ") vào «" + targetTitle + "» (tổng trên máy: " + totalLocal + " mục).";
                 if (parsed.skippedNoSource > 0) {
                     localSummary += "\n• Bỏ qua " + parsed.skippedNoSource + " dòng chưa có câu gốc (AI sẽ tự dịch).";
                 }
                 final boolean shouldSync = GitHubDatasetSync.isAutoSyncEnabled(app) && GitHubDatasetSync.isConfigured(app);
+                if(shouldSync&&GeminiKeys.github(app).has()){
+                    final String message=localSummary+" Đã xếp hàng đăng từ điển qua Wi-Fi.";
+                    runOnUiThread(()->showDoneDialog("Đã lưu trên máy",message,null));
+                    return;
+                }
                 if (!shouldSync) {
-                    final String finalLocal = localSummary + "\n\nBạn có thể dùng ngay (0 token AI). Muốn tự tạo nhánh & Pull Request lên GitHub, hãy bật Đồng bộ GitHub trong Hồ sơ game.";
+                    final String finalLocal = localSummary + "\n\nBạn có thể dùng ngay (0 token AI). Để đăng gói công khai, cấu hình quyền ghi GitHub trong Hồ sơ game.";
                     runOnUiThread(() -> showDoneDialog("Đã nhập dataset cho " + targetTitle, finalLocal, null));
                     return;
                 }

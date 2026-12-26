@@ -167,11 +167,12 @@ final class WebPanel extends LinearLayout {
 
     /** One line of state. An error also offers the retry button. */
     void status(String message,boolean error){
-        boolean changed=!android.text.TextUtils.equals(message,status.getText());
+
+        if(error){IssueLog.add(getContext(),IssueLog.Kind.WEB);message="Xem nhật ký lỗi";}
         status.setText(message);
         status.setTextColor(error?ERROR:MUTED);
         retry.setVisibility(error?VISIBLE:GONE);
-        if(error&&changed&&!status.isShown()) android.widget.Toast.makeText(getContext(),message,android.widget.Toast.LENGTH_SHORT).show();
+
     }
 
     static GradientDrawable goldButton(){

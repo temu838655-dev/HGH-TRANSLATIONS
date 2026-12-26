@@ -41,6 +41,7 @@ final class SettingsPanel {
         if(!id.equals("default"))known.add(id);
         p.edit().putStringSet("known",known).putString("game",id).putString("gameTitle",title)
             .putString("title."+id,title).apply();
+        CommunityPack.schedule(c,id,title,false);
     }
     private SettingsPanel(Activity owner,String page){
         this.owner=owner;
@@ -101,6 +102,9 @@ final class SettingsPanel {
                 setting("Phụ đề trên TV","tv",R.drawable.gem_tv);
                 setting("Nhận diện chữ (OCR)","ocr",R.drawable.scan_text);
                 card("ỨNG DỤNG");
+                action("Nhật ký lỗi   ›",()->new AlertDialog.Builder(owner).setTitle("Nhật ký lỗi")
+                    .setMessage(IssueLog.store(owner).getString("items","Chưa ghi nhận lỗi."))
+                    .setPositiveButton("Xong",null).setNeutralButton("Xóa nhật ký",(d,w)->IssueLog.store(owner).edit().clear().apply()).show());
                 action("Kiểm tra cập nhật · "+AppUpdater.currentTag(),()->AppUpdater.check(owner,true));
                 help("Tự kiểm tra bản phát hành mới trên GitHub Releases khi mở app (tối đa mỗi 6 giờ).");
                 help("Nhận dạng chữ trên điện thoại bằng ML Kit. Dịch Gemini gửi lời thoại đến Google bằng khóa cá nhân khi bạn chọn Gemini.");
@@ -225,7 +229,7 @@ final class SettingsPanel {
         LinearLayout[] cards=new LinearLayout[4];
         TextView[] checks=new TextView[4];
         TextView note=label("",14,SUB);
-        TextView[] keySections=new TextView[4];
+        int[] first=new int[4],end=new int[4];
         Choice select=choice->{
             summary.setText("Dịch sang   ·   "+names[choice]);
             language.setVisibility(choice==0?View.VISIBLE:View.GONE);
@@ -239,7 +243,7 @@ final class SettingsPanel {
                 checks[n].setText(active?"✓":"○");
                 checks[n].setTextColor(active?INK:SUB);
                 checks[n].setBackground(active?surface(GOLD,20):null);
-                if(keySections[n]!=null&&keySections[n].isSelected()!=active)keySections[n].performClick();
+                for(int j=first[n];j<end[n];j++)stack.getChildAt(j).setVisibility(active?View.VISIBLE:View.GONE);
             }
         };
         for(int n=0;n<4;n++){
@@ -267,40 +271,55 @@ final class SettingsPanel {
                 if(owner instanceof Play&&((Play)owner).provider.isEnabled())((Play)owner).provider.setSelection(index);
             });
         }
-        select.set(initialChoice);
         stack.addView(note);
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         card("NGỮ CẢNH");
         slider("Câu trước gửi kèm","context",0,10,4," câu");
         help("Giúp AI giữ mạch thoại và cách xưng hô. Chọn 0 để chỉ gửi câu hiện tại.");
-        // Keep all backup keys available without forcing users through three long forms.
-        for(int i=1;i<=3;i++){
-            final int provider=i;
-            String name=new String[]{"","Gemini","OpenAI","Groq"}[i];
-            TextView expand=keySections[i]=label("",16,GOLD);
-            expand.setBackground(GlassPanel.pane(dp(16),false));
-            expand.setPadding(dp(16),dp(10),dp(16),dp(10));
-            expand.setMinHeight(dp(52));expand.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams margin=new LinearLayout.LayoutParams(-1,-2);margin.topMargin=dp(12);stack.addView(expand,margin);
-            int first=stack.getChildCount();
-            if(i==1)providerKeys(false);else if(i==2)providerKeys(true);else groqKeys();
-            int end=stack.getChildCount();
-            Runnable toggle=()->{
-                boolean open=!expand.isSelected();
-                expand.setSelected(open);
-                expand.setText("Khóa "+name+(open?"    −":"    +"));
-                for(int j=first;j<end;j++)stack.getChildAt(j).setVisibility(open?View.VISIBLE:View.GONE);
-            };
-            expand.setOnClickListener(v->toggle.run());
-            expand.setSelected(initialChoice!=provider);toggle.run();
+        for(int n=1;n<=3;n++){
+            first[n]=stack.getChildCount();
+            if(n==3)groqKeys();else providerKeys(n==2);
+            end[n]=stack.getChildCount();
         }
+        select.set(initialChoice);
         card("HỒ SƠ GAME");
 
         link("Phong cách dịch theo game","profiles");
     }
+    private void keyInput(String provider,GeminiKeys keys,TextView status,LinearLayout rows){
+        EditText field=new EditText(owner);
+        field.setHint("Dán khóa "+provider);
+        field.setContentDescription("Khóa API "+provider);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setSingleLine(true);
+        field.setSaveEnabled(false);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setTextColor(WHITE);field.setHintTextColor(SUB);field.setTextSize(16);
+        field.setBackground(GlassPanel.pane(dp(16),true));field.setPadding(dp(16),0,dp(12),0);
+        group.addView(field,new LinearLayout.LayoutParams(-1,dp(54)));
+        Runnable save=()->{
+            String key=GeminiKeys.normalize(field.getText().toString());
+            if(!GeminiKeys.validFormat(key)){field.setError("Kiểm tra lại khóa API");return;}
+            if((key.startsWith("gsk_")&&!provider.equals("Groq"))||
+               (key.startsWith("sk-")&&!provider.equals("OpenAI"))||
+               (key.startsWith("AIza")&&!provider.equals("Gemini"))){
+                field.setError("Khóa không khớp với "+provider);return;
+            }
+            field.getText().clear();
+            updateKeys(keys,status,rows,()->keys.add(key)?"Đã lưu khóa "+provider:"Khóa này đã có trong danh sách.");
+        };
+        field.addTextChangedListener(new android.text.TextWatcher(){
+            boolean bulk;
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){bulk=start==0&&count>=16&&count==s.length();}
+            public void afterTextChanged(android.text.Editable value){if(bulk)save.run();}
+        });
+        field.setOnEditorActionListener((v,id,event)->{if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;save.run();return true;});
+    }
     private void groqKeys(){
         card("KHÓA GROQ CÁ NHÂN (SIÊU TỐC)");
-        help("Khóa Groq (bắt đầu bằng gsk_) lưu an toàn trong Android Keystore. Hỗ trợ cả dịch chính lẫn tự động dự phòng khi Gemini/OpenAI gặp 429. Mặc định dùng model " + CompatChat.DEFAULT_GROQ_MODEL + ".");
+        help("Dán khóa gsk_ để tự lưu vào Android Keystore.");
         LinearLayout rows=new LinearLayout(owner);
         rows.setOrientation(LinearLayout.VERTICAL);
         group.addView(rows);
@@ -308,21 +327,7 @@ final class SettingsPanel {
         group.addView(status);
         GeminiKeys keys=GeminiKeys.groq(owner);
         updateKeys(keys,status,rows,null);
-        EditText apiKey=new EditText(owner);
-        apiKey.setHint("Khóa API Groq (gsk_…)");
-        apiKey.setSingleLine(true);
-        apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        apiKey.setSaveEnabled(false);
-        apiKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        group.addView(apiKey);
-        action("Thêm khóa Groq",()->{
-            String key=GeminiKeys.normalize(apiKey.getText().toString());
-            if(!GeminiKeys.validFormat(key)){apiKey.setError("Khóa API cần 16–512 ký tự ASCII không chứa khoảng trắng hoặc URL");return;}
-            final String savedKey=key;
-            apiKey.getText().clear();
-            updateKeys(keys,status,rows,()->keys.add(savedKey)?"Đã thêm khóa Groq":"Khóa này đã có trong danh sách.");
-        });
+        keyInput("Groq",keys,status,rows);
         TextView checkReport=label("",13,WHITE);
         checkReport.setPadding(dp(12),dp(10),dp(12),dp(10));
         checkReport.setVisibility(View.GONE);
@@ -330,6 +335,7 @@ final class SettingsPanel {
         reportBg.setColor(0xff1d212e);reportBg.setCornerRadius(dp(12));reportBg.setStroke(dp(1),0x55d9b675);
         checkReport.setBackground(reportBg);
         Button checkKey=new Button(owner);
+        checkKey.setTextColor(GOLD);checkKey.setBackground(GlassPanel.pane(dp(16),false));
         checkKey.setAllCaps(false);
         checkKey.setText("Kiểm tra các khóa Groq");
         group.addView(checkKey);
@@ -354,6 +360,7 @@ final class SettingsPanel {
         TextView model=label("Model · "+CompatChat.selectedGroqModel(owner),16,WHITE);
         group.addView(model);
         Button list=new Button(owner);
+        list.setTextColor(GOLD);list.setBackground(GlassPanel.pane(dp(16),false));
         list.setAllCaps(false);
         list.setText("Kiểm tra khóa và chọn model Groq");
         group.addView(list);
@@ -394,8 +401,7 @@ final class SettingsPanel {
         String provider=openAI?"OpenAI":"Gemini";
         String modelKey=openAI?"openAIModel":"geminiModel";
         card("KHÓA "+provider.toUpperCase(Locale.ROOT)+" CÁ NHÂN");
-        help("Khóa lưu riêng trong Android Keystore."+(openAI?" Danh sách do OpenAI trả về có thể gồm model không hỗ trợ Responses API. Hãy chọn model tạo văn bản.":""));
-        help("Thêm tối đa 8 khóa của bạn. Khi một khóa hết hạn mức, ứng dụng tạm ngưng khóa đó và thử khóa kế tiếp. Các khóa cùng dự án có thể dùng chung hạn mức.");
+        help("Dán để tự lưu · Tối đa 8 khóa trong Android Keystore. Tự đổi khóa khi hết hạn mức.");
         LinearLayout rows=new LinearLayout(owner);
         rows.setOrientation(LinearLayout.VERTICAL);
         group.addView(rows);
@@ -403,21 +409,7 @@ final class SettingsPanel {
         group.addView(status);
         GeminiKeys keys=openAI?GeminiKeys.openAI(owner):GeminiKeys.get(owner);
         updateKeys(keys,status,rows,null);
-        EditText apiKey=new EditText(owner);
-        apiKey.setHint("Khóa API "+provider);
-        apiKey.setSingleLine(true);
-        apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        apiKey.setSaveEnabled(false);
-        apiKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        apiKey.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        group.addView(apiKey);
-        action("Thêm khóa "+provider,()->{
-            String key=GeminiKeys.normalize(apiKey.getText().toString());
-            if(!GeminiKeys.validFormat(key)){apiKey.setError("Khóa API cần 16–512 ký tự ASCII không chứa khoảng trắng hoặc URL");return;}
-            final String savedKey=key;
-            apiKey.getText().clear();
-            updateKeys(keys,status,rows,()->keys.add(savedKey)?"Đã thêm khóa":"Khóa này đã có trong danh sách.");
-        });
+        keyInput(provider,keys,status,rows);
         TextView checkReport=label("",13,WHITE);
         checkReport.setPadding(dp(12),dp(10),dp(12),dp(10));
         checkReport.setVisibility(View.GONE);
@@ -427,6 +419,7 @@ final class SettingsPanel {
         reportBg.setStroke(dp(1),0x55d9b675);
         checkReport.setBackground(reportBg);
         Button checkKey=new Button(owner);
+        checkKey.setTextColor(GOLD);checkKey.setBackground(GlassPanel.pane(dp(16),false));
         checkKey.setAllCaps(false);
         checkKey.setText("Kiểm tra các khóa "+provider+"");
         group.addView(checkKey);
@@ -452,6 +445,7 @@ final class SettingsPanel {
         TextView model=label("Model · "+currentModel,16,WHITE);
         group.addView(model);
         Button list=new Button(owner);
+        list.setTextColor(GOLD);list.setBackground(GlassPanel.pane(dp(16),false));
         list.setAllCaps(false);
         list.setText("Kiểm tra khóa và chọn model "+provider);
         group.addView(list);
@@ -1018,7 +1012,33 @@ final class SettingsPanel {
         TextView ghStatus=label(GitHubDatasetSync.statusLabel(owner),13,0xff34c77b);
         group.addView(ghStatus);
         toggle("Tự động đẩy dataset lên GitHub sau khi nhập file",GitHubDatasetSync.PREF_AUTO_SYNC,true);
-        help("Mỗi khi bạn chọn game và nhập file .json / .csv / .po / .txt, app lưu dùng ngay trên máy và tự gửi qua Cloud để tạo nhánh + Pull Request an toàn lên GitHub (không cần nhập token trong app).");
+        help("Tự tải gói của game đã chọn qua Wi-Fi. Dữ liệu cá nhân được ưu tiên. Chỉ người có quyền ghi kho mới đăng được bản dịch.");
+        help(p.getString("packStatus."+id,"Chưa có gói tải về"));
+        GeminiKeys github=GeminiKeys.github(owner);
+        if(github.has()){
+            action("Đăng lại gói của game này",()->CommunityPack.schedule(owner,id,activeTitle,true));
+            action("Ngừng đăng và xóa khóa GitHub",()->{
+                try{github.clear();sheet.dismiss();show(owner,"profiles");}catch(Exception e){toast("Chưa xóa được khóa");}
+            });
+        }else{
+            action("Cấu hình máy đăng từ điển",()->{
+                EditText field=new EditText(owner);
+                field.setHint("github_pat_…");
+                field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                field.setSaveEnabled(false);
+                field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+                AlertDialog prompt=new AlertDialog.Builder(owner).setTitle("Đăng từ điển công khai")
+                    .setMessage("Sau khi nhập, toàn bộ cặp câu gốc và bản dịch đã nhập của game sẽ được chia sẻ công khai trên GitHub. Chỉ dùng dữ liệu được phép chia sẻ. Cần token Contents ghi riêng cho HGH-TRANSLATIONS.")
+                    .setView(field).setNegativeButton("Hủy",null).setPositiveButton("Bật đăng tự động",(d,w)->{
+                        String value=field.getText().toString().trim();
+                        if(!value.startsWith("github_pat_")||!GeminiKeys.validFormat(value)){toast("Cần token GitHub giới hạn theo kho");return;}
+                        try{github.add(value);p.edit().putBoolean(GitHubDatasetSync.PREF_AUTO_SYNC,true).apply();sheet.dismiss();show(owner,"profiles");}
+                        catch(Exception e){toast("Không lưu được khóa GitHub");}
+                    }).create();
+                prompt.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                prompt.show();
+            });
+        }
         card("PHONG CÁCH DỊCH");
         Spinner tone=choose(new String[]{"Tự nhiên","Sát nghĩa","Ngắn gọn","Điện ảnh","Đời thường","Trang trọng","Kỳ ảo","Quân sự","Anh–em","Bụi bặm","Cao bồi","Podcast","Thuyết minh","Tin tức","Học tập","Hài hước","Prompt riêng"},Arrays.asList(STYLE).indexOf(p.getString("style."+id,"natural")),n->p.edit().putString("style."+id,STYLE[n]).apply());
         EditText prompt=new EditText(owner);

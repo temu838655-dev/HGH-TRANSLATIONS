@@ -26,7 +26,7 @@ final class GitHubDatasetSync {
     static final String BASE_BRANCH = "main";
     static final String PREF_AUTO_SYNC = "githubDatasetAutoSync";
     static final String PREF_BACKEND_URL = "githubSyncEndpoint";
-    static final String DEFAULT_BACKEND_URL = "https://hgh-dataset-sync.temu838655.workers.dev";
+    static final String DEFAULT_BACKEND_URL = "";
     private static final String API_BASE = "https://api.github.com/repos/" + REPO;
     private static final String RAW_BASE = "https://raw.githubusercontent.com/" + REPO + "/" + BASE_BRANCH + "/app/catalog/game_datasets/";
 
@@ -273,7 +273,7 @@ final class GitHubDatasetSync {
         return new String(decoded, StandardCharsets.UTF_8);
     }
 
-    private static HttpURLConnection open(String url, String method, String token) throws IOException {
+    static HttpURLConnection open(String url, String method, String token) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setRequestMethod(method);
         conn.setConnectTimeout(15000);
@@ -298,7 +298,7 @@ final class GitHubDatasetSync {
         }
     }
 
-    private static JSONObject apiJsonAllow404(String method, String url, String token) throws Exception {
+    static JSONObject apiJsonAllow404(String method, String url, String token) throws Exception {
         HttpURLConnection conn = open(url, method, token);
         try {
             int code = conn.getResponseCode();
@@ -311,7 +311,7 @@ final class GitHubDatasetSync {
         }
     }
 
-    private static JSONObject apiJson(String method, String url, String token, JSONObject bodyObj) throws Exception {
+    static JSONObject apiJson(String method, String url, String token, JSONObject bodyObj) throws Exception {
         HttpURLConnection conn = open(url, method, token);
         try {
             if (bodyObj != null) {

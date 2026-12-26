@@ -11,7 +11,7 @@ enum GitHubDatasetSync {
     static let baseBranch = "main"
     static let prefAutoSync = "hgh.githubDatasetAutoSync"
     static let prefBackendURL = "hgh.githubSyncEndpoint"
-    static let defaultBackendURL = "https://hgh-dataset-sync.temu838655.workers.dev"
+    static let defaultBackendURL = ""
     private static let apiBase = "https://api.github.com/repos/\(repo)"
     private static let rawBase = "https://raw.githubusercontent.com/\(repo)/\(baseBranch)/app/catalog/game_datasets/"
 
@@ -311,5 +311,163 @@ enum GitHubDatasetSync {
                 let m = obj["message"] as? String, !m.isEmpty { msg = "GitHub HTTP \(code): \(m)" }
         else { msg = "Lỗi GitHub HTTP \(code)" }
         return NSError(domain: "GitHubSync", code: code, userInfo: [NSLocalizedDescriptionKey: msg])
+    }
+}
+
+import CryptoKit
+import SQLite3
+
+// Public assets contain only source/translation pairs. Publish the index last.
+extension GitHubDatasetSync {
+    private struct Part: Codable { let name:String; let bytes:Int }
+    private static let limit = 256 << 20
+    private static let publisher = URLSession(configuration:.ephemeral,delegate:NoRedirect(),delegateQueue:nil)
+    private static let gate = PackGate()
+    private actor PackGate {
+        private var active = Set<String>()
+        func enter(_ game:String) -> Bool { active.insert(game).inserted }
+        func leave(_ game:String) { active.remove(game) }
+    }
+    static func schedule(_ game:String, title:String, publish:Bool = false) {
+        guard isAutoSyncEnabled, !game.isEmpty, game != "default", !game.hasPrefix("custom-") else { return }
+        let pending = "hgh.publish."+game
+        let prefs = UserDefaults.standard
+        if publish && hasToken { prefs.set(UUID().uuidString,forKey:pending) }
+        Task.detached(priority:.utility) {
+            guard await gate.enter(game) else { return }
+            let request = prefs.string(forKey:pending)
+            do {
+                try await syncPack(game,title:title,upload:request != nil)
+                if request == prefs.string(forKey:pending) { prefs.removeObject(forKey:pending) }
+            } catch { IssueLog.record(.sync) }
+            await gate.leave(game)
+            if let next = prefs.string(forKey:pending), next != request { schedule(game,title:title) }
+        }
+    }
+    private static func syncPack(_ game:String,title:String,upload:Bool) async throws {
+        let dictionary = GameDictionary.shared
+        let slug = dictionary.resolveSlug(gameId:game,title:title)
+        guard slug.range(of:"^[a-zA-Z0-9_-]{1,100}$",options:.regularExpression) != nil else { throw URLError(.badURL) }
+        let tag = "dict-"+slug
+        let stamp = "hgh.checked."+tag
+        let prefs = UserDefaults.standard
+        let now = Date().timeIntervalSince1970
+        if !upload && now-prefs.double(forKey:stamp)<21600 { return }
+        let token = upload ? readToken() : ""
+        var release = try await apiJSONAllow404(url:apiBase+"/releases/tags/"+tag,token:token)
+        if !token.isEmpty && release == nil {
+            release = try await apiJSON(method:"POST",url:apiBase+"/releases",token:token,
+                body:["tag_name":tag,"target_commitish":"main","name":"Từ điển · "+slug,"prerelease":true,"make_latest":"false"])
+        }
+        let names = Set((release?["assets"] as? [[String:Any]] ?? []).compactMap { $0["name"] as? String })
+        if !token.isEmpty,let id = release?["id"] as? Int {
+            try await exportRows(game,release:id,token:token,existing:names)
+        } else if !hasToken,let index = names.filter({ $0.range(of:"^pack-[0-9]{13}[.]json$",options:.regularExpression) != nil }).max() {
+            let db = dictionary.importedDbURL(game:game).deletingLastPathComponent().appendingPathComponent("community.db")
+            if !FileManager.default.fileExists(atPath:db.path) || prefs.string(forKey:"pack."+tag) != index {
+                let base = "https://github.com/"+repo+"/releases/download/"+tag+"/"
+                let bytes = try await getRawText(base+index)
+                guard bytes.utf8.count<262144 else { throw URLError(.badServerResponse) }
+                let parts = try JSONDecoder().decode([Part].self,from:Data(bytes.utf8))
+                guard (1...900).contains(parts.count) else { throw URLError(.badServerResponse) }
+                for (n,part) in parts.enumerated() {
+                    let step = "part."+tag+".\(n)"
+                    if FileManager.default.fileExists(atPath:db.path) && prefs.string(forKey:step)==part.name { continue }
+                    guard isAutoSyncEnabled, (2...limit).contains(part.bytes),
+                          part.name.range(of:"^[a-f0-9]{64}[.]json$",options:.regularExpression) != nil,
+                          let url = URL(string:base+part.name) else { throw URLError(.badURL) }
+                    let disk = try FileManager.default.temporaryDirectory.resourceValues(forKeys:[.volumeAvailableCapacityKey])
+                    guard (disk.volumeAvailableCapacity ?? 0) > part.bytes*4+(512<<20) else { throw URLError(.cannotCreateFile) }
+                    var request = URLRequest(url:url)
+                    request.allowsCellularAccess = false
+                    request.allowsExpensiveNetworkAccess = false
+                    let (tmp,response) = try await session.download(for:request)
+                    defer { try? FileManager.default.removeItem(at:tmp) }
+                    guard (response as? HTTPURLResponse)?.statusCode == 200,
+                          try tmp.resourceValues(forKeys:[.fileSizeKey]).fileSize == part.bytes,
+                          try checksum(tmp)==part.name else { throw URLError(.badServerResponse) }
+                    _ = try LargeDatasetStore.importFile(sourceURL:tmp,dbURL:db,overwrite:false)
+                    prefs.set(part.name,forKey:step)
+                }
+                prefs.set(index,forKey:"pack."+tag)
+            }
+        }
+        prefs.set(now,forKey:stamp)
+    }
+    private static func checksum(_ url:URL) throws -> String {
+        let input = try FileHandle(forReadingFrom:url)
+        defer { try? input.close() }
+        var hash = SHA256()
+        while let chunk = try input.read(upToCount:131072), !chunk.isEmpty { hash.update(data:chunk) }
+        return hash.finalize().map { String(format:"%02x",$0) }.joined()+".json"
+    }
+    private static func exportRows(_ game:String,release:Int,token:String,existing:Set<String>) async throws {
+        let dictionary = GameDictionary.shared
+        let path = dictionary.importedDbURL(game:game).path
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:tmp) }
+        var parts = [Part]()
+        var db:OpaquePointer?
+        var stmt:OpaquePointer?
+        defer { sqlite3_finalize(stmt); sqlite3_close_v2(db) }
+        if FileManager.default.fileExists(atPath:path) {
+            guard sqlite3_open_v2(path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK,
+                  sqlite3_prepare_v2(db,"SELECT src,tgt FROM entries ORDER BY rowid",-1,&stmt,nil)==SQLITE_OK else { throw URLError(.cannotOpenFile) }
+        }
+        var extra = dictionary.readImported(game:game).sorted { $0.key<$1.key }.makeIterator()
+        var reading = stmt != nil
+        func next() throws -> [String]? {
+            if reading {
+                let code = sqlite3_step(stmt)
+                if code == SQLITE_ROW,let a=sqlite3_column_text(stmt,0),let b=sqlite3_column_text(stmt,1) {
+                    return [String(cString:a),String(cString:b)]
+                }
+                guard code == SQLITE_DONE else { throw URLError(.cannotDecodeContentData) }
+                reading = false
+            }
+            if let pair = extra.next() { return [pair.key,pair.value] }
+            return nil
+        }
+        func send(_ name:String) async throws {
+            guard isAutoSyncEnabled && hasToken else { throw URLError(.cancelled) }
+            let endpoint="https://uploads.github.com/repos/"+repo+"/releases/\(release)/assets?name="+name
+            var req = try makeRequest(method:"POST",url:endpoint,token:token,body:nil)
+            req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            req.timeoutInterval=180
+            req.allowsCellularAccess=false
+            req.allowsExpensiveNetworkAccess=false
+            let (_,response)=try await publisher.upload(for:req,fromFile:tmp)
+            guard (response as? HTTPURLResponse)?.statusCode == 201 else { throw URLError(.badServerResponse) }
+        }
+        let encoder = JSONEncoder()
+        var row = try next()
+        while row != nil {
+            guard parts.count<900 else { throw URLError(.dataLengthExceedsMaximum) }
+            try Data([91]).write(to:tmp)
+            let file = try FileHandle(forWritingTo:tmp)
+            try file.seekToEnd()
+            var size=1
+            var buffer=Data()
+            while let pair=row {
+                let data=try autoreleasepool { try encoder.encode(pair) }
+                guard data.count<=1048576, !pair.contains(where:{ value in
+                    ["github_pat_","ghp_","sk-proj-","AIzaSy","gsk_","Bearer "].contains(where:{value.contains($0)})
+                }) else { throw URLError(.cannotDecodeContentData) }
+                if size+data.count+2>limit { break }
+                if size>1 { buffer.append(44);size+=1 }
+                buffer.append(data);size+=data.count
+                if buffer.count>=131072 { try file.write(contentsOf:buffer);buffer.removeAll(keepingCapacity:true) }
+                row=try next()
+            }
+            buffer.append(93)
+            try file.write(contentsOf:buffer)
+            try file.close()
+            let name=try checksum(tmp)
+            if !existing.contains(name) { try await send(name) }
+            parts.append(Part(name:name,bytes:size+1))
+        }
+        guard !parts.isEmpty else { throw URLError(.zeroByteResource) }
+        try encoder.encode(parts).write(to:tmp)
+        try await send("pack-\(Int64(Date().timeIntervalSince1970*1000)).json")
     }
 }

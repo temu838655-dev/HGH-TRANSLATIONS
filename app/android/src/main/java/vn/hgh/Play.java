@@ -1916,7 +1916,7 @@ public class Play extends Activity {
                 if(!ip.isEmpty()&&reconnect.isChecked()&&attempt<4){
                     int wait=1000<<attempt++;
                     int token=generation.get();
-                    status.setText(failure+" · nối lại sau "+wait/1000+" giây");
+                    IssueLog.add(this,IssueLog.Kind.LINK);status.setText("Đang nối lại…");
                     root.postDelayed(()->{if(token==generation.get())connect(false,profile);},wait);
                 }else status.setText(failure);
             });

@@ -435,7 +435,7 @@ public class Main extends Activity {
         subtitles.setText(prefs.getBoolean("bilingual",false)?"Song ngữ":"Tiếng Việt");
     }
     private final SharedPreferences.OnSharedPreferenceChangeListener observe=(p,k)->refresh();
-    @Override protected void onResume(){super.onResume();host=prefs.getString("connect.host",host);prefs.registerOnSharedPreferenceChangeListener(observe);refresh();}
+    @Override protected void onResume(){super.onResume();CommunityPack.schedule(this,prefs.getString("game","default"),prefs.getString("gameTitle",""),false);host=prefs.getString("connect.host",host);prefs.registerOnSharedPreferenceChangeListener(observe);refresh();}
     @Override protected void onPause(){prefs.unregisterOnSharedPreferenceChangeListener(observe);super.onPause();}
     private void discoverDialog(){
         LinearLayout box=stack(true);box.setPadding(dp(19),dp(10),dp(19),dp(6));

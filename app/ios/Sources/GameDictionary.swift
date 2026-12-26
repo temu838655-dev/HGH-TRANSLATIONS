@@ -428,7 +428,27 @@ final class GameDictionary {
                                 originalLines: [rawText], resolvedLines: [largeHit], missingIndices: [])
         }
         let loaded = getOrLoadLocked(gameId: gid, titleHint: nil)
-        let res = loaded.matcher.resolve(rawText)
+        var res = loaded.matcher.resolve(rawText)
+        let sharedURL = userFile(gameId:gid,name:"community.db")
+        let community = !res.fullHit && FileManager.default.fileExists(atPath:sharedURL.path)
+        if community,let hit = lookupLargeDbLocked(dbURL:sharedURL,rawText:rawText) { res = .full(hit,layer:"community") }
+        if !res.fullHit && rawText.contains("\n") && (community || FileManager.default.fileExists(atPath:dbURL.path)) {
+            let rows = rawText.components(separatedBy:.newlines).map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }
+            var missing = [Int]()
+            var resolved = [String]()
+            for (index,row) in rows.enumerated() {
+                if let local = lookupLargeSingleLocked(dbURL:dbURL,text:row) ?? (community ? lookupLargeSingleLocked(dbURL:sharedURL,text:row) : nil) { resolved.append(local) }
+                else {
+                    let fallback = loaded.matcher.resolve(row)
+                    if !fallback.fullHit { missing.append(index) }
+                    resolved.append(fallback.fullHit ? fallback.text : row)
+                }
+            }
+            if missing.count < rows.count {
+                res = missing.isEmpty ? .full(resolved.joined(separator:"\n"),layer:"mixed")
+                    : .partial(originals:rows,resolved:resolved,missing:missing)
+            }
+        }
         if res.fullHit { sessionDbHits += 1 }
         else if res.partialHit { sessionPartialHits += 1 }
         lock.unlock()
@@ -1205,6 +1225,7 @@ enum LargeDatasetStore {
     static func ocrSimilarity(_ a: String, _ b: String) -> Double {
         if a.isEmpty || b.isEmpty { return 0 }
         if a == b { return 1 }
+        guard (a.last?.isLetter == true && b.last?.isLetter == true) || a.filter({$0.isNumber}) == b.filter({$0.isNumber}) else { return 0 }
         let ca = Array(a.unicodeScalars)
         let cb = Array(b.unicodeScalars)
         let n = ca.count, m = cb.count
@@ -1269,6 +1290,7 @@ enum LargeDatasetStore {
                     let candNorm = String(cString: np)
                     let candTgt = String(cString: tp)
                     let sim = ocrSimilarity(normKey, candNorm)
+                    if sim == bestScore && best != candTgt { best = nil }
                     if sim > bestScore {
                         bestScore = sim
                         best = candTgt

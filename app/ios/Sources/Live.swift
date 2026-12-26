@@ -339,7 +339,8 @@ import Translation
             ocr.regionOfInterest = rect
             if let languages = try? ocr.supportedRecognitionLanguages(),
                let language = languages.first(where: { $0.hasPrefix(code) }) { ocr.recognitionLanguages = [language] }
-            try? VNImageRequestHandler(cvPixelBuffer: image, options: [:]).perform([ocr])
+            do { try VNImageRequestHandler(cvPixelBuffer: image, options: [:]).perform([ocr]) }
+            catch { IssueLog.record(.ocr) }
             var blocks: [OcrRegion.DetectedBlock] = []
             for obs in ocr.results ?? [] {
                 guard let txt = obs.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -448,7 +449,7 @@ import Translation
             guard id == seq, tag == epoch, !Task.isCancelled else { return }
             defer { if tag == epoch && id == seq { request = nil } }
             do {
-                let history = Array(recent.suffix(2))
+                let history = Array(recent.suffix(contextSize))
                 let model = PersonalGemini.selectedModel(openAI:openAI, groq:groq)
                 let key = [groq ? "groq" : openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
                 let answer: String
@@ -487,6 +488,7 @@ import Translation
                 publish(answer)
             } catch {
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                IssueLog.record(.ai)
                 translateLocally(line)
             }
         }
@@ -494,7 +496,7 @@ import Translation
     private func translateLocally(_ line: String) {
         if destination != "Tiếng Việt" {
             older = ""; lastTranslation = ""; lastShown = CACurrentMediaTime()
-            text = line + "\nKhông dịch được sang " + destination
+            text = line
             TvSender.shared.send("")
         } else if source == "vi" { publish(line) } else { pending = line }
     }
