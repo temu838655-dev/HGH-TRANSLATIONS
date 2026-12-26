@@ -226,4 +226,31 @@ public class OcrRegionTest {
         assertEquals("", CharacterSpeech.resolveSpeaker("gta6", "Câu thoại không tên.", "Unlabeled line.", 21000L));
         CharacterSpeech.resetStickySpeaker();
     }
+
+    @Test
+    public void streamingJsonParserHandlesNestedFlatArrayJsonlAnd100GbLimit() throws Exception {
+        assertEquals(100L * 1024L * 1024L * 1024L, LargeDatasetStore.MAX_IMPORT_BYTES);
+        assertEquals(100L * 1024L * 1024L * 1024L, GameDatabase.MAX_IMPORT_BYTES);
+
+        java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+        String nested = "\uFEFF{\"game\":\"gta6\",\"title\":\"GTA VI\",\"entries\":{\"Let's go!\":\"Đi thôi!\",\"Watch out!\":\"Cẩn thận!\"}}";
+        LargeDatasetStore.streamParseJson(new java.io.StringReader(nested), out::put, null);
+        assertEquals(2, out.size());
+        assertEquals("Đi thôi!", out.get("Let's go!"));
+        assertEquals("Cẩn thận!", out.get("Watch out!"));
+
+        out.clear();
+        String arr = "[{\"en\":\"Run now!\",\"vi\":\"Chạy ngay!\"},{\"source\":\"Hold on\",\"target\":\"Chờ đã\"}]";
+        LargeDatasetStore.streamParseJson(new java.io.StringReader(arr), out::put, null);
+        assertEquals(2, out.size());
+        assertEquals("Chạy ngay!", out.get("Run now!"));
+        assertEquals("Chờ đã", out.get("Hold on"));
+
+        out.clear();
+        String jsonl = "{\"en\":\"Line one\",\"vi\":\"Dòng một\"}\n{\"en\":\"Line two\",\"vi\":\"Dòng hai\"}\n";
+        LargeDatasetStore.streamParseJson(new java.io.StringReader(jsonl), out::put, null);
+        assertEquals(2, out.size());
+        assertEquals("Dòng một", out.get("Line one"));
+        assertEquals("Dòng hai", out.get("Line two"));
+    }
 }

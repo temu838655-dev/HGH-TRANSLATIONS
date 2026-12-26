@@ -1,15 +1,17 @@
 import Foundation
+import SQLite3
 
-/// Game-aware localization database and exact/fuzzy matcher (pure Foundation so CLI checks can run it).
-/// Resolves user-imported packs, bundled game_datasets, auto-learned AI cache, and common gaming terms
-/// before calling AI so tokens are saved.
+/// Game-aware localization database and exact/fuzzy matcher (pure Foundation + SQLite3 so CLI checks can run it).
+/// Resolves user-imported packs (including streaming SQLite packs up to 100 GB), bundled game_datasets,
+/// auto-learned AI cache, and common gaming terms before calling AI so tokens are saved.
 final class GameDictionary {
     static let shared = GameDictionary()
 
     static let prefEnabled = "hgh.gameDbEnabled"
     static let prefAutoLearn = "hgh.gameDbAutoLearn"
     private static let maxLearnedPerGame = 4000
-    private static let maxImportBytes = 16 * 1024 * 1024
+    static let maxImportBytes: Int64 = 100 * 1024 * 1024 * 1024 // 100 GB
+    static let streamingThresholdBytes: Int64 = 16 * 1024 * 1024 // 16 MB
 
     struct LookupResult {
         let fullHit: Bool
@@ -356,12 +358,50 @@ final class GameDictionary {
         }
     }
 
+    func importedDbURL(game gameId: String) -> URL {
+        userFile(gameId: Self.normalizeGameId(gameId), name: "imported.db")
+    }
+
+    func importedCount(game gameId: String) -> Int {
+        let gid = Self.normalizeGameId(gameId)
+        lock.lock()
+        defer { lock.unlock() }
+        let jsonCount = Self.readMapFile(userFile(gameId: gid, name: "imported.json")).count
+        let dbCount = Int(min(Int64(Int.max), LargeDatasetStore.count(dbURL: userFile(gameId: gid, name: "imported.db"))))
+        return jsonCount + dbCount
+    }
+
+    private func lookupLargeDbLocked(dbURL: URL, rawText: String) -> String? {
+        guard FileManager.default.fileExists(atPath: dbURL.path) else { return nil }
+        let norm = Self.compactKey(rawText)
+        if !norm.isEmpty, let hit = LargeDatasetStore.lookupNormalized(dbURL: dbURL, normKey: norm), !hit.isEmpty {
+            return hit
+        }
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = trimmed.range(of: #"^[^:\n]{1,40}?(?:\s*[:：]\s*|\s+[-–—]\s+)"#, options: .regularExpression) {
+            let prefix = String(trimmed[..<range.upperBound])
+            let body = String(trimmed[range.upperBound...])
+            let bodyNorm = Self.compactKey(body)
+            if !bodyNorm.isEmpty, let hit = LargeDatasetStore.lookupNormalized(dbURL: dbURL, normKey: bodyNorm), !hit.isEmpty {
+                return prefix + hit
+            }
+        }
+        return nil
+    }
+
     func lookup(game gameId: String, text rawText: String) -> LookupResult {
         guard Self.isEnabled, !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .miss
         }
         let gid = Self.normalizeGameId(gameId)
         lock.lock()
+        let dbURL = userFile(gameId: gid, name: "imported.db")
+        if let largeHit = lookupLargeDbLocked(dbURL: dbURL, rawText: rawText) {
+            sessionDbHits += 1
+            lock.unlock()
+            return LookupResult(fullHit: true, partialHit: false, text: largeHit, sourceLayer: "imported",
+                                originalLines: [rawText], resolvedLines: [largeHit], missingIndices: [])
+        }
         let loaded = getOrLoadLocked(gameId: gid, titleHint: nil)
         let res = loaded.matcher.resolve(rawText)
         if res.fullHit { sessionDbHits += 1 }
@@ -396,7 +436,8 @@ final class GameDictionary {
         let gid = Self.normalizeGameId(gameId)
         lock.lock()
         defer { lock.unlock() }
-        if FileManager.default.fileExists(atPath: userFile(gameId: gid, name: "imported.json").path) { return true }
+        if FileManager.default.fileExists(atPath: userFile(gameId: gid, name: "imported.json").path)
+            || FileManager.default.fileExists(atPath: userFile(gameId: gid, name: "imported.db").path) { return true }
         if findManifestEntryLocked(gameId: gid, title: title) != nil { return true }
         return loadGameMenusLocked()[gid] != nil
     }
@@ -406,9 +447,10 @@ final class GameDictionary {
         lock.lock()
         defer { lock.unlock() }
         let loaded = getOrLoadLocked(gameId: gid, titleHint: title)
+        let dbCount = Int(min(Int64(Int.max), LargeDatasetStore.count(dbURL: userFile(gameId: gid, name: "imported.db"))))
         return Stats(gameId: gid, gameTitle: loaded.gameTitle, datasetTitle: loaded.datasetTitle,
                      bundledCount: loaded.bundledCount, commonCount: loaded.commonCount,
-                     importedCount: loaded.imported.count, learnedCount: loaded.learned.count,
+                     importedCount: loaded.imported.count + dbCount, learnedCount: loaded.learned.count,
                      sessionDbHits: sessionDbHits, sessionPartialHits: sessionPartialHits,
                      sessionAiCalls: sessionAiCalls)
     }
@@ -420,11 +462,35 @@ final class GameDictionary {
         return Self.readMapFile(userFile(gameId: gid, name: "imported.json"))
     }
 
+    func importLargeFile(
+        at url: URL,
+        game gameId: String,
+        overwrite: Bool,
+        progress: ((Int64, Int64, Int64) -> Void)? = nil
+    ) throws -> LargeDatasetStore.ImportStats {
+        let gid = Self.normalizeGameId(gameId)
+        let dbURL = userFile(gameId: gid, name: "imported.db")
+        let res = try LargeDatasetStore.importFile(sourceURL: url, dbURL: dbURL, overwrite: overwrite, progress: progress)
+        lock.lock()
+        if overwrite {
+            try? FileManager.default.removeItem(at: userFile(gameId: gid, name: "imported.json"))
+        }
+        if gid == activeKey { activeGame = nil }
+        lock.unlock()
+        return res
+    }
+
     func parseFile(at url: URL) throws -> ParseResult {
-        let data = try Data(contentsOf: url)
-        guard data.count <= Self.maxImportBytes else {
+        let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+            ?? ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)
+        guard fileSize <= Self.maxImportBytes else {
             throw NSError(domain: "GameDictionary", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "Tệp vượt quá giới hạn 16 MB."])
+                          userInfo: [NSLocalizedDescriptionKey: "Tệp vượt quá giới hạn tối đa 100 GB."])
+        }
+        let data = try Data(contentsOf: url)
+        guard Int64(data.count) <= Self.streamingThresholdBytes else {
+            throw NSError(domain: "GameDictionary", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Tệp lớn hơn 16 MB cần nhập qua luồng SQLite (importLargeFile)."])
         }
         guard let raw = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else {
             throw NSError(domain: "GameDictionary", code: 2,
@@ -445,6 +511,7 @@ final class GameDictionary {
         let gid = Self.normalizeGameId(gameId)
         lock.lock()
         defer { lock.unlock() }
+        if overwrite { LargeDatasetStore.delete(dbURL: userFile(gameId: gid, name: "imported.db")) }
         var target = overwrite ? [String: String]() : Self.readMapFile(userFile(gameId: gid, name: "imported.json"))
         for (k, v) in entries { target[k] = v }
         try Self.writeMapFile(userFile(gameId: gid, name: "imported.json"), entries: target)
@@ -466,6 +533,7 @@ final class GameDictionary {
         lock.lock()
         defer { lock.unlock() }
         try? FileManager.default.removeItem(at: userFile(gameId: gid, name: "imported.json"))
+        LargeDatasetStore.delete(dbURL: userFile(gameId: gid, name: "imported.db"))
         if gid == activeKey { activeGame = nil }
     }
 
@@ -987,5 +1055,526 @@ final class GameDictionary {
         manifest["games"] = games
         let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
         return (String(data: data, encoding: .utf8) ?? "{}") + "\n"
+    }
+}
+
+/// O(1)-RAM streaming JSON/JSONL parser and on-disk SQLite3 store for datasets up to 100 GB.
+enum LargeDatasetStore {
+    struct ImportStats {
+        let importedCount: Int64
+        let totalInDb: Int64
+        let bytesRead: Int64
+    }
+
+    private static let metadataKeys: Set<String> = [
+        "game", "slug", "id", "title", "name", "language", "lang",
+        "version", "author", "description", "source_lang", "target_lang"
+    ]
+    private static let sourceFields: Set<String> = [
+        "source", "en", "original", "src", "english", "text_en", "msgid", "origin", "key_text"
+    ]
+    private static let targetFields: Set<String> = [
+        "vi", "target", "translation", "vietnamese", "text_vi", "msgstr", "translated", "text"
+    ]
+    private static let batchSize: Int64 = 2000
+    private static let maxStringBytes = 32768
+    private static let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+    private static let dbLock = NSLock()
+    private static var cachedPath = ""
+    private static var cachedDb: OpaquePointer?
+
+    static func closeCached() {
+        dbLock.lock()
+        defer { dbLock.unlock() }
+        if let db = cachedDb {
+            sqlite3_close_v2(db)
+            cachedDb = nil
+        }
+        cachedPath = ""
+    }
+
+    static func delete(dbURL: URL) {
+        dbLock.lock()
+        if dbURL.path == cachedPath, let db = cachedDb {
+            sqlite3_close_v2(db)
+            cachedDb = nil
+            cachedPath = ""
+        }
+        dbLock.unlock()
+        let fm = FileManager.default
+        try? fm.removeItem(at: dbURL)
+        try? fm.removeItem(atPath: dbURL.path + "-wal")
+        try? fm.removeItem(atPath: dbURL.path + "-shm")
+        try? fm.removeItem(atPath: dbURL.path + "-journal")
+    }
+
+    private static func openReadOnlyLocked(dbURL: URL) -> OpaquePointer? {
+        if let db = cachedDb, cachedPath == dbURL.path { return db }
+        if let db = cachedDb { sqlite3_close_v2(db); cachedDb = nil; cachedPath = "" }
+        guard FileManager.default.fileExists(atPath: dbURL.path) else { return nil }
+        var db: OpaquePointer?
+        if sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let opened = db {
+            cachedDb = opened
+            cachedPath = dbURL.path
+            return opened
+        }
+        if let db { sqlite3_close_v2(db) }
+        return nil
+    }
+
+    static func count(dbURL: URL) -> Int64 {
+        dbLock.lock()
+        defer { dbLock.unlock() }
+        guard let db = openReadOnlyLocked(dbURL: dbURL) else { return 0 }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM entries", -1, &stmt, nil) == SQLITE_OK, let s = stmt else {
+            return 0
+        }
+        defer { sqlite3_finalize(s) }
+        return sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_int64(s, 0) : 0
+    }
+
+    static func lookupNormalized(dbURL: URL, normKey: String) -> String? {
+        guard !normKey.isEmpty else { return nil }
+        dbLock.lock()
+        defer { dbLock.unlock() }
+        guard let db = openReadOnlyLocked(dbURL: dbURL) else { return nil }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT tgt FROM entries WHERE norm = ? LIMIT 1", -1, &stmt, nil) == SQLITE_OK,
+              let s = stmt else { return nil }
+        defer { sqlite3_finalize(s) }
+        normKey.withCString { cstr in
+            sqlite3_bind_text(s, 1, cstr, -1, sqliteTransient)
+        }
+        if sqlite3_step(s) == SQLITE_ROW, let ptr = sqlite3_column_text(s, 0) {
+            return String(cString: ptr)
+        }
+        return nil
+    }
+
+    static func importFile(
+        sourceURL: URL,
+        dbURL: URL,
+        overwrite: Bool,
+        progress: ((Int64, Int64, Int64) -> Void)? = nil
+    ) throws -> ImportStats {
+        let totalBytes = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+            ?? ((try? FileManager.default.attributesOfItem(atPath: sourceURL.path)[.size] as? NSNumber)?.int64Value ?? 0)
+        guard totalBytes <= GameDictionary.maxImportBytes else {
+            throw NSError(domain: "LargeDatasetStore", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Tệp vượt quá giới hạn tối đa 100 GB."])
+        }
+        try FileManager.default.createDirectory(at: dbURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        closeCached()
+        if overwrite { delete(dbURL: dbURL) }
+
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK,
+              let writeDb = db else {
+            if let db { sqlite3_close_v2(db) }
+            throw NSError(domain: "LargeDatasetStore", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "Không mở được cơ sở dữ liệu SQLite."])
+        }
+        defer { sqlite3_close_v2(writeDb) }
+
+        sqlite3_exec(writeDb, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;", nil, nil, nil)
+        sqlite3_exec(writeDb, "CREATE TABLE IF NOT EXISTS entries (norm TEXT PRIMARY KEY, src TEXT NOT NULL, tgt TEXT NOT NULL);", nil, nil, nil)
+
+        var insertStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(writeDb, "INSERT OR REPLACE INTO entries (norm, src, tgt) VALUES (?, ?, ?);", -1, &insertStmt, nil) == SQLITE_OK,
+              let stmt = insertStmt else {
+            throw NSError(domain: "LargeDatasetStore", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "Không chuẩn bị được lệnh lưu SQLite."])
+        }
+        defer { sqlite3_finalize(stmt) }
+
+        let handle = try FileHandle(forReadingFrom: sourceURL)
+        defer { try? handle.close() }
+
+        var imported: Int64 = 0
+        var inBatch: Int64 = 0
+        var lastReport = Date().timeIntervalSinceReferenceDate
+        let scanner = ByteJsonScanner(handle: handle, limit: GameDictionary.maxImportBytes)
+
+        sqlite3_exec(writeDb, "BEGIN TRANSACTION;", nil, nil, nil)
+        var parseError: Error?
+        do {
+            try streamParse(scanner: scanner) { src, tgt in
+                let k = src.trimmingCharacters(in: .whitespacesAndNewlines)
+                let v = tgt.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !k.isEmpty, !v.isEmpty else { return }
+                let norm = GameDictionary.compactKey(k)
+                guard !norm.isEmpty else { return }
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                norm.withCString { sqlite3_bind_text(stmt, 1, $0, -1, sqliteTransient) }
+                k.withCString { sqlite3_bind_text(stmt, 2, $0, -1, sqliteTransient) }
+                v.withCString { sqlite3_bind_text(stmt, 3, $0, -1, sqliteTransient) }
+                if sqlite3_step(stmt) == SQLITE_DONE {
+                    imported += 1
+                    inBatch += 1
+                    if inBatch >= batchSize {
+                        sqlite3_exec(writeDb, "COMMIT; BEGIN TRANSACTION;", nil, nil, nil)
+                        inBatch = 0
+                        let now = Date().timeIntervalSinceReferenceDate
+                        if now - lastReport >= 0.25 {
+                            lastReport = now
+                            progress?(imported, scanner.bytesRead, totalBytes)
+                        }
+                    }
+                }
+            }
+            sqlite3_exec(writeDb, "COMMIT;", nil, nil, nil)
+        } catch {
+            sqlite3_exec(writeDb, "ROLLBACK;", nil, nil, nil)
+            parseError = error
+        }
+        if let err = parseError {
+            if overwrite && imported == 0 { delete(dbURL: dbURL) }
+            throw err
+        }
+        guard imported > 0 else {
+            throw NSError(domain: "LargeDatasetStore", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: "Không tìm thấy cặp dịch hợp lệ trong tệp JSON."])
+        }
+        var countStmt: OpaquePointer?
+        var totalInDb: Int64 = imported
+        if sqlite3_prepare_v2(writeDb, "SELECT COUNT(*) FROM entries;", -1, &countStmt, nil) == SQLITE_OK,
+           let cs = countStmt {
+            if sqlite3_step(cs) == SQLITE_ROW { totalInDb = sqlite3_column_int64(cs, 0) }
+            sqlite3_finalize(cs)
+        }
+        progress?(imported, scanner.bytesRead, totalBytes)
+        return ImportStats(importedCount: imported, totalInDb: totalInDb, bytesRead: scanner.bytesRead)
+    }
+
+    // MARK: - O(1)-RAM Chunked UTF-8 JSON / JSONL Scanner
+
+    private static func streamParse(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+        var b = try scanner.skipWs(stripBom: true)
+        if b == -1 { return }
+        if b == 91 { // '['
+            _ = try scanner.readByte()
+            try parseArray(scanner: scanner, emit: emit)
+            return
+        }
+        if b == 123 { // '{'
+            while b == 123 {
+                _ = try scanner.readByte()
+                try parseRootOrRowObject(scanner: scanner, emit: emit)
+                b = try scanner.skipWs(stripBom: false)
+                if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
+            }
+            return
+        }
+        throw NSError(domain: "LargeDatasetStore", code: 5,
+                      userInfo: [NSLocalizedDescriptionKey: "Tệp lớn chỉ hỗ trợ định dạng JSON / JSONL hợp lệ."])
+    }
+
+    private static func parseRootOrRowObject(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+        var b = try scanner.skipWs(stripBom: false)
+        if b == 125 { _ = try scanner.readByte(); return }
+        var rowSrc: String?
+        var rowTgt: String?
+        var sawNested = false
+        while b != -1 && b != 125 {
+            guard b == 34 else {
+                throw NSError(domain: "LargeDatasetStore", code: 6,
+                              userInfo: [NSLocalizedDescriptionKey: "Cú pháp JSON không hợp lệ."])
+            }
+            let key = try scanner.readString()
+            b = try scanner.skipWs(stripBom: false)
+            guard b == 58 else {
+                throw NSError(domain: "LargeDatasetStore", code: 7,
+                              userInfo: [NSLocalizedDescriptionKey: "Thiếu dấu ':' trong JSON."])
+            }
+            _ = try scanner.readByte()
+            b = try scanner.skipWs(stripBom: false)
+            if b == 123 {
+                _ = try scanner.readByte()
+                try parseKeyValueObject(scanner: scanner, emit: emit)
+                sawNested = true
+            } else if b == 91 {
+                _ = try scanner.readByte()
+                try parseArray(scanner: scanner, emit: emit)
+                sawNested = true
+            } else if b == 34 {
+                let val = try scanner.readString()
+                let low = key.lowercased()
+                if sourceFields.contains(low) {
+                    if rowSrc == nil || rowSrc!.isEmpty { rowSrc = val }
+                } else if targetFields.contains(low) {
+                    if rowTgt == nil || rowTgt!.isEmpty { rowTgt = val }
+                } else if !metadataKeys.contains(low) {
+                    emit(key, val)
+                }
+            } else {
+                try scanner.skipValue()
+            }
+            b = try scanner.skipWs(stripBom: false)
+            if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
+            else if b == 125 { _ = try scanner.readByte(); break }
+        }
+        if !sawNested, let s = rowSrc, let t = rowTgt { emit(s, t) }
+    }
+
+    private static func parseKeyValueObject(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+        var b = try scanner.skipWs(stripBom: false)
+        if b == 125 { _ = try scanner.readByte(); return }
+        while b != -1 && b != 125 {
+            guard b == 34 else {
+                throw NSError(domain: "LargeDatasetStore", code: 6,
+                              userInfo: [NSLocalizedDescriptionKey: "Cú pháp JSON không hợp lệ trong object."])
+            }
+            let key = try scanner.readString()
+            b = try scanner.skipWs(stripBom: false)
+            guard b == 58 else {
+                throw NSError(domain: "LargeDatasetStore", code: 7,
+                              userInfo: [NSLocalizedDescriptionKey: "Thiếu dấu ':' trong JSON."])
+            }
+            _ = try scanner.readByte()
+            b = try scanner.skipWs(stripBom: false)
+            if b == 34 {
+                let val = try scanner.readString()
+                if !metadataKeys.contains(key.lowercased()) { emit(key, val) }
+            } else if b == 123 {
+                _ = try scanner.readByte()
+                try parseRowObject(scanner: scanner, emit: emit)
+            } else if b == 91 {
+                _ = try scanner.readByte()
+                try parseArray(scanner: scanner, emit: emit)
+            } else {
+                try scanner.skipValue()
+            }
+            b = try scanner.skipWs(stripBom: false)
+            if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
+            else if b == 125 { _ = try scanner.readByte(); break }
+        }
+    }
+
+    private static func parseArray(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+        var b = try scanner.skipWs(stripBom: false)
+        if b == 93 { _ = try scanner.readByte(); return }
+        while b != -1 && b != 93 {
+            if b == 123 {
+                _ = try scanner.readByte()
+                try parseRowObject(scanner: scanner, emit: emit)
+            } else if b == 91 {
+                _ = try scanner.readByte()
+                try parsePairArray(scanner: scanner, emit: emit)
+            } else {
+                try scanner.skipValue()
+            }
+            b = try scanner.skipWs(stripBom: false)
+            if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
+            else if b == 93 { _ = try scanner.readByte(); break }
+        }
+    }
+
+    private static func parsePairArray(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+        var first: String?
+        var second: String?
+        var idx = 0
+        var b = try scanner.skipWs(stripBom: false)
+        while b != -1 && b != 93 {
+            if b == 34 {
+                let v = try scanner.readString()
+                if idx == 0 { first = v } else if idx == 1 { second = v }
+            } else {
+                try scanner.skipValue()
+            }
+            idx += 1
+            b = try scanner.skipWs(stripBom: false)
+            if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
+            else if b == 93 { _ = try scanner.readByte(); break }
+        }
+        if let f = first, let s = second { emit(f, s) }
+    }
+
+    private static func parseRowObject(scanner: ByteJsonScanner, emit: (String, String) -> Void) throws {
+        var src: String?
+        var tgt: String?
+        var b = try scanner.skipWs(stripBom: false)
+        if b == 125 { _ = try scanner.readByte(); return }
+        while b != -1 && b != 125 {
+            guard b == 34 else {
+                throw NSError(domain: "LargeDatasetStore", code: 6,
+                              userInfo: [NSLocalizedDescriptionKey: "Cú pháp JSON không hợp lệ trong mảng."])
+            }
+            let key = try scanner.readString()
+            b = try scanner.skipWs(stripBom: false)
+            guard b == 58 else {
+                throw NSError(domain: "LargeDatasetStore", code: 7,
+                              userInfo: [NSLocalizedDescriptionKey: "Thiếu dấu ':' trong mảng."])
+            }
+            _ = try scanner.readByte()
+            b = try scanner.skipWs(stripBom: false)
+            if b == 34 {
+                let val = try scanner.readString()
+                let low = key.lowercased()
+                if sourceFields.contains(low) {
+                    if src == nil || src!.isEmpty { src = val }
+                } else if targetFields.contains(low) {
+                    if tgt == nil || tgt!.isEmpty { tgt = val }
+                }
+            } else {
+                try scanner.skipValue()
+            }
+            b = try scanner.skipWs(stripBom: false)
+            if b == 44 { _ = try scanner.readByte(); b = try scanner.skipWs(stripBom: false) }
+            else if b == 125 { _ = try scanner.readByte(); break }
+        }
+        if let s = src, let t = tgt { emit(s, t) }
+    }
+
+    private final class ByteJsonScanner {
+        private let handle: FileHandle
+        private let limit: Int64
+        private var buf: [UInt8] = []
+        private var pos = 0
+        private var eof = false
+        private(set) var bytesRead: Int64 = 0
+
+        init(handle: FileHandle, limit: Int64) {
+            self.handle = handle
+            self.limit = limit
+        }
+
+        private func refill() throws {
+            let chunk = try handle.read(upToCount: 262_144) ?? Data()
+            if chunk.isEmpty {
+                eof = true
+                buf = []
+                pos = 0
+            } else {
+                bytesRead += Int64(chunk.count)
+                if bytesRead > limit {
+                    throw NSError(domain: "LargeDatasetStore", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: "Tệp vượt quá giới hạn tối đa 100 GB."])
+                }
+                buf = [UInt8](chunk)
+                pos = 0
+            }
+        }
+
+        func peekByte() throws -> Int {
+            if pos >= buf.count {
+                if eof { return -1 }
+                try refill()
+                if buf.isEmpty { return -1 }
+            }
+            return Int(buf[pos])
+        }
+
+        func readByte() throws -> Int {
+            let b = try peekByte()
+            if b != -1 { pos += 1 }
+            return b
+        }
+
+        func skipWs(stripBom: Bool) throws -> Int {
+            var b = try peekByte()
+            if stripBom && b == 0xEF {
+                _ = try readByte()
+                if try peekByte() == 0xBB { _ = try readByte() }
+                if try peekByte() == 0xBF { _ = try readByte() }
+                b = try peekByte()
+            }
+            while b == 32 || b == 10 || b == 13 || b == 9 {
+                _ = try readByte()
+                b = try peekByte()
+            }
+            return b
+        }
+
+        func readString() throws -> String {
+            guard try readByte() == 34 else {
+                throw NSError(domain: "LargeDatasetStore", code: 8,
+                              userInfo: [NSLocalizedDescriptionKey: "Thiếu dấu ngoặc kép mở chuỗi JSON."])
+            }
+            var out = [UInt8]()
+            out.reserveCapacity(64)
+            while true {
+                let b = try readByte()
+                if b == -1 {
+                    throw NSError(domain: "LargeDatasetStore", code: 9,
+                                  userInfo: [NSLocalizedDescriptionKey: "Chuỗi JSON chưa được đóng."])
+                }
+                if b == 34 { return String(decoding: out, as: UTF8.self) }
+                if b == 92 { // '\'
+                    let esc = try readByte()
+                    if esc == -1 { break }
+                    switch esc {
+                    case 34: if out.count < maxStringBytes { out.append(34) }
+                    case 92: if out.count < maxStringBytes { out.append(92) }
+                    case 47: if out.count < maxStringBytes { out.append(47) }
+                    case 98: if out.count < maxStringBytes { out.append(8) }
+                    case 102: if out.count < maxStringBytes { out.append(12) }
+                    case 110: if out.count < maxStringBytes { out.append(10) }
+                    case 114: if out.count < maxStringBytes { out.append(13) }
+                    case 116: if out.count < maxStringBytes { out.append(9) }
+                    case 117: // \uXXXX
+                        var code: UInt32 = 0
+                        for _ in 0..<4 {
+                            let h = try readByte()
+                            let digit: UInt32
+                            if h >= 48 && h <= 57 { digit = UInt32(h - 48) }
+                            else if h >= 65 && h <= 70 { digit = UInt32(h - 55) }
+                            else if h >= 97 && h <= 102 { digit = UInt32(h - 87) }
+                            else { digit = 0 }
+                            code = (code << 4) | digit
+                        }
+                        if let scalar = UnicodeScalar(code) {
+                            let encoded = String(scalar).utf8
+                            if out.count + encoded.count <= maxStringBytes { out.append(contentsOf: encoded) }
+                        }
+                    default:
+                        if out.count < maxStringBytes { out.append(UInt8(esc)) }
+                    }
+                } else {
+                    if out.count < maxStringBytes { out.append(UInt8(b)) }
+                }
+            }
+            return String(decoding: out, as: UTF8.self)
+        }
+
+        func skipValue() throws {
+            var b = try skipWs(stripBom: false)
+            if b == 34 {
+                _ = try readString()
+            } else if b == 123 {
+                _ = try readByte()
+                var depth = 1
+                while depth > 0 {
+                    let x = try peekByte()
+                    if x == -1 { return }
+                    if x == 34 { _ = try readString() }
+                    else {
+                        _ = try readByte()
+                        if x == 123 { depth += 1 }
+                        else if x == 125 { depth -= 1 }
+                    }
+                }
+            } else if b == 91 {
+                _ = try readByte()
+                var depth = 1
+                while depth > 0 {
+                    let x = try peekByte()
+                    if x == -1 { return }
+                    if x == 34 { _ = try readString() }
+                    else {
+                        _ = try readByte()
+                        if x == 91 { depth += 1 }
+                        else if x == 93 { depth -= 1 }
+                    }
+                }
+            } else {
+                while b != -1 && b != 44 && b != 125 && b != 93 && b != 32 && b != 10 && b != 13 && b != 9 {
+                    _ = try readByte()
+                    b = try peekByte()
+                }
+            }
+        }
     }
 }

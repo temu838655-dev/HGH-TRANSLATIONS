@@ -161,10 +161,47 @@ import UniformTypeIdentifiers
             guard let url = urls.first else { return }
             createdPRURL = nil
             let granted = url.startAccessingSecurityScopedResource()
+            let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) }
+                ?? ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0)
+            if fileSize > GameDictionary.maxImportBytes {
+                if granted { url.stopAccessingSecurityScopedResource() }
+                statusMessage = "Tệp vượt quá giới hạn tối đa 100 GB."
+                return
+            }
+            if fileSize > GameDictionary.streamingThresholdBytes {
+                let targetId = gameId
+                let targetTitle = gameTitle
+                let fileName = url.lastPathComponent
+                busy = true
+                statusMessage = "Đang nạp luồng tệp lớn «\(fileName)» vào SQLite (hỗ trợ tối đa 100 GB)…"
+                Task.detached(priority: .userInitiated) {
+                    defer { if granted { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let importStats = try GameDictionary.shared.importLargeFile(at: url, game: targetId, overwrite: false) { imported, bytesRead, total in
+                            let mb = Double(bytesRead) / (1024.0 * 1024.0)
+                            let totalMb = Double(max(1, total)) / (1024.0 * 1024.0)
+                            Task { @MainActor in
+                                self.statusMessage = String(format: "Đang nạp «%@» (%.1f / %.1f MB) · %lld câu thoại…", fileName, mb, totalMb, imported)
+                            }
+                        }
+                        await MainActor.run {
+                            self.busy = false
+                            self.refresh()
+                            self.statusMessage = "✓ Đã nạp \(importStats.importedCount) cặp dịch từ tệp lớn vào «\(targetTitle)» (tổng SQLite: \(importStats.totalInDb) mục, 0 token AI, không tràn RAM). Tệp > 16 MB được lưu cục bộ trên máy."
+                        }
+                    } catch {
+                        await MainActor.run {
+                            self.busy = false
+                            self.statusMessage = "Không nạp được tệp lớn: \(error.localizedDescription)"
+                        }
+                    }
+                }
+                return
+            }
             defer { if granted { url.stopAccessingSecurityScopedResource() } }
             do {
                 let parsed = try GameDictionary.shared.parseFile(at: url)
-                let current = GameDictionary.shared.readImported(game: gameId).count
+                let current = GameDictionary.shared.importedCount(game: gameId)
                 if current > 0 {
                     existingCount = current
                     pendingImport = parsed

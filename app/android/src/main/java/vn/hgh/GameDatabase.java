@@ -23,7 +23,8 @@ final class GameDatabase {
     static final String PREF_AUTO_LEARN = "gameDbAutoLearn";
     static final String PREF_UPDATED_AT = "gameDbUpdatedAt";
     private static final int MAX_LEARNED_PER_GAME = 4000;
-    private static final int MAX_IMPORT_BYTES = 16 * 1024 * 1024;
+    static final long MAX_IMPORT_BYTES = LargeDatasetStore.MAX_IMPORT_BYTES; // 100 GB
+    private static final int MAX_IN_MEMORY_BYTES = (int) LargeDatasetStore.STREAMING_THRESHOLD_BYTES; // 16 MB
     private static final ExecutorService IO_POOL = Executors.newSingleThreadExecutor();
 
     private static final AtomicInteger SESSION_DB_HITS = new AtomicInteger();
@@ -469,11 +470,54 @@ final class GameDatabase {
         return activeGame != null && normalizeGameId(gameId).equals(activeKey);
     }
 
+    static File importedDbFile(Context ctx, String gameId) {
+        return userFile(ctx.getApplicationContext(), normalizeGameId(gameId), "imported.db");
+    }
+
+    static long importedCount(Context ctx, String gameId) {
+        if (ctx == null) return 0L;
+        Context app = ctx.getApplicationContext();
+        String gid = normalizeGameId(gameId);
+        return readImported(app, gid).size() + LargeDatasetStore.count(importedDbFile(app, gid));
+    }
+
+    private static String lookupLargeDb(File dbFile, String rawText) {
+        if (dbFile == null || !dbFile.isFile() || rawText == null) return null;
+        String norm = TextDedupe.normalize(rawText);
+        if (!norm.isEmpty()) {
+            String hit = LargeDatasetStore.lookupNormalized(dbFile, norm);
+            if (hit != null && !hit.isEmpty()) return hit;
+        }
+        java.util.regex.Matcher sm = SPEAKER_PREFIX.matcher(rawText.trim());
+        if (sm.matches()) {
+            String bodyNorm = TextDedupe.normalize(sm.group(3));
+            String hit = LargeDatasetStore.lookupNormalized(dbFile, bodyNorm);
+            if (hit != null && !hit.isEmpty()) return sm.group(1).trim() + ": " + hit;
+        }
+        java.util.regex.Matcher nm = NUMBERED_PREFIX.matcher(rawText.trim());
+        if (nm.matches()) {
+            String bodyNorm = TextDedupe.normalize(nm.group(2));
+            String hit = LargeDatasetStore.lookupNormalized(dbFile, bodyNorm);
+            if (hit != null && !hit.isEmpty()) return nm.group(1) + hit;
+        }
+        return null;
+    }
+
     static LookupResult lookup(Context ctx, String gameId, String rawText) {
         if (ctx == null || rawText == null || rawText.trim().isEmpty() || !isEnabled(ctx)) {
             return LookupResult.miss();
         }
-        LoadedGame loaded = getOrLoad(ctx.getApplicationContext(), normalizeGameId(gameId));
+        Context app = ctx.getApplicationContext();
+        String gid = normalizeGameId(gameId);
+        File dbFile = importedDbFile(app, gid);
+        if (dbFile.isFile()) {
+            String largeHit = lookupLargeDb(dbFile, rawText);
+            if (largeHit != null) {
+                SESSION_DB_HITS.incrementAndGet();
+                return LookupResult.full(largeHit, "imported");
+            }
+        }
+        LoadedGame loaded = getOrLoad(app, gid);
         LookupResult res = loaded.matcher.resolve(rawText);
         if (res.fullHit) {
             SESSION_DB_HITS.incrementAndGet();
@@ -518,7 +562,7 @@ final class GameDatabase {
         if (ctx == null) return false;
         Context app = ctx.getApplicationContext();
         String gid = normalizeGameId(gameId);
-        if (userFile(app, gid, "imported.json").isFile()) return true;
+        if (userFile(app, gid, "imported.json").isFile() || importedDbFile(app, gid).isFile()) return true;
         JSONObject entry = findManifestEntry(app, gid, gameTitle);
         if (entry != null) return true;
         Map<String, Map<String, String>> menus = loadGameMenus(app);
@@ -529,13 +573,15 @@ final class GameDatabase {
         Context app = ctx.getApplicationContext();
         String gid = normalizeGameId(gameId);
         LoadedGame loaded = getOrLoad(app, gid);
+        long dbCount = LargeDatasetStore.count(importedDbFile(app, gid));
+        int totalImported = (int) Math.min(Integer.MAX_VALUE, (long) loaded.imported.size() + dbCount);
         return new Stats(
                 gid,
                 loaded.gameTitle,
                 loaded.datasetTitle,
                 loaded.bundledCount,
                 loaded.commonCount,
-                loaded.imported.size(),
+                totalImported,
                 loaded.learned.size(),
                 SESSION_DB_HITS.get(),
                 SESSION_PARTIAL_HITS.get(),
@@ -543,12 +589,39 @@ final class GameDatabase {
         );
     }
 
+    static LargeDatasetStore.ImportStats importLargeFromUri(
+            Context ctx,
+            String gameId,
+            Uri uri,
+            boolean overwrite,
+            long totalBytes,
+            LargeDatasetStore.ProgressListener progress
+    ) throws IOException {
+        Context app = ctx.getApplicationContext();
+        String gid = normalizeGameId(gameId);
+        File dbFile = importedDbFile(app, gid);
+        LargeDatasetStore.ImportStats result;
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("Không mở được tệp đã chọn");
+            result = LargeDatasetStore.importStream(dbFile, in, overwrite, totalBytes, progress);
+        }
+        synchronized (GameDatabase.class) {
+            if (overwrite) {
+                File jsonFile = userFile(app, gid, "imported.json");
+                if (jsonFile.exists()) jsonFile.delete();
+            }
+            if (gid.equals(activeKey)) activeGame = null;
+            SettingsPanel.prefs(app).edit().putLong(PREF_UPDATED_AT, System.currentTimeMillis()).apply();
+        }
+        return result;
+    }
+
     static synchronized ParseResult parseFromUri(Context ctx, Uri uri, String displayName) throws IOException {
         Context app = ctx.getApplicationContext();
         String raw;
         try (InputStream in = app.getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IOException("Không mở được tệp đã chọn");
-            raw = readStream(in, MAX_IMPORT_BYTES);
+            raw = readStream(in, MAX_IN_MEMORY_BYTES);
         }
         ParseResult parsed = parseDataset(raw, displayName);
         if (parsed.entries.isEmpty()) {
@@ -561,7 +634,7 @@ final class GameDatabase {
     }
 
     static synchronized boolean hasImported(Context ctx, String gameId) {
-        return !readImported(ctx, gameId).isEmpty();
+        return importedCount(ctx, gameId) > 0;
     }
 
     static synchronized LinkedHashMap<String, String> readImported(Context ctx, String gameId) {
@@ -572,6 +645,7 @@ final class GameDatabase {
     static synchronized int saveImported(Context ctx, String gameId, Map<String, String> entries, boolean overwrite) throws IOException {
         Context app = ctx.getApplicationContext();
         String gid = normalizeGameId(gameId);
+        if (overwrite) LargeDatasetStore.delete(importedDbFile(app, gid));
         LinkedHashMap<String, String> target = overwrite ? new LinkedHashMap<>() : readMapFile(userFile(app, gid, "imported.json"));
         target.putAll(entries);
         writeMapFile(userFile(app, gid, "imported.json"), target);
@@ -714,6 +788,7 @@ final class GameDatabase {
         String gid = normalizeGameId(gameId);
         File f = userFile(app, gid, "imported.json");
         if (f.exists()) f.delete();
+        LargeDatasetStore.delete(importedDbFile(app, gid));
         if (gid.equals(activeKey)) activeGame = null;
         SettingsPanel.prefs(app).edit().putLong(PREF_UPDATED_AT, System.currentTimeMillis()).apply();
     }
@@ -860,7 +935,7 @@ final class GameDatabase {
         LinkedHashMap<String, String> out = new LinkedHashMap<>();
         if (file == null || !file.isFile()) return out;
         try (InputStream in = new FileInputStream(file)) {
-            String raw = readStream(in, MAX_IMPORT_BYTES);
+            String raw = readStream(in, MAX_IN_MEMORY_BYTES);
             JSONObject obj = new JSONObject(raw);
             JSONObject entries = obj.optJSONObject("entries");
             JSONObject src = entries != null ? entries : obj;

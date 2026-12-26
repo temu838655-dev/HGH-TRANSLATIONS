@@ -70,12 +70,21 @@ public final class DatasetImportActivity extends Activity {
         }
         final Uri uri = data.getData();
         final String displayName = resolveName(uri);
+        final long fileSize = resolveSize(uri);
+        if (fileSize > LargeDatasetStore.MAX_IMPORT_BYTES) {
+            showDoneDialog("Tệp vượt quá 100 GB", "HGH Translator hỗ trợ nhập tệp dữ liệu JSON tối đa 100 GB.", null);
+            return;
+        }
+        if (fileSize > LargeDatasetStore.STREAMING_THRESHOLD_BYTES) {
+            startLargeStreamingFlow(uri, displayName, fileSize);
+            return;
+        }
         Toast.makeText(this, "Đang đọc tệp dữ liệu cho «" + gameTitle + "»…", Toast.LENGTH_SHORT).show();
         final Context app = getApplicationContext();
         new Thread(() -> {
             try {
                 GameDatabase.ParseResult parsed = GameDatabase.parseFromUri(app, uri, displayName);
-                int existingCount = GameDatabase.readImported(app, gameId).size();
+                long existingCount = GameDatabase.importedCount(app, gameId);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (existingCount > 0) {
@@ -99,7 +108,87 @@ public final class DatasetImportActivity extends Activity {
         }, "DatasetParse").start();
     }
 
-    private void confirmOverwriteOrMerge(GameDatabase.ParseResult parsed, int existingCount) {
+    private void startLargeStreamingFlow(Uri uri, String displayName, long fileSize) {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            long existingCount = GameDatabase.importedCount(app, gameId);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (existingCount > 0) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Nhập tệp dữ liệu lớn (" + formatBytes(fileSize) + ")")
+                            .setMessage("Game «" + gameTitle + "» hiện đã có " + existingCount
+                                    + " mục dữ liệu.\n\nTệp lớn sẽ được nạp theo luồng trực tiếp vào cơ sở dữ liệu SQLite trên máy (hỗ trợ tối đa 100 GB, không tràn RAM).\n\nBạn muốn gộp thêm hay ghi đè?")
+                            .setPositiveButton("Gộp thêm (khuyên dùng)", (d, w) -> runLargeStreamingImport(uri, displayName, fileSize, false))
+                            .setNeutralButton("Ghi đè toàn bộ", (d, w) -> runLargeStreamingImport(uri, displayName, fileSize, true))
+                            .setNegativeButton("Hủy", (d, w) -> finish())
+                            .setOnCancelListener(d -> finish())
+                            .show();
+                } else {
+                    runLargeStreamingImport(uri, displayName, fileSize, false);
+                }
+            });
+        }, "DatasetLargeCheck").start();
+    }
+
+    private void runLargeStreamingImport(Uri uri, String displayName, long fileSize, boolean overwrite) {
+        final boolean[] cancelled = {false};
+        final android.widget.TextView progressText = new android.widget.TextView(this);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        progressText.setPadding(pad, pad, pad, pad);
+        progressText.setText("Đang nạp luồng dữ liệu «" + displayName + "» (" + formatBytes(fileSize) + ")…\n0 mục đã lưu vào SQLite");
+        final AlertDialog progressDialog = new AlertDialog.Builder(this)
+                .setTitle("Đang nhập dữ liệu lớn")
+                .setView(progressText)
+                .setCancelable(false)
+                .setNegativeButton("Hủy", (d, w) -> cancelled[0] = true)
+                .create();
+        progressDialog.show();
+
+        final Context app = getApplicationContext();
+        final String targetId = gameId;
+        final String targetTitle = gameTitle;
+        new Thread(() -> {
+            try {
+                LargeDatasetStore.ImportStats stats = GameDatabase.importLargeFromUri(
+                        app, targetId, uri, overwrite, fileSize,
+                        new LargeDatasetStore.ProgressListener() {
+                            @Override public void onProgress(long importedEntries, long bytesRead, long totalBytes) {
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    String pct = totalBytes > 0
+                                            ? " (" + Math.min(100, (int) ((bytesRead * 100L) / totalBytes)) + "%)"
+                                            : "";
+                                    progressText.setText("Đang nạp «" + displayName + "»" + pct + "\n"
+                                            + formatBytes(bytesRead) + " / " + formatBytes(totalBytes)
+                                            + "\nĐã lưu: " + String.format(java.util.Locale.US, "%,d", importedEntries) + " câu thoại");
+                                });
+                            }
+                            @Override public boolean isCancelled() {
+                                return cancelled[0];
+                            }
+                        });
+                SettingsPanel.select(app, targetId, targetTitle);
+                final String msg = "Đã nạp thành công " + String.format(java.util.Locale.US, "%,d", stats.importedCount)
+                        + " cặp dịch (" + formatBytes(stats.bytesRead) + ") vào «" + targetTitle + "»."
+                        + "\n• Tổng mục trên máy (SQLite): " + String.format(java.util.Locale.US, "%,d", stats.totalInDb)
+                        + "\n• Tra cứu tức thì offline, 0 token AI, không tràn RAM."
+                        + "\n\nLưu ý: Tệp > 16 MB được lưu cục bộ trên máy (GitHub Cloud chỉ đồng bộ tệp ≤ 16 MB).";
+                runOnUiThread(() -> {
+                    try { progressDialog.dismiss(); } catch (Exception ignored) {}
+                    showDoneDialog("Đã nhập dữ liệu lớn cho " + targetTitle, msg, null);
+                });
+            } catch (Exception e) {
+                final String err = e.getMessage() == null ? "Không nạp được tệp dữ liệu lớn" : e.getMessage();
+                runOnUiThread(() -> {
+                    try { progressDialog.dismiss(); } catch (Exception ignored) {}
+                    showDoneDialog("Không nạp được dataset", err, null);
+                });
+            }
+        }, "DatasetLargeImport").start();
+    }
+
+    private void confirmOverwriteOrMerge(GameDatabase.ParseResult parsed, long existingCount) {
         StringBuilder msg = new StringBuilder();
         msg.append("Game «").append(gameTitle).append("» hiện đã có ")
                 .append(existingCount).append(" mục dữ liệu đã nạp.\n\n")
@@ -204,5 +293,31 @@ public final class DatasetImportActivity extends Activity {
         }
         String last = uri.getLastPathSegment();
         return last == null ? "localization.json" : last;
+    }
+
+    private long resolveSize(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.SIZE);
+                if (idx >= 0 && !c.isNull(idx)) return c.getLong(idx);
+            }
+        } catch (Exception ignored) {
+        }
+        try (android.content.res.AssetFileDescriptor afd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (afd != null && afd.getLength() > 0) return afd.getLength();
+        } catch (Exception ignored) {
+        }
+        return -1L;
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 0) return "đang đọc…";
+        if (bytes >= 1024L * 1024L * 1024L) {
+            return String.format(java.util.Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        }
+        if (bytes >= 1024L * 1024L) {
+            return String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+        }
+        return (bytes / 1024L) + " KB";
     }
 }
