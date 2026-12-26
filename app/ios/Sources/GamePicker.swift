@@ -204,7 +204,7 @@ struct GamePicker: View {
                             .foregroundStyle(.white.opacity(0.70))
                             .lineLimit(2)
                     } else {
-                        Text("Chạm để xem hồ sơ và tự áp giọng đọc")
+                        Text("Chạm để xem nhân vật và tự áp giọng đọc")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.55))
                             .lineLimit(2)
@@ -320,7 +320,7 @@ private struct GameDetail: View {
             .scrollDismissesKeyboard(.immediately)
             .background(LinearGradient(colors:[Color(red:0.16,green:0.125,blue:0.10),Color(red:0.06,green:0.06,blue:0.08)],
                                        startPoint:.topLeading,endPoint:.center))
-            .navigationTitle("Hồ sơ game").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Tùy chỉnh game").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) { Button("Quay lại") { dismiss() } }
             }

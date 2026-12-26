@@ -415,7 +415,7 @@ final class GamePicker {
                 badgeCast.setVisibility(View.VISIBLE);
             }else{
                 String story=game.optString("characters","").trim();
-                preview.setText(story.isEmpty()?"Chạm để xem hồ sơ và tự áp giọng đọc":story);
+                preview.setText(story.isEmpty()?"Chạm để xem nhân vật và tự áp giọng đọc":story);
                 preview.setVisibility(View.VISIBLE);
                 badgeCast.setVisibility(View.GONE);
             }

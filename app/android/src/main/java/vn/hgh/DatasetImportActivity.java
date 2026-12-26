@@ -174,8 +174,8 @@ public final class DatasetImportActivity extends Activity {
                 final String msg = "Đã nạp thành công " + String.format(java.util.Locale.US, "%,d", stats.importedCount)
                         + " cặp dịch (" + formatBytes(stats.bytesRead) + ") vào «" + targetTitle + "»."
                         + "\n• Tổng mục trên máy (SQLite): " + String.format(java.util.Locale.US, "%,d", stats.totalInDb)
-                        + "\n• Tra cứu tức thì offline, 0 token AI, không tràn RAM."
-                        + "\n\nXem trạng thái đồng bộ trong Hồ sơ game.";
+                        + "\n• Tra ngoại tuyến trước khi gọi AI."
+                        + "\n\nXem trạng thái đồng bộ trong Tùy chỉnh game.";
                 runOnUiThread(() -> {
                     try { progressDialog.dismiss(); } catch (Exception ignored) {}
                     showDoneDialog("Đã nhập dữ liệu lớn cho " + targetTitle, msg, null);
@@ -241,7 +241,7 @@ public final class DatasetImportActivity extends Activity {
                     return;
                 }
                 if (!shouldSync) {
-                    final String finalLocal = localSummary + "\n\nBạn có thể dùng ngay (0 token AI). Để đăng gói công khai, cấu hình quyền ghi GitHub trong Hồ sơ game.";
+                    final String finalLocal = localSummary + "\n\nBạn có thể dùng ngay (0 token AI). Để đăng gói công khai, cấu hình quyền ghi GitHub trong Tùy chỉnh game.";
                     runOnUiThread(() -> showDoneDialog("Đã nhập dataset cho " + targetTitle, finalLocal, null));
                     return;
                 }
@@ -259,7 +259,7 @@ public final class DatasetImportActivity extends Activity {
                     final String err = syncErr.getMessage() == null ? "Không đồng bộ được" : syncErr.getMessage();
                     final String msg = localSummary
                             + "\n\n⚠ Dữ liệu đã dùng được ngay trên máy, nhưng chưa đồng bộ lên GitHub: " + err
-                            + "\nBạn có thể bấm «Đồng bộ lên GitHub» lại trong Hồ sơ game khi có mạng.";
+                            + "\nBạn có thể bấm «Đồng bộ lên GitHub» lại trong Tùy chỉnh game khi có mạng.";
                     runOnUiThread(() -> showDoneDialog("Đã lưu trên máy (chờ đồng bộ GitHub)", msg, null));
                 }
             } catch (Exception e) {

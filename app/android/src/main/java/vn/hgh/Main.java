@@ -26,7 +26,6 @@ public class Main extends Activity {
             GOLD=0xffffc680, GOLD_LIGHT=0xffffdfa0, GOLD_DEEP=0xffefa054,
             INK=0xff151008, TEXT=0xfff7f4ee, SUB=0xffb4b2bc, MICRO=0xffd4b882;
     private String host="";
-    private TextView identityChip;
     private TextView translate, narrate, current, engine, voice, subtitles, game;
     private SharedPreferences prefs;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -268,13 +267,7 @@ public class Main extends Activity {
         guide.setContentDescription("Hướng dẫn");
         interact(guide,v->before());
         add(shortcuts,guide,44,44,0,0);
-        identityChip=label("",14,GOLD_LIGHT,true);
-        identityChip.setSingleLine(true);identityChip.setEllipsize(TextUtils.TruncateAt.END);
-        identityChip.setGravity(Gravity.CENTER);identityChip.setContentDescription("Hồ sơ người chơi");
-        identityChip.setBackground(panel(false,true,22));
-        identityChip.setPadding(dp(8),0,dp(8),0);
-        interact(identityChip,v->SettingsPanel.show(this,"player"));
-        add(shortcuts,identityChip,0,44,8,0);
+        shortcuts.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(0,1,1));
         add(shortcuts,gear,44,44,8,0);
         add(page,shortcuts,-1,-2,0,10);
         header.setPadding(0,0,content/4,0);
@@ -320,12 +313,10 @@ public class Main extends Activity {
         add(page,media,-1,-2,0,10);
         game=tile(media,"games","Kho game",false,v->openPlay(true));
         subtitles=tile(media,"captions","Phụ đề",true,v->SettingsPanel.show(this,"captions"));
-        add(page,card("profile","Hồ sơ game","Phong cách dịch và nhân vật",false,
-                v->SettingsPanel.show(this,"profiles")),-1,-2,0,10);
         LinearLayout dock=stack(false);
         dock.setBackground(panel(false,true,25));dock.setPadding(dp(4),dp(3),dp(4),dp(3));
-        String[] destinations={"player","profiles","tv","log"};
-        String[] labels={"Hồ sơ","Game","TV","Nhật ký"};
+        String[] destinations={"profiles","tv","log"};
+        String[] labels={"Game","TV","Nhật ký"};
         for(int j=0;j<labels.length;j++){
             TextView tab=label(labels[j],13,GOLD_LIGHT,true);tab.setGravity(Gravity.CENTER);
             String dest=destinations[j];
@@ -351,7 +342,7 @@ public class Main extends Activity {
         prefs.edit().putBoolean("narration",narration).apply();
         refresh();
     }
-    private TextView nickname,remaining;
+    private TextView remaining;
     private ProgressBar setup;
     private boolean selectedGame(){return !"default".equals(prefs.getString("game","default"));}
     private int machines(){
@@ -367,20 +358,8 @@ public class Main extends Activity {
         add(page,profile,-1,-2,0,16);
         LinearLayout top=stack(false);add(profile,top,-1,-2,0,0);
         LinearLayout identity=stack(true);add(top,identity,0,-2,0,0);
-        nickname=label("",17,TEXT,true);nickname.setLetterSpacing(-0.01f);add(identity,nickname,-1,-2,0,0);
         remaining=label("",12,GOLD_LIGHT,false);add(identity,remaining,-1,-2,0,3);
         interact(remaining,v->before());
-        TextView edit=label("Sửa tên",12,TEXT,true);edit.setGravity(Gravity.CENTER);
-        edit.setBackground(panel(false,false,10));
-        edit.setPadding(dp(12),0,dp(12),0);
-        add(top,edit,-2,34,8,0);
-        interact(edit,v->{
-            EditText input=new EditText(this);input.setSingleLine();input.setText(prefs.getString("nickname",""));
-            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(26)});
-            new AlertDialog.Builder(this).setTitle("Tên người chơi").setView(input)
-                .setNegativeButton("Hủy",null).setPositiveButton("Lưu",(d,w)->
-                prefs.edit().putString("nickname",input.getText().toString().trim()).apply()).show();
-        });
         setup=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         setup.setMax(2);setup.setProgressTintList(ColorStateList.valueOf(GOLD_LIGHT));
         setup.setProgressBackgroundTintList(ColorStateList.valueOf(0x28ffffff));
@@ -439,14 +418,6 @@ public class Main extends Activity {
         if(w!=null)w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(560)),-2);
     }
     private void refresh(){
-        if(identityChip!=null){
-            identityChip.setText(PlayerPoints.name(this)+"   ·   "+PlayerPoints.points(this)+" đ");
-            identityChip.setTextColor(PlayerPoints.color(this));
-        }
-        if(nickname!=null){
-            String name=prefs.getString("nickname","");
-            nickname.setText(name.isEmpty()?"Đặt tên của bạn":name);
-        }
         int done=(machines()>0?1:0)+(selectedGame()?1:0);
         if(setup!=null)setup.setProgress(done);
         if(remaining!=null)remaining.setText(done==2?"Xem thiết lập trước khi chơi  ›":"Còn "+(2-done)+" bước trước khi chơi  ›");

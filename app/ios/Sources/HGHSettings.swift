@@ -95,7 +95,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     case hub = "Cài đặt", translation = "Cách dịch", voice = "Giọng đọc"
     case recognition = "Nhận diện/OCR"
-    case captions = "Phụ đề", profiles = "Hồ sơ game", catalog = "Kho game", tv = "Phụ đề trên TV"
+    case captions = "Phụ đề", profiles = "Tùy chỉnh game", catalog = "Kho game", tv = "Phụ đề trên TV"
 }
 
 @MainActor struct HGHSettings: View {
@@ -319,7 +319,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 provider("gemini","Google Gemini","Dịch theo ngữ cảnh","sparkles",.purple)
                 provider("openai","OpenAI","Hội thoại PlayStation","character.bubble.fill",.mint)
                 provider("groq","Groq","Ưu tiên tốc độ","bolt.fill",.orange)
-                Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
+                Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và ngữ cảnh game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
             }
             if engine == "groq" {
                 PersonalGeminiSettings(configured:$live.groqKey, groq:true)
@@ -396,12 +396,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
     private var profiles: some View {
         Group {
-            Section("Hồ sơ") {
-                Picker("Hồ sơ đang dùng",selection:$live.game) {
+            Section("Chọn game") {
+                Picker("Game đang chọn",selection:$live.game) {
                     ForEach(saved,id:\.self) { id in Text(GameProfiles.title(id)).tag(id) }
                 }
-                Button("Thêm hồ sơ") { newName = ""; adding = true }
-                    .alert("Thêm hồ sơ",isPresented:$adding) {
+                Button("Thêm game riêng") { newName = ""; adding = true }
+                    .alert("Thêm game riêng",isPresented:$adding) {
                         TextField("Tên game",text:$newName)
                         Button("Hủy",role:.cancel) {}
                         Button("Thêm") {
@@ -418,7 +418,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                         .frame(maxWidth:.infinity,minHeight:42).background(.white,in:Capsule())
                 }
                 if live.game != "default" {
-                    Button("Xóa hồ sơ này",role:.destructive) {
+                    Button("Xóa tùy chỉnh game",role:.destructive) {
                         let id = live.game
                         let d = UserDefaults.standard
                         d.set(saved.filter { $0 != id && $0 != "default" },forKey:"hgh.profiles")

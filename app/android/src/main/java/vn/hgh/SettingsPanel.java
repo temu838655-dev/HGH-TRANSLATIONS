@@ -62,12 +62,11 @@ final class SettingsPanel {
         switch(page){
             case "voice":name="Giọng đọc";break;
             case "engine":name="Cách dịch";break;
-            case "profiles":name="Hồ sơ game";break;
+            case "profiles":name="Tùy chỉnh game";break;
             case "ocr":name="Nhận diện/OCR";break;
             case "captions":name="Phụ đề";break;
             case "tv":name="Phụ đề trên TV";break;
             case "cast":name="Giọng theo nhân vật";break;
-            case "player":name="Người chơi";break;
             case "log":name="Nhật ký lỗi";break;
             default:name="Cài đặt";
         }
@@ -87,7 +86,6 @@ final class SettingsPanel {
         done.setBackground(surface(0xff3a3839,22));
         done.setOnClickListener(v->sheet.dismiss());header.addView(done);
         switch(page){
-            case "player":player();break;
             case "log":logPage();break;
             case "voice":voice();break;
             case "engine":engine();break;
@@ -102,7 +100,7 @@ final class SettingsPanel {
                 setting("Giọng đọc","voice",R.drawable.gem_voice);
                 setting("Phụ đề","captions",R.drawable.gem_captions);
                 card("GAME & MÀN HÌNH");
-                setting("Hồ sơ game","profiles",R.drawable.gem_games);
+                setting("Tùy chỉnh game","profiles",R.drawable.gem_games);
                 setting("Phụ đề trên TV","tv",R.drawable.gem_tv);
                 setting("Nhận diện chữ (OCR)","ocr",R.drawable.scan_text);
                 card("ỨNG DỤNG");
@@ -216,37 +214,6 @@ final class SettingsPanel {
         help(IssueLog.store(owner).getString("items","Chưa ghi nhận lỗi."));
         action("Xóa nhật ký",()->{IssueLog.store(owner).edit().clear().apply();sheet.dismiss();});
     }
-    private void player(){
-        Runnable reload=()->{sheet.dismiss();show(owner,"player");};
-        card("HỒ SƠ TRÊN MÁY");
-        String name=PlayerPoints.name(owner);
-        group.addView(label(name+"   ·   "+PlayerPoints.points(owner)+" điểm",20,PlayerPoints.color(owner)));
-        action("Chọn hoặc thêm người chơi",()->{
-            EditText field=new EditText(owner);field.setSingleLine();field.setHint("Tên người chơi");
-            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(26)});
-            new AlertDialog.Builder(owner).setTitle("Nhập tên hồ sơ").setView(field)
-                .setNegativeButton("Hủy",null).setPositiveButton("Chọn",(d,w)->{
-                    String n=field.getText().toString().trim();
-                    if(!n.isEmpty()){p.edit().putString("nickname",n).apply();reload.run();}
-                }).show();
-        });
-        action("Đổi màu tên",()->new AlertDialog.Builder(owner).setItems(new String[]{"Vàng","Xanh biển","Hồng","Xanh lá"},(d,j)->{
-            PlayerPoints.store(owner).edit().putInt("color:"+name,new int[]{0xffffdb95,0xff83d9ff,0xffffa4ca,0xff8afabe}[j]).apply();
-            p.edit().putInt("playerTint",j).apply();reload.run();
-        }).show());
-        card("NHIỆM VỤ HÔM NAY");
-        if(PlayerPoints.done(owner,"check"))help("✓ Đã điểm danh   +5");
-        else action("Điểm danh   +5",()->{PlayerPoints.award(owner,"check");p.edit().putInt("shownPoints",PlayerPoints.points(owner)).apply();reload.run();});
-        help((PlayerPoints.done(owner,"play")?"✓ ":"○ ")+"Bắt đầu chơi   +10");
-        help(PlayerPoints.count(owner)+"/10 câu phụ đề   +15");
-        card("BẢNG XẾP HẠNG TRÊN MÁY");
-        int rank=0;
-        for(String n:PlayerPoints.ranks(owner)){
-            TextView row=label((++rank)+"   "+n+"   ·   "+PlayerPoints.store(owner).getInt("score:"+n,0)+" đ",16,PlayerPoints.store(owner).getInt("color:"+n,GOLD));
-            row.setMinHeight(dp(46));row.setOnClickListener(v->{p.edit().putString("nickname",n).apply();reload.run();});group.addView(row);
-        }
-        if(rank==0)help("Điểm danh hoặc chơi game để ghi điểm.");
-    }
     private void engine(){
         int initialChoice=p.getBoolean("groq",false)?3:p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0;
         String[] names={"Dịch trên máy","Google Gemini","OpenAI","Groq"};
@@ -322,7 +289,7 @@ final class SettingsPanel {
             end[n]=stack.getChildCount();
         }
         select.set(initialChoice);
-        card("HỒ SƠ GAME");
+        card("TÙY CHỈNH GAME");
 
         link("Phong cách dịch theo game","profiles");
     }
@@ -959,10 +926,10 @@ final class SettingsPanel {
     private void profiles(){
         String id=p.getString("game","default");
         String activeTitle=p.getString("gameTitle","Mặc định");
-        card("HỒ SƠ ĐANG DÙNG");
-        group.addView(label(activeTitle,18,WHITE));action("Thêm hồ sơ",()->{
+        card("GAME ĐANG CHỌN");
+        group.addView(label(activeTitle,18,WHITE));action("Thêm game riêng",()->{
             EditText name=new EditText(owner);name.setHint("Tên game");
-            new AlertDialog.Builder(owner).setTitle("Thêm hồ sơ").setView(name).setNegativeButton("Hủy",null)
+            new AlertDialog.Builder(owner).setTitle("Thêm game riêng").setView(name).setNegativeButton("Hủy",null)
                 .setPositiveButton("Thêm",(d,w)->{
                     String title=name.getText().toString().trim();
                     if(title.isEmpty()){toast("Cần nhập tên game");return;}
@@ -1094,13 +1061,13 @@ final class SettingsPanel {
         help("Phong cách và prompt áp dụng khi dịch trực tuyến. Không nhập thông tin bí mật.");
         action("Chọn trong Kho game   ›",()->{sheet.dismiss();if(owner instanceof Play&&((Play)owner).currentPicker!=null)((Play)owner).chooseLiveGame();else owner.startActivity(new Intent(owner,Play.class).putExtra("catalog",true));});
         link("Giọng theo nhân vật","cast");
-        if(!id.equals("default"))action("Xóa hồ sơ này",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của hồ sơ này?").setNegativeButton("Hủy",null)
+        if(!id.equals("default"))action("Xóa tùy chỉnh game",()->new AlertDialog.Builder(owner).setMessage("Xóa tùy chỉnh dịch và giọng đọc của game này?").setNegativeButton("Hủy",null)
             .setPositiveButton("Xóa",(d,w)->{
                 Set<String> known=new HashSet<>(p.getStringSet("known",Collections.emptySet()));known.remove(id);
                 p.edit().remove("localVoices."+id).remove("cast."+id).remove("prompt."+id).remove("style."+id).remove("title."+id).putStringSet("known",known).apply();
                 select(owner,"default","Mặc định");sheet.dismiss();
             }).show());
-        card("ĐỔI HỒ SƠ");
+        card("ĐỔI GAME");
         action("Mặc định",()->{select(owner,"default","Mặc định");sheet.dismiss();});
         for(String key:new TreeSet<>(p.getStringSet("known",Collections.emptySet()))){
             String title=p.getString("title."+key,key);action(title,()->{select(owner,key,title);sheet.dismiss();});

@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Reusable game-scoped dataset management view used by both GamePicker (Kho game) and HGHSettings (Hồ sơ game).
+/// Reusable game-scoped dataset management view used by both GamePicker (Kho game) and HGHSettings (Tùy chỉnh game).
 /// Enforces selecting a specific game first, confirms Merge vs Overwrite before replacing existing data,
 /// saves locally for immediate offline use, and optionally creates a safe branch + Pull Request on GitHub.
 @MainActor struct GameDatasetSection: View {
@@ -231,7 +231,7 @@ import UniformTypeIdentifiers
                 return
             }
             guard GitHubDatasetSync.isAutoSyncEnabled && GitHubDatasetSync.isConfigured else {
-                statusMessage = msg + " Đã sẵn sàng dùng ngay (0 token AI). Bật Đồng bộ GitHub trong Hồ sơ game nếu muốn tự tạo nhánh & PR."
+                statusMessage = msg + " Đã sẵn sàng dùng ngay (0 token AI)."
                 return
             }
             statusMessage = msg + " Đang tạo nhánh & Pull Request lên GitHub…"
