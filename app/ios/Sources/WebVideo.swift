@@ -57,45 +57,92 @@ struct WebVideoView: View {
     @State private var target: URL?
     @State private var warning = ""
     @State private var sourceLang = "en"
+    private let honey = Color(red:1,green:0.83,blue:0.55)
+
+    private func openVideo() {
+        guard let url = URL(string:address.trimmingCharacters(in:.whitespacesAndNewlines)),
+              url.scheme=="https",url.host != nil,url.user == nil else {
+            warning = "Hãy nhập địa chỉ HTTPS."; return
+        }
+        live.stop()
+        live.refreshDisplay()
+        live.source = sourceLang
+        live.speak = UserDefaults.standard.object(forKey: "hgh.speak") as? Bool ?? true
+        if live.sendText && !(live.useGroq ? live.groqKey : live.useOpenAI ? live.openAIKey : live.personalKey) && !(live.personalKey || live.openAIKey || live.groqKey) {
+            warning = "Nhập khóa " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Gemini") + " trong Cách dịch hoặc chọn Dịch máy."; return
+        }
+        warning = ""
+        target = url
+    }
+
+    private var addressBar: some View {
+        HStack(spacing:8) {
+            HStack {
+                Image(systemName:"link").foregroundStyle(honey)
+                TextField("Địa chỉ video HTTPS",text:$address)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.go).onSubmit { openVideo() }
+            }.padding(.horizontal,12).frame(height:48).modifier(DarkMetal(radius:18,lit:false))
+            Button(action:openVideo) {
+                Label("Mở",systemImage:"play.fill").font(.headline)
+                    .padding(.horizontal,16).frame(height:48).foregroundStyle(.black)
+                    .background(LinearGradient(colors:[honey,.orange],startPoint:.leading,endPoint:.trailing),in:Capsule())
+            }
+        }
+    }
+
+    private var setup: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:18) {
+                HStack(spacing:14) {
+                    Image("gem_video").resizable().scaledToFit().frame(width:62,height:62)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("Dịch video trên web").font(.title2.bold())
+                        Text("Phụ đề tiếng Việt").font(.subheadline).foregroundStyle(honey)
+                    }
+                }
+                addressBar
+                VStack(alignment:.leading,spacing:14) {
+                    Label("Ngôn ngữ video",systemImage:"globe").font(.headline)
+                    languages
+                    Divider()
+                    Label("Bộ dịch",systemImage:"character.bubble").font(.headline)
+                    Text(live.sendText ? "Phụ đề gửi trực tiếp đến " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Google Gemini") : "Dịch máy · cần iOS 18 và gói ngôn ngữ tương thích.")
+                        .foregroundStyle(honey)
+                }.padding().modifier(DarkMetal(radius:22,lit:true))
+                Label("Bật phụ đề CC trong trình phát HTML5. Video có chữ gắn vào hình hoặc trình phát nhúng khác trang có thể không đọc được.",systemImage:"captions.bubble")
+                    .font(.callout).foregroundStyle(.secondary)
+                if !warning.isEmpty { Text(warning).foregroundStyle(honey) }
+            }.padding(16)
+        }.scrollDismissesKeyboard(.immediately)
+    }
+
+    private var languages: some View {
+        Picker("Ngôn ngữ nguồn", selection:$sourceLang) {
+            Text("Anh").tag("en")
+            Text("Nhật").tag("ja")
+            Text("Trung").tag("zh-Hans")
+            Text("Hàn").tag("ko")
+        }.pickerStyle(.segmented).onChange(of:sourceLang) { live.source = $0 }
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(alignment:.leading,spacing:12) {
-                HStack {
-                    TextField("https://…",text:$address).textFieldStyle(.roundedBorder)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Mở") {
-                        guard let url = URL(string:address.trimmingCharacters(in:.whitespacesAndNewlines)),
-                              url.scheme=="https",url.host != nil,url.user == nil else {
-                            warning = "Hãy nhập địa chỉ HTTPS."; return
-                        }
-                        live.stop()
-                        live.refreshDisplay()
-                        live.source = sourceLang
-                        live.speak = UserDefaults.standard.object(forKey: "hgh.speak") as? Bool ?? true
-                        if live.sendText && !(live.useGroq ? live.groqKey : live.useOpenAI ? live.openAIKey : live.personalKey) && !(live.personalKey || live.openAIKey || live.groqKey) {
-                            warning = "Nhập khóa " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Gemini") + " trong Cách dịch hoặc chọn Dịch máy."; return
-                        }
-                        warning = ""
-                        target = url
-                    }.buttonStyle(.borderedProminent)
-                }
-                Picker("Ngôn ngữ nguồn", selection: $sourceLang) {
-                    Text("Anh").tag("en")
-                    Text("Nhật").tag("ja")
-                    Text("Trung").tag("zh-Hans")
-                    Text("Hàn").tag("ko")
-                }.pickerStyle(.segmented).onChange(of: sourceLang) { next in
-                    live.source = next
-                }
-                Text(live.sendText ? "Phụ đề gửi trực tiếp đến " + (live.useGroq ? "Groq" : live.useOpenAI ? "OpenAI" : "Google Gemini") + " (tự nhận diện đa ngôn ngữ)." : "Dịch máy · cần iOS 18 và gói ngôn ngữ đã chọn → Việt.")
-                Text("Bật phụ đề của video HTML5. Không đọc được chữ dính trong ảnh hoặc trình phát nhúng khác trang.").font(.footnote)
-                if !warning.isEmpty { Text(warning).foregroundStyle(.orange) }
+            Group {
                 if let target {
-                    VideoPage(url:target,live:live).id(target)
-                    LiveOutput(live:live).frame(height:112)
-                } else { Spacer() }
-            }.padding().navigationTitle("Dịch video trên web").navigationBarTitleDisplayMode(.inline)
-             .toolbar { Button("Xong") { dismiss() } }
-        }.preferredColorScheme(.dark).tint(.orange).onDisappear { live.stop() }
+                    VStack(spacing:10) {
+                        addressBar
+                        languages
+                        if !warning.isEmpty { Text(warning).foregroundStyle(honey) }
+                        VideoPage(url:target,live:live).id(target).clipShape(RoundedRectangle(cornerRadius:16))
+                        LiveOutput(live:live).frame(height:110).modifier(DarkMetal(radius:18,lit:true))
+                    }.padding(.horizontal,12)
+                } else { setup }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                .background(ConsoleBackdrop())
+                .navigationTitle(target == nil ? "" : "Dịch video trên web")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Xong") { dismiss() } }
+        }.preferredColorScheme(.dark).tint(honey).onDisappear { live.stop() }
     }
 }

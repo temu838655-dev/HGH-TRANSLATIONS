@@ -38,6 +38,18 @@ public class SmokeTest {
         org.junit.Assert.assertEquals("Test 10000",LargeDatasetStore.lookupNormalized(db,TextDedupe.normalize("Line 10000")));
     } finally {LargeDatasetStore.delete(db);source.delete();}
  }
+ @Test public void pairingWelcomePresentation() throws Exception {
+    start.getScenario().onActivity(home->new PairWelcome(home,()->{}));
+    onView(withText("Chào mừng bạn đã kết nối thành công")).check(matches(isDisplayed()));
+    captureScreen("HGH-welcome.png");
+ }
+ @Test public void webTranslationControls() throws Exception {
+    onView(withText("Dịch video trên web")).perform(scrollTo(),click());
+    onView(withContentDescription("Thanh địa chỉ")).check(matches(isDisplayed()));
+    onView(withContentDescription("Bắt đầu dịch")).check(matches(isDisplayed()));
+    captureScreen("HGH-web.png");
+    onView(withContentDescription("Đóng")).perform(click());
+ }
  @Test public void switchVoiceEngines(){
     onView(withText("Giọng đọc")).perform(scrollTo(),click());
     for(String engine:new String[]{"Giọng cơ bản","Giọng AI","Giọng máy","Giọng cơ bản"}){

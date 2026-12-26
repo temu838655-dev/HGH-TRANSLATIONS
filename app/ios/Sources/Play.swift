@@ -304,6 +304,7 @@ struct PlayView: View {
     @State private var fps = { let value = UserDefaults.standard.integer(forKey:"hgh.connect.fps"); return value == 0 ? 30 : value }()
     @State private var showPad = true
     @State private var landscape = false
+    @State private var welcomed = false
     @AppStorage("hgh.connect.padAlpha") private var padAlpha = 55.0
     @State private var bitrate = { let mbps = UserDefaults.standard.integer(forKey:"hgh.connect.bitrate"); return mbps > 0 ? String(mbps * 1000) : "" }()
     private static func savedRoute(_ key: String) -> String {
@@ -879,6 +880,8 @@ struct PlayView: View {
                 preparation
             }
         }.preferredColorScheme(.dark).tint(amber)
+        .onChange(of:player.pairedAddress) { address in if address != nil { welcomed = true } }
+        .overlay { if welcomed { PairWelcome { welcomed = false } } }
         .onAppear {
             if translateNow && !autoStart { player.message = "Chọn và ghép PlayStation trước khi dịch." }
             guard autoStart, !startedTranslation else { return }

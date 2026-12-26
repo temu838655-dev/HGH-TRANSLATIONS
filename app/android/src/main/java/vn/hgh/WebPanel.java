@@ -25,7 +25,7 @@ final class WebPanel extends LinearLayout {
     }
 
     static final int VOICE=0,CAPTION=1,OCR=2;
-    static final int PANEL=0xff1f2330,CHIP=0xff32384c,ACCENT=0xffffd166,INK=0xff1c1200,MUTED=0xffd6dae8,ERROR=0xffff8a80;
+    static final int PANEL=0xff211e26,CHIP=0xb914131b,ACCENT=0xffffd795,INK=0xff1c1200,MUTED=0xffd6dae8,ERROR=0xffff8a80;
 
     private final SharedPreferences prefs;
     private final TextView status,start,retry,region,lang,percent;
@@ -38,21 +38,18 @@ final class WebPanel extends LinearLayout {
         density=context.getResources().getDisplayMetrics().density;
         prefs=SettingsPanel.prefs(context);
         setOrientation(VERTICAL);
-        GradientDrawable panelBg=new GradientDrawable();
-        panelBg.setColor(PANEL);
-        panelBg.setStroke(dp(1),0x55e8c87a);
-        setBackground(panelBg);
+        setBackground(GlassPanel.pane(dp(20),false));
         setPadding(dp(10),dp(8),dp(10),dp(10));
 
         LinearLayout top=new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
         status=new TextView(context);
-        status.setTextSize(12.5f);status.setTextColor(MUTED);status.setMaxLines(2);
+        status.setTextSize(14);status.setTextColor(MUTED);status.setMaxLines(2);
         status.setMinHeight(dp(20));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         top.addView(status,new LayoutParams(0,-2,1));
         lang=chip(context,"Tự động");
-        lang.setTextSize(12);
+        lang.setTextSize(14);
         lang.setContentDescription("Chọn ngôn ngữ nguồn");
         lang.setOnClickListener(v->listener.pickLanguage());
         LayoutParams langLp=new LayoutParams(-2,dp(44));
@@ -76,6 +73,8 @@ final class WebPanel extends LinearLayout {
         first.setGravity(Gravity.CENTER_VERTICAL);
         start=chip(context,"");
         start.setTextSize(14);
+        start.setPadding(dp(3),0,dp(3),0);
+        start.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,TypedValue.COMPLEX_UNIT_SP);
         start.setOnClickListener(v->listener.toggle());
         first.addView(start,new LayoutParams(0,dp(48),2));
         modes=new Segment(context,new String[]{"Thuyết minh","Phụ đề","OCR"},listener::mode);
@@ -150,7 +149,7 @@ final class WebPanel extends LinearLayout {
         start.setText(on?"■  Dừng":"▶  Bắt đầu");
         start.setContentDescription(on?"Dừng dịch":"Bắt đầu dịch");
         start.setTextColor(INK);
-        start.setBackground(round(on?ERROR:ACCENT,12));
+        start.setBackground(on?round(ERROR,18):goldButton());
     }
 
     /** One line of state. An error also offers the retry button. */
@@ -158,6 +157,13 @@ final class WebPanel extends LinearLayout {
         status.setText(message);
         status.setTextColor(error?ERROR:MUTED);
         retry.setVisibility(error?VISIBLE:GONE);
+    }
+
+    static GradientDrawable goldButton(){
+        GradientDrawable gold=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xffffeca6,0xffffcc83,0xfff6a150});
+        gold.setCornerRadius(200);
+        return gold;
     }
 
     private static GradientDrawable round(int color,float radiusDp){
@@ -180,7 +186,7 @@ final class WebPanel extends LinearLayout {
         view.setMinHeight(Math.round(44*density));
         view.setMinWidth(Math.round(44*density));
         view.setPadding(Math.round(12*density),0,Math.round(12*density),0);
-        view.setBackground(round(CHIP,12));
+        view.setBackground(GlassPanel.pane(Math.round(18*density),false));
         view.setClickable(true);
         view.setFocusable(true);
         press(view);
@@ -211,7 +217,7 @@ final class WebPanel extends LinearLayout {
             super(context);
             float density=context.getResources().getDisplayMetrics().density;
             setOrientation(HORIZONTAL);
-            setBackground(round(CHIP,14));
+            setBackground(round(CHIP,22));
             int pad=Math.round(2*density);
             setPadding(pad,pad,pad,pad);
             cells=new TextView[labels.length];
@@ -236,7 +242,7 @@ final class WebPanel extends LinearLayout {
             selected=index;
             for(int i=0;i<cells.length;i++){
                 boolean on=i==index;
-                cells[i].setBackground(on?round(ACCENT,12):null);
+                cells[i].setBackground(on?goldButton():null);
                 cells[i].setTextColor(on?INK:0xffffffff);
                 cells[i].setSelected(on);
             }

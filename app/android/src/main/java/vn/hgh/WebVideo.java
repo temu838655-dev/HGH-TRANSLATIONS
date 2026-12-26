@@ -81,19 +81,29 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
 
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff0d0e12);
+        root.setBackground(GlassPanel.backdrop(this));
         Play.safeArea(root);
         setContentView(root);
 
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(WebPanel.PANEL);
+        LinearLayout heading=new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(12),dp(6),dp(10),0);
+        heading.addView(GlassPanel.icon(this,R.drawable.gem_video,dp(38)));
+        TextView title=new TextView(this);
+        title.setText("Dịch video trên web");
+        title.setTextColor(0xfffff8ec);title.setTextSize(20);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(8),0,dp(4),0);
+        heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         bar.setPadding(dp(6),dp(4),dp(6),dp(4));
         TextView close=WebPanel.chip(this,"×");
         close.setTextSize(20);
         close.setContentDescription("Đóng");
         close.setOnClickListener(v->finish());
-        bar.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        heading.addView(close,new LinearLayout.LayoutParams(dp(44),dp(44)));
         url=new EditText(this);
         url.setSingleLine(true);
         url.setHint("Nhập địa chỉ https://…");
@@ -106,7 +116,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         url.setImeOptions(EditorInfo.IME_ACTION_GO);
         url.setMinHeight(dp(44));
         url.setPadding(dp(12),0,dp(12),0);
-        url.setBackgroundColor(WebPanel.CHIP);
+        url.setBackground(GlassPanel.pane(dp(20),false));
         url.setContentDescription("Thanh địa chỉ");
         url.setOnEditorActionListener((v,action,event)->{
             boolean enter=event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_DOWN;
@@ -117,22 +127,25 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         field.leftMargin=dp(6);field.rightMargin=dp(6);
         bar.addView(url,field);
         TextView open=WebPanel.chip(this,"Mở");
+        open.setText("Mở  ›");
+        open.setTextColor(WebPanel.INK);open.setTextSize(16);
+        open.setBackground(WebPanel.goldButton());
         open.setOnClickListener(v->go());
         bar.addView(open,new LinearLayout.LayoutParams(-2,dp(44)));
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
 
         stage=new FrameLayout(this);
-        root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout.LayoutParams webSize=new LinearLayout.LayoutParams(-1,0,1);
+        webSize.setMargins(dp(8),dp(4),dp(8),dp(2));
+        stage.setBackground(GlassPanel.pane(dp(18),false));
+        stage.setClipToOutline(true);
+        root.addView(stage,webSize);
         site=new WebView(this);
         setup(site);
         stage.addView(site,new FrameLayout.LayoutParams(-1,-1));
 
         FrameLayout captionFrame=new FrameLayout(this);
-        android.graphics.drawable.GradientDrawable capBg=new android.graphics.drawable.GradientDrawable();
-        capBg.setColor(0xff232838);
-        capBg.setCornerRadius(dp(14));
-        capBg.setStroke(dp(1),0xaadcb866);
-        captionFrame.setBackground(capBg);
+        captionFrame.setBackground(GlassPanel.pane(dp(18),true));
         captions=new CaptionView(this);
         captions.setFramed(true);
         captions.setMaxLines(4);
@@ -148,7 +161,9 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
         fit();
 
         panel=new WebPanel(this,this);
-        root.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams controls=new LinearLayout.LayoutParams(-1,-2);
+        controls.setMargins(dp(8),0,dp(8),dp(6));
+        root.addView(panel,controls);
         panel.setMode(mode);
         panel.setEngine(ai);
         panel.setLanguage(lang);
@@ -213,7 +228,7 @@ public final class WebVideo extends Activity implements WebPanel.Listener {
     /** The caption strip grows with the chosen text size so long Vietnamese lines stay readable. */
     private void fit(){
         int size=Math.max(70,Math.min(160,prefs.getInt("size",100)));
-        int height=Math.max(dp(84),Math.min(dp(150),dp(104)*size/100));
+        int height=Math.max(dp(62),Math.min(dp(126),dp(80)*size/100));
         android.view.View box=(android.view.View)captions.getParent();
         ViewGroup.LayoutParams params=(box!=null?box:captions).getLayoutParams();
         if(params!=null&&params.height!=height){

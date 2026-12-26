@@ -81,7 +81,7 @@ jobs:
       - if: always() && env.SIM_ID != ''
         name: Collect game catalog previews
         run: |
-          for name in library.png catalog.png settings.png engine.png; do
+          for name in library.png catalog.png settings.png engine.png web.png; do
             find "$HOME/Library/Developer/CoreSimulator/Devices/$SIM_ID/data/Containers/Data/Application" -path "*/Documents/$name" -exec cp {} "$name" \;
           done
       - uses: actions/upload-artifact@v4
@@ -93,3 +93,4 @@ jobs:
             app/ios/catalog.png
             app/ios/settings.png
             app/ios/engine.png
+            app/ios/web.png

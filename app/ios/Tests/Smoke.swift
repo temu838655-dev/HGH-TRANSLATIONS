@@ -9,6 +9,19 @@ final class Smoke: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: matches, object: app)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
     }
+    func testWebTranslationControls() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let web = app.buttons["Dịch video trên web"]
+        XCTAssertTrue(web.waitForExistence(timeout:20))
+        if !web.isHittable { app.swipeUp() }
+        web.tap()
+        XCTAssertTrue(app.textFields["Địa chỉ video HTTPS"].waitForExistence(timeout:10))
+        try capture("web.png")
+        app.buttons["Mở"].tap()
+        XCTAssertTrue(app.staticTexts["Hãy nhập địa chỉ HTTPS."].waitForExistence(timeout:6))
+    }
+
     func testVoiceSources() {
         let app = XCUIApplication()
         app.launch()

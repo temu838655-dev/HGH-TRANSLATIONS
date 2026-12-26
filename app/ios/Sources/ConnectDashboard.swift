@@ -133,6 +133,8 @@ struct ConnectDashboard: View {
         }.buttonStyle(.plain)
     }
     @StateObject private var registration = PSPlayer()
+    @State private var welcomed = false
+    @State private var pendingWelcome = false
     @State private var step = 1
     @State private var manual = false
     @State private var account = ""
@@ -261,7 +263,7 @@ struct ConnectDashboard: View {
             .onAppear { step = 1; manual = !ip.isEmpty; scan() }
             .onDisappear { account = ""; pin = "" }
             .onReceive(registration.$pairedAddress.dropFirst()) { address in
-                if let address = address { ip = address; refresh(); panel = nil }
+                if let address = address { ip = address; refresh(); pendingWelcome = true; panel = nil }
             }
     }
     private var phoneSheet: some View {
@@ -515,7 +517,9 @@ struct ConnectDashboard: View {
         }
         .preferredColorScheme(.dark).tint(gold)
         .onAppear { refresh(); scan() }
+        .overlay { if welcomed { PairWelcome { welcomed = false } } }
         .sheet(item:$panel, onDismiss:{
+            if pendingWelcome { pendingWelcome = false; welcomed = true }
             if startAfterSheet {
                 startAfterSheet = false
                 if connectedRecord {

@@ -144,6 +144,8 @@ jobs:
             adb pull /sdcard/Pictures/HGH-tests/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-settings.png app/android/build/reports/androidTests/HGH-settings.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-engine.png app/android/build/reports/androidTests/HGH-engine.png
+            adb pull /sdcard/Pictures/HGH-tests/HGH-welcome.png app/android/build/reports/androidTests/HGH-welcome.png
+            adb pull /sdcard/Pictures/HGH-tests/HGH-web.png app/android/build/reports/androidTests/HGH-web.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-lg.png app/android/build/reports/androidTests/HGH-lg.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png
       - name: Clean up signing keystore

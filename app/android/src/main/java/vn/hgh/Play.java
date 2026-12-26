@@ -863,11 +863,15 @@ public class Play extends Activity {
                     if(ticket==generation.get()){
                         storage(name,registered);
                         SettingsPanel.prefs(this).edit().putString("connect.host",ip).apply();
-                        if(wizardPage==3)runOnUiThread(()->{
-                            if(ticket==generation.get()){Toast.makeText(this,"Đã ghép máy",Toast.LENGTH_SHORT).show();finish();}
+                        runOnUiThread(()->{
+                            if(ticket!=generation.get()||isFinishing()||isDestroyed())return;
+                            boolean leave=wizardPage==3;
+                            stopPlay();
+                            status.setText("Đã ghép. Chọn chất lượng và bắt đầu.");
+                            welcome=new PairWelcome(this,()->{if(leave)finish();});
                         });
                     }
-                    Arrays.fill(registered,(byte)0);finishPlay(ticket,"Đã ghép. Chọn chất lượng và bắt đầu.");return;
+                    Arrays.fill(registered,(byte)0);return;
                 }
                 byte[] data=storage(name,null);
                 if(data==null){finishPlay(ticket,"Hãy ghép console trước");return;}
@@ -1918,6 +1922,7 @@ public class Play extends Activity {
             });
         }
     }
+    private PairWelcome welcome;
     void finishPlay(int id,String text){runOnUiThread(()->{if(id==generation.get()){stopPlay();status.setText(text);}});}
     void stopPlay(){
         hasPicture=false;
@@ -2002,6 +2007,6 @@ public class Play extends Activity {
         }
     }
     public void onBackPressed(){if(blackout!=null)toggleBlackout();else if(translationBar!=null&&editor==null)finish();else if(wizardPage>1&&pairButton.isEnabled()){pin.setText("");wizard(wizardPage-1);}else if(editor!=null)editor.cancel();else if(playing){stopPlay();if(cleanLaunch)finish();}else super.onBackPressed();}
-    protected void onStop(){super.onStop();if(android.os.Build.VERSION.SDK_INT<android.os.Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
+    protected void onStop(){super.onStop();if(welcome!=null){welcome.close();welcome=null;}if(android.os.Build.VERSION.SDK_INT<android.os.Build.VERSION_CODES.N||!isInPictureInPictureMode())stopPlay();}
     protected void onDestroy(){stopPlay();SettingsPanel.prefs(this).unregisterOnSharedPreferenceChangeListener(livePreferences);generation.incrementAndGet();worker.shutdown();super.onDestroy();}
 }
