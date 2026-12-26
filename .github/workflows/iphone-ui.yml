@@ -1,0 +1,85 @@
+name: iPhone UI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          bash native-core/fixture.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-h264
+          path: sample.h264
+  ios:
+    needs: [fixture]
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Gemini key failover, GameDictionary and OcrRegion without network access
+        run: swiftc -swift-version 5 Sources/GeminiRotation.swift Sources/OpenAIResponse.swift Sources/TVDiscovery.swift Sources/GameDictionary.swift Sources/OcrRegion.swift Checks/main.swift -o /tmp/hgh-rotation && /tmp/hgh-rotation
+      - run: brew install xcodegen
+      - working-directory: ${{ github.workspace }}
+        run: |
+          mkdir -p app/mobile-assets
+          cp app/tv-web/index.html app/mobile-assets/tv-pair.html
+      - uses: actions/download-artifact@v4
+        with:
+          name: sample-h264
+          path: app/ios/Sources
+      - uses: actions/cache@v4
+        id: applecore
+        with:
+          key: ps-ios-arm64-${{ hashFiles('native-core/deps.sh') }}
+          path: |
+            native-core/vendor/ios/build/ChiakiCore.xcframework
+            native-core/vendor/*/lib/*.a
+            native-core/vendor/*/include
+      - if: steps.applecore.outputs.cache-hit != 'true'
+        working-directory: .
+        run: bash native-core/deps.sh ios
+      - run: xcodegen generate && xcodebuild -project HGH.xcodeproj -scheme HGH -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+      - if: runner.arch == 'ARM64'
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,a in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in a if "iPhone" in d["name"]))')
+          xcrun simctl boot "$id" || true
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],timeout=780,check=True)' "$id"
+          xcrun simctl install "$id" out/Build/Products/Debug-iphonesimulator/HGH.app
+          xcrun simctl launch "$id" vn.hgh.translations
+          sleep 5
+          xcrun simctl io "$id" screenshot preview.png
+          echo "SIM_ID=$id" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: runner.arch == 'ARM64'
+        with:
+          name: HGH-Simulator
+          path: |
+            app/ios/preview.png
+            app/ios/out/Build/Products/Debug-iphonesimulator/HGH.app
+      - if: runner.arch == 'ARM64'
+        run: xcodebuild test -project HGH.xcodeproj -scheme HGH -destination "platform=iOS Simulator,id=$SIM_ID" -parallel-testing-enabled NO -derivedDataPath out
+
+      - if: always() && env.SIM_ID != ''
+        name: Collect game catalog previews
+        run: |
+          for name in library.png catalog.png; do
+            find "$HOME/Library/Developer/CoreSimulator/Devices/$SIM_ID/data/Containers/Data/Application" -path "*/Documents/$name" -exec cp {} "$name" \;
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SIM_ID != ''
+        with:
+          name: HGH-iOS-catalog
+          path: |
+            app/ios/library.png
+            app/ios/catalog.png

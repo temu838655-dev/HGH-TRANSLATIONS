@@ -138,6 +138,9 @@ jobs:
           disable-animations: true
           script: |
             gradle -p app/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.captureHghDialog=true
+            adb pull /sdcard/Pictures/HGH-tests/HGH-home.png app/android/build/reports/androidTests/HGH-home.png
+            adb pull /sdcard/Pictures/HGH-tests/HGH-play.png app/android/build/reports/androidTests/HGH-play.png
+            adb pull /sdcard/Pictures/HGH-tests/HGH-caption.png app/android/build/reports/androidTests/HGH-caption.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-catalog.png app/android/build/reports/androidTests/HGH-catalog.png
             adb pull /sdcard/Pictures/HGH-tests/HGH-cast.png app/android/build/reports/androidTests/HGH-cast.png
       - name: Clean up signing keystore

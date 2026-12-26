@@ -509,7 +509,7 @@ private struct QuickGuide: View {
                     Label("Chọn Dịch để chuyển lời thoại sang tiếng Việt. Chọn Thuyết minh khi nội dung trên màn hình đã là tiếng Việt.", systemImage:"waveform")
                 }
                 Section("Thử trước khi ghép") {
-                    Text("Mở Ghép và chơi PS4 / PS5 rồi chọn Thử H.264 và Vietsub để kiểm tra hình ảnh, nhận diện phụ đề và xoay màn hình.")
+                    Text("Mở Ghép và chơi PS4 / PS5 rồi bấm biểu tượng thanh trượt ở góc trên bên phải. Chọn Thử H.264 và Vietsub để kiểm tra hình ảnh, nhận diện phụ đề và xoay màn hình.")
                 }
             }
             .navigationTitle("Hướng dẫn")

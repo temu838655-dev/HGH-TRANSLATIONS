@@ -119,9 +119,28 @@ public class SmokeTest {
     }
     org.junit.Assert.fail("No result for "+expected);
  }
- // Render only the isolated catalog dialog with the fixture game selected.
- // Never include the underlying pairing screen or the rest of the desktop.
- private void catalogScreenshot(String file)throws Exception{
+ @Test public void phoneSetupKeepsPlayVisible() throws Exception {
+    onView(withText("HGH Translator")).check(matches(isDisplayed()));
+    captureScreen("HGH-home.png");
+    onView(withText("Ghép và chơi PS4 / PS5")).perform(scrollTo(),click());
+    onView(withText("Chơi trên điện thoại")).perform(scrollTo(),click());
+    onView(withText("Bạn chơi ở đâu?")).check(matches(isDisplayed()));
+    onView(withText("Chơi")).check(matches(isCompletelyDisplayed()));
+    captureScreen("HGH-play.png");
+    onView(withText("Hình và tay cầm")).perform(scrollTo(),click());
+    onView(withText("Độ rõ nút ảo")).perform(scrollTo()).check(matches(isDisplayed()));
+    onView(withText("Chơi")).check(matches(isCompletelyDisplayed()));
+ }
+ @Test public void captionPositionSelection() throws Exception {
+    onView(withText("Phụ đề")).perform(scrollTo(),click());
+    onView(withText("Giữa")).perform(click()).check(matches(isChecked()));
+    captureScreen("HGH-caption.png");
+    onView(withText("Dưới")).perform(click()).check(matches(isChecked()));
+    onView(withText(startsWith("Độ dày viền"))).perform(scrollTo());
+    onView(withText("Xong")).check(matches(isCompletelyDisplayed())).perform(click());
+ }
+ // Render only the active app view with the emulator fixture. Never capture the desktop.
+ private void captureScreen(String file)throws Exception{
     if(!"true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureHghDialog"))
             || android.os.Build.VERSION.SDK_INT<29)return;
     android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -157,7 +176,7 @@ public class SmokeTest {
     onView(withText("Xbox One")).check(doesNotExist());
     awaitFirstGame(null);
     Thread.sleep(450);
-    catalogScreenshot("HGH-catalog.png");
+    captureScreen("HGH-catalog.png");
     onView(withHint("Tìm tên game")).perform(replaceText("GTA 6"),closeSoftKeyboard());
     onView(withText("Tìm trên máy")).perform(click());
     awaitFirstGame("Grand Theft Auto VI");
@@ -171,7 +190,7 @@ public class SmokeTest {
         Thread.sleep(100);
     }
     onView(withContentDescription("Ảnh bìa Grand Theft Auto VI")).check(matches(isDisplayed()));
-    catalogScreenshot("HGH-cast.png");
+    captureScreen("HGH-cast.png");
     onView(withText("Chọn game")).perform(click());
     android.content.Context ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
     android.content.SharedPreferences prefs=SettingsPanel.prefs(ctx);

@@ -23,6 +23,7 @@ struct ConnectDashboard: View {
     @State private var phoneNow = false
     @State private var play = false
     @State private var advanced = false
+    @AppStorage("hgh.pad.size") private var padSize = 1.0
     @AppStorage("hgh.connect.wan") private var wan = ""
     @AppStorage("hgh.connect.vpn") private var vpn = ""
     @State private var translateNow = false
@@ -342,6 +343,11 @@ struct ConnectDashboard: View {
                                     Image(systemName:"chevron.right").font(.caption).foregroundStyle(.white.opacity(0.5))
                                 }
                             }
+                            Picker("Cỡ nút ảo",selection:$padSize) {
+                                Text("Nhỏ").tag(0.8)
+                                Text("Vừa").tag(0.9)
+                                Text("Lớn").tag(1.0)
+                            }.tint(goldLight)
                             VStack(alignment:.leading,spacing:4) {
                                 HStack {
                                     Text("Độ rõ nút ảo").foregroundStyle(.white)
@@ -420,7 +426,15 @@ struct ConnectDashboard: View {
                         Text("Kết nối").font(.headline).foregroundStyle(.white)
                     }
                     Spacer()
-                    Color.clear.frame(width:42,height:42)
+                    Button {
+                        translateNow = false
+                        phoneNow = false
+                        play = true
+                    } label: {
+                        Image(systemName:"slider.horizontal.3").foregroundStyle(goldLight)
+                            .frame(width:44,height:44).background { glassSurface(22) }
+                    }.accessibilityLabel("Thiết lập và thử video")
+                        .accessibilityIdentifier("legacyPlaySettings")
                 }.padding(.horizontal,16).padding(.top,8)
                 Text("PS4 / PS5").font(.subheadline.weight(.semibold)).foregroundStyle(ink)
                     .frame(maxWidth:.infinity,minHeight:42)

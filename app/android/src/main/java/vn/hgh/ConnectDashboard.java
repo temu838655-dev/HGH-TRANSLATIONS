@@ -321,7 +321,12 @@ public final class ConnectDashboard extends Activity {
   TextView title=text("Kết nối",18,WHITE,true);title.setPadding(dp(10),0,0,0);
   mid.addView(title);
   header.addView(mid,new LinearLayout.LayoutParams(0,-2,1));
-  TextView spacer=text(" ",18,WHITE,false);header.addView(spacer,new LinearLayout.LayoutParams(dp(42),-2));
+  FrameLayout settings=new FrameLayout(this);
+  settings.setBackground(panel(false,true,22));
+  settings.addView(new HomeGlyph(this,"settings",GOLD_LIGHT),new FrameLayout.LayoutParams(dp(20),dp(20),Gravity.CENTER));
+  settings.setContentDescription("Thiết lập và thử video");
+  settings.setOnClickListener(v->startActivity(new Intent(this,Play.class).putExtra("host",host)));
+  header.addView(settings,new LinearLayout.LayoutParams(dp(44),dp(44)));
   add(page,header,0);
   TextView psBadge=text("PS4 / PS5",14,INK,true);
   psBadge.setGravity(Gravity.CENTER);
