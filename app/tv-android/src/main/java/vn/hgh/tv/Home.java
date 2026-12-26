@@ -39,7 +39,11 @@ public class Home extends Activity {
         TextView title = new TextView(this);
         title.setText("HGH Translator");
         title.setTextColor(0xffffc565);
-        title.setTextSize(24);
+        title.setTextSize(26);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setShadowLayer(1,1,3,0xff91451b);
+        title.getPaint().setShader(new android.graphics.LinearGradient(0,0,0,title.getTextSize(),
+                new int[]{0xfffff8e4,0xffffdf90,0xfff39a44,0xffffde91},null,android.graphics.Shader.TileMode.CLAMP));
         panel.addView(title);
         address = new EditText(this);
         address.setSingleLine(true);

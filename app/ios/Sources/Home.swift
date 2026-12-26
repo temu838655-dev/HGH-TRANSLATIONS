@@ -285,10 +285,19 @@ struct Home: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("HGH Translator")
-                        .font(.system(size: 21, weight: .semibold))
-                        .tracking(-0.3)
-                        .foregroundStyle(primaryText)
-                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .font(.system(size:23,weight:.black,design:.rounded))
+                        .tracking(-0.6)
+                        .foregroundStyle(LinearGradient(stops:[
+                            .init(color:.white,location:0),
+                            .init(color:sunLight,location:0.34),
+                            .init(color:Color(red:1,green:0.96,blue:0.85),location:0.48),
+                            .init(color:sunDeep,location:0.54),
+                            .init(color:sunLight,location:0.90)
+                        ],startPoint:.top,endPoint:.bottom))
+                        .shadow(color:Color(red:0.56,green:0.28,blue:0.09),radius:0,x:0.4,y:1.2)
+                        .shadow(color:Color(red:0.22,green:0.10,blue:0.04),radius:0,x:0.5,y:1)
+                        .shadow(color:.black.opacity(0.85),radius:3,y:3)
+                        .lineLimit(1).minimumScaleFactor(0.65)
                     Text("Hiểu từng lời thoại").font(.caption).foregroundStyle(mutedText)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }

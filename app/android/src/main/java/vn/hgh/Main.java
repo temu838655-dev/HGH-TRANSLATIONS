@@ -223,10 +223,38 @@ public class Main extends Activity {
         add(header,mark,46,46,0,0);
         LinearLayout brand=stack(true);
         add(header,brand,0,-2,12,0);
-        TextView title=label("HGH Translator",21,TEXT,true);
-        title.setAutoSizeTextTypeUniformWithConfiguration(15,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        title.setSingleLine(true);title.setLetterSpacing(-0.015f);
-        add(brand,title,-1,27,0,0);
+        TextView title=new TextView(this){
+            private Shader finish;
+            private float lastSize;
+            @Override protected void onDraw(Canvas c){
+                Paint paint=getPaint();
+                float em=paint.getTextSize();
+                float baseline=getBaseline();
+                if(finish==null||em!=lastSize){
+                    lastSize=em;
+                    finish=new LinearGradient(0,baseline-em*.76f,0,baseline,
+                        new int[]{0xfffffef3,0xffffdf90,0xfffff4d8,0xffee9c3b,0xffffdb86},
+                        new float[]{0,.29f,.48f,.55f,1},Shader.TileMode.CLAMP);
+                }
+                String name=getText().toString();
+                float x=getPaddingLeft();
+                paint.setColor(0xff48240e);
+                c.drawText(name,x+em*.04f,baseline+em*.115f,paint);
+                paint.setColor(0xff93501f);
+                c.drawText(name,x+em*.02f,baseline+em*.065f,paint);
+                paint.setColor(Color.WHITE);
+                paint.setShader(finish);
+                c.drawText(name,x,baseline,paint);
+                paint.setShader(null);
+            }
+        };
+        title.setText("HGH Translator");
+        title.setTypeface(Typeface.create("sans-serif-black",Typeface.NORMAL));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setSingleLine(true);title.setLetterSpacing(-.025f);
+        title.setPadding(0,0,dp(3),dp(2));
+        title.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        add(brand,title,-1,32,0,0);
         TextView tag=label("Hiểu từng lời thoại",12,SUB,false);
         add(brand,tag,-1,-2,0,1);
         FrameLayout gear=new FrameLayout(this);gear.setContentDescription("Cài đặt");gear.setBackground(panel(false,true,14));
