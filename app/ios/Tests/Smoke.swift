@@ -9,6 +9,41 @@ final class Smoke: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: matches, object: app)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
     }
+    func testVoiceSources() {
+        let app = XCUIApplication()
+        app.launch()
+        let voice = app.buttons["Giọng đọc"]
+        XCTAssertTrue(voice.waitForExistence(timeout:20))
+        if !voice.isHittable { app.swipeUp() }
+        voice.tap()
+        let basic = app.buttons["Giọng cơ bản"]
+        XCTAssertTrue(basic.waitForExistence(timeout:8))
+        basic.tap()
+        let refresh = app.buttons["Làm mới danh sách giọng"]
+        XCTAssertTrue(refresh.waitForExistence(timeout:5))
+        refresh.tap()
+        app.buttons["Giọng AI"].tap()
+        XCTAssertTrue(app.buttons["Giọng AI"].isSelected)
+        XCTAssertFalse(refresh.exists)
+        basic.tap()
+        XCTAssertTrue(refresh.waitForExistence(timeout:5))
+    }
+
+    func testTVGuide() {
+        let app = XCUIApplication()
+        app.launch()
+        let tv = app.buttons["Phụ đề trên TV"]
+        XCTAssertTrue(tv.waitForExistence(timeout:20))
+        tv.tap()
+        let next = app.buttons["Tiếp tục"]
+        XCTAssertTrue(next.waitForExistence(timeout:8))
+        if !next.isHittable { app.swipeUp() }
+        next.tap()
+        let pair = app.buttons["Tiếp tục ghép TV"]
+        if !pair.waitForExistence(timeout:4) { app.swipeUp() }
+        XCTAssertTrue(pair.waitForExistence(timeout:5))
+    }
+
     func testPersonalGeminiSettings() {
         let app = XCUIApplication()
         app.launch()

@@ -35,8 +35,8 @@ android {
         applicationId 'vn.hgh.tv'
         minSdk 28
         targetSdk 35
-        versionCode 6122601
-        versionName '2026.12.26.1'
+        versionCode 6122602
+        versionName '2026.12.26.2'
     }
 }
 dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }

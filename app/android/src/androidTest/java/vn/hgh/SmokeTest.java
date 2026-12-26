@@ -12,6 +12,12 @@ import static org.hamcrest.Matchers.*;
 
 public class SmokeTest {
  @Rule public ActivityScenarioRule<Main> start=new ActivityScenarioRule<>(Main.class);
+ @Test public void switchVoiceEngines(){
+    onView(withText("Giọng đọc")).perform(scrollTo(),click());
+    for(String engine:new String[]{"Giọng cơ bản","Giọng AI","Giọng máy","Giọng cơ bản"}){
+        onView(withText(engine)).perform(click()).check(matches(isChecked()));
+    }
+ }
  private void awaitLayout(boolean portrait) throws InterruptedException {
     for(int i=0;i<50;i++){
         java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();

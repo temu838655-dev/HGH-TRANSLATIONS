@@ -157,6 +157,10 @@ final class AppUpdater {
         });
     }
 
+    static String downloadName(String name) {
+        return name.replaceFirst("(?i)[.]apk$", "") + "-" + java.util.UUID.randomUUID() + ".apk";
+    }
+
     private static void downloadAndInstall(Activity activity, String url, String fileName, String tag) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(activity)
@@ -185,15 +189,14 @@ final class AppUpdater {
                 .setDescription("Đang tải bản cập nhật…")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        final boolean savedPublic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
-        if (savedPublic) {
-            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-        } else {
-            req.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, fileName);
-        }
-
         final long downloadId;
         try {
+            String destination = downloadName(fileName);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, destination);
+            } else {
+                req.setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, destination);
+            }
             downloadId = dm.enqueue(req);
         } catch (Exception e) {
             Toast.makeText(activity, "Không thể bắt đầu tải xuống", Toast.LENGTH_SHORT).show();
@@ -229,12 +232,23 @@ final class AppUpdater {
                 .show();
 
         Runnable poll = new Runnable() {
+            private int misses;
+
+            private void retryQuery() {
+                if (++misses < 5) {
+                    ui.postDelayed(this, 400);
+                    return;
+                }
+                if (dialog.isShowing()) dialog.dismiss();
+                Toast.makeText(activity, "Không tìm thấy lượt tải. Hãy kiểm tra mục Tải xuống hoặc thử lại.", Toast.LENGTH_LONG).show();
+            }
+
             @Override public void run() {
                 if (cancelled[0] || activity.isFinishing() || activity.isDestroyed()) return;
                 DownloadManager.Query q = new DownloadManager.Query().setFilterById(downloadId);
                 try (Cursor c = dm.query(q)) {
                     if (c == null || !c.moveToFirst()) {
-                        ui.postDelayed(this, 400);
+                        retryQuery();
                         return;
                     }
                     int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
@@ -253,22 +267,10 @@ final class AppUpdater {
                         if (apkUri != null) {
                             Boolean sigMatch = checkArchiveSignatureMatch(activity, localUri);
                             if (Boolean.FALSE.equals(sigMatch)) {
-                                String where = savedPublic ? ("thư mục Tải xuống (Downloads/" + fileName + ")") : fileName;
                                 new AlertDialog.Builder(activity)
-                                        .setTitle("Cần gỡ bản cũ 1 lần (đổi chữ ký cố định)")
-                                        .setMessage("Bản đang cài dùng chữ ký tạm khác với bản mới nên Android sẽ báo «Xung đột với gói hiện có».\n\n"
-                                                + "Tệp cài mới đã lưu tại " + where + ".\n"
-                                                + "Hãy gỡ bản cũ 1 lần rồi mở tệp vừa tải để cài — từ bản này trở đi mọi bản cập nhật sau sẽ tự cài đè mượt mà không xung đột nữa.")
-                                        .setPositiveButton("Gỡ bản cũ ngay", (d, w) -> {
-                                            try {
-                                                Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + activity.getPackageName()));
-                                                activity.startActivity(del);
-                                            } catch (Exception ex) {
-                                                Toast.makeText(activity, "Hãy gỡ HGH Translator thủ công rồi cài tệp trong Downloads", Toast.LENGTH_LONG).show();
-                                            }
-                                        })
-                                        .setNeutralButton("Vẫn thử cài đè", (d, w) -> launchInstaller(activity, apkUri))
-                                        .setNegativeButton("Đóng", null)
+                                        .setTitle("Đã dừng cập nhật")
+                                        .setMessage("Gói ứng dụng hoặc chữ ký không khớp. Hãy giữ bản đang cài để tránh mất dữ liệu và kiểm tra lại nguồn tải.")
+                                        .setPositiveButton("Đóng", null)
                                         .show();
                             } else {
                                 launchInstaller(activity, apkUri);
@@ -283,8 +285,11 @@ final class AppUpdater {
                         Toast.makeText(activity, "Tải bản cập nhật thất bại", Toast.LENGTH_LONG).show();
                         return;
                     }
-                } catch (Exception ignored) {}
-                ui.postDelayed(this, 400);
+                    misses = 0;
+                    ui.postDelayed(this, 400);
+                } catch (RuntimeException e) {
+                    retryQuery();
+                }
             }
         };
         ui.postDelayed(poll, 350);
@@ -315,6 +320,7 @@ final class AppUpdater {
             android.content.pm.PackageInfo cur = pm.getPackageInfo(activity.getPackageName(), flags);
             android.content.pm.PackageInfo next = pm.getPackageArchiveInfo(path, flags);
             if (cur == null || next == null) return null;
+            if (!activity.getPackageName().equals(next.packageName)) return false;
             byte[] a = firstCertBytes(cur);
             byte[] b = firstCertBytes(next);
             if (a == null || b == null) return null;
