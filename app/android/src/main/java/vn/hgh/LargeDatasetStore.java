@@ -317,11 +317,14 @@ final class LargeDatasetStore {
                         ? "Tệp có " + skippedNoSource[0] + " dòng tiếng Việt nhưng chưa có câu gốc (source/en)."
                         : "Không tìm thấy cặp dịch hợp lệ trong tệp JSON.");
             }
-            long totalInDb = 0L;
-            try (Cursor c = writeDb.rawQuery("SELECT COUNT(*) FROM entries", null)) {
-                if (c.moveToFirst()) totalInDb = c.getLong(0);
+            long totalInDb = imported[0];
+            // The downloader ignores totals. Never rescan the whole DB after each shard.
+            if(!dbFile.getName().equals("community.db")){
+                try(Cursor c=writeDb.rawQuery("SELECT COUNT(*) FROM entries",null)){
+                    if(c.moveToFirst())totalInDb=c.getLong(0);
+                }
+                writeDb.execSQL("INSERT OR REPLACE INTO import_stats VALUES(1,?)",new Object[]{totalInDb});
             }
-            writeDb.execSQL("INSERT OR REPLACE INTO import_stats VALUES(1,?)",new Object[]{totalInDb});
             closeCached();
             if (progress != null) progress.onProgress(imported[0], counting.bytesRead, totalBytes);
             return new ImportStats(imported[0], totalInDb, skippedNoSource[0], counting.bytesRead);

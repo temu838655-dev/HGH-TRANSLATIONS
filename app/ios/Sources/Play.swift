@@ -263,7 +263,7 @@ private struct Monitor: UIViewRepresentable {
             if n == 0 { break }
             lastFrame = Date()
             surface.showFrame(Data(picture.prefix(Int(n))))
-            if !hasPicture { hasPicture = true }
+            if !hasPicture { hasPicture = true; PlayerPoints.award("play") }
         }
         if Date().timeIntervalSince(lastFrame) > 15 { disconnected() }
     }

@@ -74,7 +74,7 @@ final class GitHubDatasetSync {
         String url = backendUrl(ctx);
         if (url.startsWith("https://")) return "● Đã kết nối Cloud đồng bộ GitHub tự động";
         if (GeminiKeys.github(ctx).has()) return "● Đồng bộ bằng khóa GitHub cá nhân (Android Keystore)";
-        return "○ Chưa kết nối Cloud · dữ liệu vẫn lưu & dùng ngay trên máy";
+        return "Tải gói công khai · Chưa bật quyền đăng";
     }
 
     static String testConnection(Context ctx) throws Exception {

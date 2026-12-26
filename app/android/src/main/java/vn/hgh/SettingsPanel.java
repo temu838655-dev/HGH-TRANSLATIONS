@@ -67,6 +67,8 @@ final class SettingsPanel {
             case "captions":name="Phụ đề";break;
             case "tv":name="Phụ đề trên TV";break;
             case "cast":name="Giọng theo nhân vật";break;
+            case "player":name="Người chơi";break;
+            case "log":name="Nhật ký lỗi";break;
             default:name="Cài đặt";
         }
         LinearLayout header=new LinearLayout(owner);
@@ -85,6 +87,8 @@ final class SettingsPanel {
         done.setBackground(surface(0xff3a3839,22));
         done.setOnClickListener(v->sheet.dismiss());header.addView(done);
         switch(page){
+            case "player":player();break;
+            case "log":logPage();break;
             case "voice":voice();break;
             case "engine":engine();break;
             case "profiles":profiles();break;
@@ -206,6 +210,42 @@ final class SettingsPanel {
     static String destination(SharedPreferences prefs){
         int i=prefs.getInt("psTarget",0);
         return TARGETS[i>=0&&i<TARGETS.length?i:0];
+    }
+    private void logPage(){
+        card("LƯU TRÊN MÁY · 100 MỤC GẦN NHẤT");
+        help(IssueLog.store(owner).getString("items","Chưa ghi nhận lỗi."));
+        action("Xóa nhật ký",()->{IssueLog.store(owner).edit().clear().apply();sheet.dismiss();});
+    }
+    private void player(){
+        Runnable reload=()->{sheet.dismiss();show(owner,"player");};
+        card("HỒ SƠ TRÊN MÁY");
+        String name=PlayerPoints.name(owner);
+        group.addView(label(name+"   ·   "+PlayerPoints.points(owner)+" điểm",20,PlayerPoints.color(owner)));
+        action("Chọn hoặc thêm người chơi",()->{
+            EditText field=new EditText(owner);field.setSingleLine();field.setHint("Tên người chơi");
+            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(26)});
+            new AlertDialog.Builder(owner).setTitle("Nhập tên hồ sơ").setView(field)
+                .setNegativeButton("Hủy",null).setPositiveButton("Chọn",(d,w)->{
+                    String n=field.getText().toString().trim();
+                    if(!n.isEmpty()){p.edit().putString("nickname",n).apply();reload.run();}
+                }).show();
+        });
+        action("Đổi màu tên",()->new AlertDialog.Builder(owner).setItems(new String[]{"Vàng","Xanh biển","Hồng","Xanh lá"},(d,j)->{
+            PlayerPoints.store(owner).edit().putInt("color:"+name,new int[]{0xffffdb95,0xff83d9ff,0xffffa4ca,0xff8afabe}[j]).apply();
+            p.edit().putInt("playerTint",j).apply();reload.run();
+        }).show());
+        card("NHIỆM VỤ HÔM NAY");
+        if(PlayerPoints.done(owner,"check"))help("✓ Đã điểm danh   +5");
+        else action("Điểm danh   +5",()->{PlayerPoints.award(owner,"check");p.edit().putInt("shownPoints",PlayerPoints.points(owner)).apply();reload.run();});
+        help((PlayerPoints.done(owner,"play")?"✓ ":"○ ")+"Bắt đầu chơi   +10");
+        help(PlayerPoints.count(owner)+"/10 câu phụ đề   +15");
+        card("BẢNG XẾP HẠNG TRÊN MÁY");
+        int rank=0;
+        for(String n:PlayerPoints.ranks(owner)){
+            TextView row=label((++rank)+"   "+n+"   ·   "+PlayerPoints.store(owner).getInt("score:"+n,0)+" đ",16,PlayerPoints.store(owner).getInt("color:"+n,GOLD));
+            row.setMinHeight(dp(46));row.setOnClickListener(v->{p.edit().putString("nickname",n).apply();reload.run();});group.addView(row);
+        }
+        if(rank==0)help("Điểm danh hoặc chơi game để ghi điểm.");
     }
     private void engine(){
         int initialChoice=p.getBoolean("groq",false)?3:p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0;
@@ -1011,7 +1051,7 @@ final class SettingsPanel {
         card("ĐỒNG BỘ CLOUD GITHUB TỰ ĐỘNG");
         TextView ghStatus=label(GitHubDatasetSync.statusLabel(owner),13,0xff34c77b);
         group.addView(ghStatus);
-        toggle("Tự động đẩy dataset lên GitHub sau khi nhập file",GitHubDatasetSync.PREF_AUTO_SYNC,true);
+        toggle("Tự đồng bộ từ điển qua Wi-Fi",GitHubDatasetSync.PREF_AUTO_SYNC,true);
         help("Tự tải gói của game đã chọn qua Wi-Fi. Dữ liệu cá nhân được ưu tiên. Chỉ người có quyền ghi kho mới đăng được bản dịch.");
         help(p.getString("packStatus."+id,"Chưa có gói tải về"));
         GeminiKeys github=GeminiKeys.github(owner);

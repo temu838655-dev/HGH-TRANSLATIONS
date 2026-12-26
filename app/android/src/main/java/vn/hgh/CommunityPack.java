@@ -39,7 +39,10 @@ final class CommunityPack {
             String request=p.getString(pending,"");
             try {
                 ConnectivityManager cm=c.getSystemService(ConnectivityManager.class);
-                if(cm==null||cm.isActiveNetworkMetered()||cm.getActiveNetwork()==null)return;
+                if(cm==null||cm.isActiveNetworkMetered()||cm.getActiveNetwork()==null){
+                    if(!request.isEmpty())p.edit().putString("packStatus."+game,"Chờ Wi-Fi để đăng").apply();
+                    return;
+                }
                 String slug=GameDatabase.resolveSlug(c,game,title);
                 if(!slug.matches("[a-zA-Z0-9_-]{1,100}"))return;
                 String tag="dict-"+slug;
@@ -127,7 +130,7 @@ final class CommunityPack {
             send("pack-"+System.currentTimeMillis()+".json");
         }
         void send(String name)throws Exception{
-            if(!GitHubDatasetSync.isAutoSyncEnabled(c)||!GeminiKeys.github(c).has())throw new IOException();
+            if(!GitHubDatasetSync.isAutoSyncEnabled(c)||c.getSystemService(ConnectivityManager.class).isActiveNetworkMetered()||!GeminiKeys.github(c).has())throw new IOException();
             HttpURLConnection con=GitHubDatasetSync.open(url+name,"POST",token);
             try{
                 con.setInstanceFollowRedirects(false);con.setReadTimeout(180000);

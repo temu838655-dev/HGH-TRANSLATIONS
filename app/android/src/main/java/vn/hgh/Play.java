@@ -1884,7 +1884,7 @@ public class Play extends Activity {
                         received=true;
                         runOnUiThread(()->{
                             if(generation.get()!=ticket)return;
-                            hasPicture=true;
+                            hasPicture=true;if(!ip.isEmpty())PlayerPoints.award(this,"play");
                             if(translationBar!=null){
                                 connectionCard.setVisibility(View.GONE);translationBar.findViewWithTag("waitingLine").setVisibility(View.GONE);
                                 consoleBadge.setText("● "+model.getSelectedItem());

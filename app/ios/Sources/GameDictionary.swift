@@ -1215,6 +1215,12 @@ enum LargeDatasetStore {
         defer { dbLock.unlock() }
         guard let db = openReadOnlyLocked(dbURL: dbURL) else { return 0 }
         var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db,"SELECT total FROM import_stats WHERE id=1",-1,&stmt,nil)==SQLITE_OK,let stats=stmt {
+            let saved = sqlite3_step(stats)==SQLITE_ROW ? sqlite3_column_int64(stats,0) : nil
+            sqlite3_finalize(stats)
+            stmt=nil
+            if let saved { return saved }
+        }
         guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM entries", -1, &stmt, nil) == SQLITE_OK, let s = stmt else {
             return 0
         }
@@ -1342,6 +1348,7 @@ enum LargeDatasetStore {
         try execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=FILE; PRAGMA cache_size=-16000;")
         try execute("CREATE TABLE IF NOT EXISTS entries (norm TEXT PRIMARY KEY, pfx TEXT NOT NULL DEFAULT '', len INTEGER NOT NULL DEFAULT 0, src TEXT NOT NULL, tgt TEXT NOT NULL);")
         try execute("CREATE INDEX IF NOT EXISTS idx_entries_pfx_len ON entries(pfx, len);")
+        try execute("CREATE TABLE IF NOT EXISTS import_stats(id INTEGER PRIMARY KEY,total INTEGER); DELETE FROM import_stats;")
 
         var insertStmt: OpaquePointer?
         guard sqlite3_prepare_v2(writeDb, "INSERT OR REPLACE INTO entries (norm, pfx, len, src, tgt) VALUES (?, ?, ?, ?, ?);", -1, &insertStmt, nil) == SQLITE_OK,
@@ -1407,10 +1414,11 @@ enum LargeDatasetStore {
         closeCached()
         var countStmt: OpaquePointer?
         var totalInDb: Int64 = imported
-        if sqlite3_prepare_v2(writeDb, "SELECT COUNT(*) FROM entries;", -1, &countStmt, nil) == SQLITE_OK,
+        if dbURL.lastPathComponent != "community.db", sqlite3_prepare_v2(writeDb, "SELECT COUNT(*) FROM entries;", -1, &countStmt, nil) == SQLITE_OK,
            let cs = countStmt {
             if sqlite3_step(cs) == SQLITE_ROW { totalInDb = sqlite3_column_int64(cs, 0) }
             sqlite3_finalize(cs)
+            try execute("INSERT OR REPLACE INTO import_stats VALUES(1,\(totalInDb));")
         }
         progress?(imported, scanner.bytesRead, totalBytes)
         return ImportStats(importedCount: imported, totalInDb: totalInDb, bytesRead: scanner.bytesRead)

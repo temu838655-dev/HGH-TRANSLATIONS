@@ -518,6 +518,7 @@ import Translation
         return result
     }
     func publish(_ result: String) {
+        if !result.isEmpty && result != lastTranslation { PlayerPoints.award("lines") }
         quickUntil = 0
         clearOlder?.cancel()
         older = UserDefaults.standard.bool(forKey:"hgh.historyLine") && lastTranslation != result ? lastTranslation : ""

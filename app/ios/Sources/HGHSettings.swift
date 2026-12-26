@@ -643,7 +643,7 @@ enum IssueLog {
         }
     }
 }
-private struct IssueHistory: View {
+struct IssueHistory: View {
     @State private var rows = UserDefaults.standard.stringArray(forKey:IssueLog.key) ?? []
     var body: some View {
         List {

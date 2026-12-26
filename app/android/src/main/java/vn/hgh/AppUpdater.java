@@ -127,6 +127,7 @@ final class AppUpdater {
                 String snippet = body.length() > 380 ? body.substring(0, 380) + "…" : body;
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if(!manual)prefs.edit().putString(PREF_SKIP_TAG,tag).apply();
                     String msg = "Phiên bản hiện tại: " + local + "\nBản mới trên GitHub: " + tag
                             + (directApk ? "\n(Sẽ tải APK và mở cài đặt ngay trong app)" : "\n(Bản này chưa gắn APK trực tiếp — mở trang GitHub để tải)")
                             + (snippet.isEmpty() ? "" : "\n\n" + snippet);

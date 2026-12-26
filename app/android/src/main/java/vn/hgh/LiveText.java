@@ -564,10 +564,10 @@ final class LiveText implements Runnable {
                 String source=line;
                 String id=activity.gameId();
                 localDb.execute(()->{
-                    GameDatabase.LookupResult result;
-                    try{result=GameDatabase.lookup(activity,id,source);}
-                    catch(RuntimeException e){IssueLog.add(activity,IssueLog.Kind.LOCAL);result=GameDatabase.LookupResult.miss();}
-                    GameDatabase.LookupResult hit=result;
+                    GameDatabase.LookupResult dbResult;
+                    try{dbResult=GameDatabase.lookup(activity,id,source);}
+                    catch(RuntimeException e){IssueLog.add(activity,IssueLog.Kind.LOCAL);dbResult=GameDatabase.LookupResult.miss();}
+                    GameDatabase.LookupResult hit=dbResult;
                     ui.post(()->{
                         if(closed)return;
                         if(snapshot!=revision){next();return;}
@@ -604,6 +604,7 @@ final class LiveText implements Runnable {
                 },3000);
             }else overlay.setText(shown);
             TvSender.sendDialogue(activity,history?old:"",shown);
+            if(!text.isEmpty()&&!text.equals(old))PlayerPoints.award(activity,"lines");
             if(SettingsPanel.prefs(activity).getBoolean("fixedCaption",false)){
                 ui.postDelayed(()->{
                     if(!closed&&version==captionVersion){overlay.setText("");lastTranslation="";if(misses>=2)previous="";captionVersion++;TvSender.clearCaption();}

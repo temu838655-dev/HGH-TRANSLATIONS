@@ -3,7 +3,7 @@ import GameController
 import Security
 
 private enum DashboardPage: String, Identifiable {
-    case guide, scan, settings, translation, voice, captions, profiles, catalog, tv, video
+    case player, journal, guide, scan, settings, translation, voice, captions, profiles, catalog, tv, video
     var id: String { rawValue }
 }
 
@@ -124,6 +124,7 @@ struct Home: View {
     @AppStorage("hgh.game") private var game = "default"
     @AppStorage("hgh.speed") private var speed = 1.0
     @AppStorage("hgh.ps5") private var ps5 = true
+    @AppStorage("player.refresh") private var revision = ""
     @State private var sheet: DashboardPage?
     @State private var showPlay = false
     @State private var showConnect = false
@@ -286,7 +287,15 @@ struct Home: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 70)
             HStack(spacing: 8) {
                 roundAction("questionmark", "Hướng dẫn", .guide)
-                Spacer()
+                Button { sheet = .player } label: {
+                    HStack {
+                        Image(systemName:"person.crop.circle.fill")
+                        Text(nickname.isEmpty ? "Người chơi 1" : nickname).lineLimit(1)
+                        Spacer(minLength:1)
+                        Text("\(PlayerPoints.scores[PlayerPoints.name] ?? 0) đ")
+                    }.font(.subheadline.bold()).foregroundStyle(PlayerPoints.tint(PlayerPoints.name))
+                        .padding(.horizontal,14).frame(height:44).modifier(DarkMetal(radius:22,lit:true))
+                }.id(revision).accessibilityLabel("Hồ sơ người chơi")
                 roundAction("gearshape", "Cài đặt", .settings)
             }
         }.padding(.top, 8).padding(.bottom, 4)
@@ -401,6 +410,8 @@ struct Home: View {
 
     @ViewBuilder private func page(_ page: DashboardPage) -> some View {
         switch page {
+        case .player: LocalPlayer()
+        case .journal: NavigationStack { IssueHistory().toolbar { Button("Xong"){sheet=nil} } }
         case .guide: QuickGuide()
         case .scan: FindConsole(ip: $ip, ps5: $ps5, addresses: addresses)
         case .settings: HGHSettings(page: .hub)
@@ -449,6 +460,15 @@ struct Home: View {
         }
         .background(obsidian.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .safeAreaInset(edge:.bottom) {
+            HStack {
+                Button("Hồ sơ"){sheet = .player}.frame(maxWidth:.infinity)
+                Button("Game"){sheet = .profiles}.frame(maxWidth:.infinity)
+                Button("TV"){sheet = .tv}.frame(maxWidth:.infinity)
+                Button("Nhật ký"){sheet = .journal}.frame(maxWidth:.infinity)
+            }.font(.subheadline.bold()).foregroundStyle(sunLight).frame(height:50)
+             .modifier(DarkMetal(radius:25,lit:true)).padding(.horizontal,14).padding(.bottom,4)
+        }
         .sheet(item: $sheet) { route in page(route).tint(sun) }
         .fullScreenCover(isPresented:$showPlay, onDismiss:reloadAddresses) { PlayView(ip:ip) }
         .fullScreenCover(isPresented:$showConnect, onDismiss:reloadAddresses) { ConnectDashboard(ip:$ip) }
@@ -538,6 +558,85 @@ private struct QuickGuide: View {
             }
             .navigationTitle("Hướng dẫn")
             .toolbar { Button("Xong") { dismiss() } }
+        }
+    }
+}
+
+enum PlayerPoints {
+    static let prefs = UserDefaults.standard
+    static var name:String {
+        let n = prefs.string(forKey:"hgh.nickname") ?? ""
+        return n.isEmpty ? "Người chơi 1" : n
+    }
+    static var day:String { String(Int(Calendar.current.startOfDay(for:Date()).timeIntervalSince1970)) }
+    static var scores:[String:Int] { prefs.dictionary(forKey:"local.scores") as? [String:Int] ?? [:] }
+    static var count:Int { prefs.string(forKey:"local.date."+name)==day ? prefs.integer(forKey:"local.n."+name) : 0 }
+    static func done(_ key:String)->Bool { prefs.string(forKey:"local."+key+"."+name)==day }
+    static func tint(_ player:String)->Color {
+        let colors:[Color] = [sunLight,.cyan,.pink,.mint]
+        return colors[min(3,max(0,prefs.integer(forKey:"local.color."+player)))]
+    }
+    static func award(_ action:String) {
+        guard !done(action) else { return }
+        if action=="lines" {
+            let n=count+1
+            prefs.set(day,forKey:"local.date."+name)
+            prefs.set(n,forKey:"local.n."+name)
+            if n<10 { return }
+        }
+        prefs.set(day,forKey:"local."+action+"."+name)
+        var ranking=scores
+        ranking[name,default:0] += action=="check" ? 5 : action=="play" ? 10 : 15
+        prefs.set(ranking,forKey:"local.scores")
+        prefs.set(UUID().uuidString,forKey:"player.refresh")
+    }
+}
+private struct LocalPlayer:View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("hgh.nickname") private var nickname = ""
+    @AppStorage("player.refresh") private var revision = ""
+    @State private var draft = ""
+    var body:some View {
+        NavigationStack {
+            List {
+                Section("Hồ sơ trên máy") {
+                    Text(PlayerPoints.name).font(.title2.bold()).foregroundStyle(PlayerPoints.tint(PlayerPoints.name))
+                    TextField("Tên người chơi",text:$draft)
+                    Button("Chọn hoặc thêm người chơi"){
+                        nickname=String(draft.trimmingCharacters(in:.whitespacesAndNewlines).prefix(26))
+                    }.disabled(draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                    Menu("Đổi màu tên") {
+                        ForEach(Array(["Vàng","Xanh biển","Hồng","Xanh lá"].enumerated()),id:\.offset){ index,title in
+                            Button(title){
+                                UserDefaults.standard.set(index,forKey:"local.color."+PlayerPoints.name)
+                                revision=UUID().uuidString
+                            }
+                        }
+                    }
+                }
+                Section("Nhiệm vụ hôm nay") {
+                    if PlayerPoints.done("check") { Text("✓ Đã điểm danh   +5") }
+                    else { Button("Điểm danh   +5"){PlayerPoints.award("check")} }
+                    Text(PlayerPoints.done("play") ? "✓ Đã chơi   +10" : "○ Bắt đầu chơi   +10")
+                    Text("\(PlayerPoints.count)/10 câu phụ đề   +15")
+                }
+                Section("Bảng xếp hạng trên máy") {
+                    if PlayerPoints.scores.isEmpty { Text("Điểm danh hoặc chơi game để ghi điểm.") }
+                    ForEach(PlayerPoints.scores.keys.sorted { a,b in
+                        let x=PlayerPoints.scores[a] ?? 0, y=PlayerPoints.scores[b] ?? 0
+                        return x==y ? a < b : x > y
+                    },id:\.self){ player in
+                        Button { nickname=player } label:{
+                            HStack {
+                                Text(player).foregroundStyle(PlayerPoints.tint(player))
+                                Spacer()
+                                Text("\(PlayerPoints.scores[player] ?? 0) đ")
+                            }
+                        }
+                    }
+                }
+            }.id(revision).navigationTitle("Người chơi")
+            .toolbar { Button("Xong"){dismiss()} }
         }
     }
 }

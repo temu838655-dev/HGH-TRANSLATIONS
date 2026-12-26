@@ -138,7 +138,10 @@ final class WebTranslate {
         if(!GameDatabase.isEnabled(context)){ui.postDelayed(scheduled,ai?300:0);return;}
         int ticket=generation;
         worker.execute(()->{
-            GameDatabase.LookupResult result=GameDatabase.lookup(context,game,line);
+            GameDatabase.LookupResult match;
+            try{match=GameDatabase.lookup(context,game,line);}
+            catch(RuntimeException e){IssueLog.add(context,IssueLog.Kind.LOCAL);match=GameDatabase.LookupResult.miss();}
+            final GameDatabase.LookupResult result=match;
             ui.post(()->{
                 if(closed||ticket!=generation)return;
                 if(result.fullHit){pending=null;output.show(line,result.text,true);}

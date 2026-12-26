@@ -26,6 +26,7 @@ public class Main extends Activity {
             GOLD=0xffffc680, GOLD_LIGHT=0xffffdfa0, GOLD_DEEP=0xffefa054,
             INK=0xff151008, TEXT=0xfff7f4ee, SUB=0xffb4b2bc, MICRO=0xffd4b882;
     private String host="";
+    private TextView identityChip;
     private TextView translate, narrate, current, engine, voice, subtitles, game;
     private SharedPreferences prefs;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -267,7 +268,13 @@ public class Main extends Activity {
         guide.setContentDescription("Hướng dẫn");
         interact(guide,v->before());
         add(shortcuts,guide,44,44,0,0);
-        shortcuts.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(0,1,1));
+        identityChip=label("",14,GOLD_LIGHT,true);
+        identityChip.setSingleLine(true);identityChip.setEllipsize(TextUtils.TruncateAt.END);
+        identityChip.setGravity(Gravity.CENTER);identityChip.setContentDescription("Hồ sơ người chơi");
+        identityChip.setBackground(panel(false,true,22));
+        identityChip.setPadding(dp(8),0,dp(8),0);
+        interact(identityChip,v->SettingsPanel.show(this,"player"));
+        add(shortcuts,identityChip,0,44,8,0);
         add(shortcuts,gear,44,44,8,0);
         add(page,shortcuts,-1,-2,0,10);
         header.setPadding(0,0,content/4,0);
@@ -315,6 +322,23 @@ public class Main extends Activity {
         subtitles=tile(media,"captions","Phụ đề",true,v->SettingsPanel.show(this,"captions"));
         add(page,card("profile","Hồ sơ game","Phong cách dịch và nhân vật",false,
                 v->SettingsPanel.show(this,"profiles")),-1,-2,0,10);
+        LinearLayout dock=stack(false);
+        dock.setBackground(panel(false,true,25));dock.setPadding(dp(4),dp(3),dp(4),dp(3));
+        String[] destinations={"player","profiles","tv","log"};
+        String[] labels={"Hồ sơ","Game","TV","Nhật ký"};
+        for(int j=0;j<labels.length;j++){
+            TextView tab=label(labels[j],13,GOLD_LIGHT,true);tab.setGravity(Gravity.CENTER);
+            String dest=destinations[j];
+            interact(tab,v->SettingsPanel.show(this,dest));
+            add(dock,tab,0,44,0,0);
+        }
+        LinearLayout layout=stack(true);Play.safeArea(layout);
+        canvas.removeView(scroll);
+        scroll.setOnApplyWindowInsetsListener(null);scroll.setPadding(0,0,0,0);
+        layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout.LayoutParams nav=new LinearLayout.LayoutParams(-1,-2);
+        nav.setMargins(dp(14),dp(3),dp(14),dp(6));layout.addView(dock,nav);
+        canvas.addView(layout,new FrameLayout.LayoutParams(content,-1,Gravity.CENTER_HORIZONTAL));
         AppUpdater.checkIfDue(this);
     }
     private void openPlay(boolean catalog){
@@ -415,6 +439,10 @@ public class Main extends Activity {
         if(w!=null)w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(560)),-2);
     }
     private void refresh(){
+        if(identityChip!=null){
+            identityChip.setText(PlayerPoints.name(this)+"   ·   "+PlayerPoints.points(this)+" đ");
+            identityChip.setTextColor(PlayerPoints.color(this));
+        }
         if(nickname!=null){
             String name=prefs.getString("nickname","");
             nickname.setText(name.isEmpty()?"Đặt tên của bạn":name);
