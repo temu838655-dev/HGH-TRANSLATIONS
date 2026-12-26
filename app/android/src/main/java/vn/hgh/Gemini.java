@@ -215,8 +215,10 @@ final class Gemini {
             conn.setRequestMethod("POST");conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
             conn.setRequestProperty("x-goog-api-key",credential);
+            OcrBudget.prepare(conn,data.length);
             try(OutputStream out=conn.getOutputStream()){out.write(data);}
             int code=conn.getResponseCode();
+            OcrBudget.status(code);
             if(code!=200){
                 JSONObject error=new JSONObject();
                 try(InputStream stream=conn.getErrorStream()){

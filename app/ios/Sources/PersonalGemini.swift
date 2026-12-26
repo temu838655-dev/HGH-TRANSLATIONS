@@ -78,7 +78,13 @@ enum PersonalGemini {
                 request.setValue("application/json",forHTTPHeaderField:"Content-Type")
                 request.httpBody = try JSONSerialization.data(withJSONObject:body)
             }
+            if let budget = OCRRequestBudget.current {
+                try budget.beforePost()
+                request.timeoutInterval = min(request.timeoutInterval, 3.5)
+                GameDictionary.shared.recordAICall()
+            }
             let (data,response) = try await session.data(for:request)
+            OCRRequestBudget.current?.status((response as? HTTPURLResponse)?.statusCode ?? 0)
             try Task.checkCancellation()
             guard data.count <= 1048576, let http = response as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
@@ -119,7 +125,13 @@ enum PersonalGemini {
                 request.setValue("application/json",forHTTPHeaderField:"Content-Type")
                 request.httpBody = try JSONSerialization.data(withJSONObject:body)
             }
+            if let budget = OCRRequestBudget.current {
+                try budget.beforePost()
+                request.timeoutInterval = min(request.timeoutInterval, 3.5)
+                GameDictionary.shared.recordAICall()
+            }
             let (data,response) = try await session.data(for:request)
+            OCRRequestBudget.current?.status((response as? HTTPURLResponse)?.statusCode ?? 0)
             try Task.checkCancellation()
             guard data.count <= 1048576, let http = response as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
@@ -236,6 +248,14 @@ enum PersonalGemini {
     }
 
     static func translate(_ text: String, source: String, game: String, recent: [String] = [], openAI:Bool = false, groq:Bool = false, destination:String = "Tiếng Việt") async throws -> String {
+        try await OCRRequestBudget.$current.withValue(OCRRequestBudget()) {
+            let answer = try await translateOnce(text, source:source, game:game, recent:recent, openAI:openAI, groq:groq, destination:destination)
+            guard !answer.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { throw URLError(.cannotParseResponse) }
+            return answer
+        }
+    }
+
+    private static func translateOnce(_ text: String, source: String, game: String, recent: [String] = [], openAI:Bool = false, groq:Bool = false, destination:String = "Tiếng Việt") async throws -> String {
         guard !text.isEmpty, text.count <= 4096 else { throw URLError(.badURL) }
         let prompt = """
         Dịch duy nhất câu trong trường text sang \(destination) phù hợp bối cảnh game và cách xưng hô ở các câu trước.
@@ -392,7 +412,13 @@ enum PersonalGemini {
                 request.setValue(key.secret,forHTTPHeaderField:"x-goog-api-key")
                 request.setValue("application/json",forHTTPHeaderField:"Content-Type")
                 request.httpBody = payload
+                if let budget = OCRRequestBudget.current {
+                    try budget.beforePost()
+                    request.timeoutInterval = min(request.timeoutInterval, 3.5)
+                    GameDictionary.shared.recordAICall()
+                }
                 let (data,response) = try await session.data(for:request)
+                OCRRequestBudget.current?.status((response as? HTTPURLResponse)?.statusCode ?? 0)
                 try Task.checkCancellation()
                 guard let http = response as? HTTPURLResponse, data.count <= 256_000 else {
                     throw URLError(.badServerResponse)

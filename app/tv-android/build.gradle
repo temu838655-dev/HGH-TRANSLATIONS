@@ -35,8 +35,8 @@ android {
         applicationId 'vn.hgh.tv'
         minSdk 28
         targetSdk 35
-        versionCode 6122604
-        versionName '2026.12.26.4'
+        versionCode 6122605
+        versionName '2026.12.26.5'
     }
 }
 dependencies {

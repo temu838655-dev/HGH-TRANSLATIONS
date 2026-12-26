@@ -9,7 +9,7 @@ final class Spoken {
     private final int providerMode;
     private String game,style;
     void changeGame(String id){
-        seq++;pending=null;recent.clear();cache.evictAll();
+        seq++;pending=null;lastSubmitted="";failures.clear();recent.clear();cache.evictAll();
         game=id;style=SettingsPanel.prefs(owner).getString("style."+id,"natural");
         GameDatabase.preload(owner,id);
     }
@@ -26,7 +26,8 @@ final class Spoken {
     private final java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newSingleThreadExecutor();
     private int active;
     private long nextAllowedAt;
-    private boolean closed;
+    private volatile boolean closed;
+    private final OcrBudget.Failures failures=new OcrBudget.Failures();
     volatile int seq;
 
     Spoken(Play owner,String game,boolean openAI){
@@ -50,6 +51,7 @@ final class Spoken {
             return;
         }
         if(TextDedupe.isNoise(line)||TextDedupe.sameSubtitle(line,lastSubmitted))return;
+        lastSubmitted=line;
         int ticket=++seq;
         pending=null;
         pendingHit=null;
@@ -64,10 +66,25 @@ final class Spoken {
                 owner.runOnUiThread(()->{
                     if(closed||ticket!=seq)return;
                     if(hit.fullHit){lastSubmitted=line;display(line,hit.text);return;}
-                    pendingHit=hit;pending=line;startPending();
+                    queue(line,ticket,hit);
                 });
             });
-        }else{pending=line;startPending();}
+        }else{queue(line,ticket,null);}
+    }
+    private void queue(String line,int ticket,GameDatabase.LookupResult hit){
+        // Let partial OCR frames settle without delaying dictionary hits.
+        retryHandler.postDelayed(()->{
+            if(closed||ticket!=seq)return;
+            pendingHit=hit;pending=line;startPending();
+            // Never let an obsolete slow request stall a fresh subtitle.
+            if(active>0&&pending!=null&&"Tiếng Việt".equals(destination)){
+                retryHandler.postDelayed(()->{
+                    if(closed||ticket!=seq||pending==null||active==0)return;
+                    pending=null;
+                    target.local(line,ticket);
+                },350);
+            }
+        },90);
     }
     private String callProvider(android.content.Context ctx,int mode,String line,String game,String style,java.util.List<String> history)throws Exception{
         if(mode==MODE_GROQ)return CompatChat.translateGroq(ctx,line,game,style,history,destination);
@@ -88,7 +105,6 @@ final class Spoken {
         for(int mode:order){
             if(!hasProvider(ctx,mode))continue;
             try{
-                GameDatabase.recordAiCall();
                 return callProvider(ctx,mode,line,game,style,history);
             }catch(Exception e){if(first==null)first=e;}
         }
@@ -120,6 +136,10 @@ final class Spoken {
             lastSubmitted=line;
             display(line,cached);
             return;
+        }
+        String failureKey=game+"|"+destination+"|"+TextDedupe.normalize(line);
+        if(failures.blocked(failureKey,android.os.SystemClock.elapsedRealtime())){
+            pending=null;target.local(line,current);return;
         }
         if("Tiếng Việt".equals(destination)&&(!OfflinePacks.online(owner)||nextAllowedAt-android.os.SystemClock.elapsedRealtime()>500L)){
             pending=null;lastSubmitted=line;
@@ -159,7 +179,7 @@ final class Spoken {
                     fromDbOnly=true;
                 }else if(db!=null&&db.partialHit){
                     String missingBlock=db.missingTextForAi();
-                    String aiMissing=translateWithFallback(missingBlock,game,style,history);
+                    String aiMissing=OcrBudget.run(()->closed||seq!=current,()->translateWithFallback(missingBlock,game,style,history));
                     String merged=db.mergeAiLines(aiMissing);
                     if(merged!=null){
                         result=merged;
@@ -168,10 +188,10 @@ final class Spoken {
                             GameDatabase.learn(owner,game,db.originalLines[db.missingIndices[i]],aiParts[i].trim());
                         }
                     }else{
-                        result=translateWithFallback(line,game,style,history);
+                        throw new java.io.IOException("Translation line count mismatch");
                     }
                 }else{
-                    result=translateWithFallback(line,game,style,history);
+                    result=OcrBudget.run(()->closed||seq!=current,()->translateWithFallback(line,game,style,history));
                 }
             }catch(Exception e){
                 result=null;
@@ -199,12 +219,15 @@ final class Spoken {
                 if(wasDbHit)nextAllowedAt=0;
                 else if(backoff>0)nextAllowedAt=android.os.SystemClock.elapsedRealtime()+backoff;
                 if(closed)return;
+                if(game.equals(this.game)){
+                    if(text!=null)failures.success();
+                    else if(errorText!=null)failures.record(failureKey,android.os.SystemClock.elapsedRealtime());
+                }
                 if(current==seq){
                     if(text!=null){
                         if(!wasDbHit)cache.put(key,text);
                         display(line,text);
                     }else{
-                        lastSubmitted="";
                         target.local(line,current,errorText);
                     }
                 }

@@ -33,7 +33,9 @@ final class WebTranslate {
     private boolean ai,closed;
     private int active;
     private String pending,last;
-    private int generation;
+    private volatile int generation;
+    private final OcrBudget.Failures failures=new OcrBudget.Failures();
+    private GameDatabase.LookupResult partial;
 
     private static Translator createLocal(String code){
         return Translation.getClient(new TranslatorOptions.Builder()
@@ -109,7 +111,7 @@ final class WebTranslate {
     }
 
     private long lastAiSentAt;
-    private String lastAiLine="";
+
     private final Runnable scheduled=this::next;
 
     private static boolean nearDuplicate(String a,String b){
@@ -117,17 +119,17 @@ final class WebTranslate {
     }
 
     void submit(String line){
-        if(closed)return;
+        if(closed||TextDedupe.isNoise(line)||last!=null&&nearDuplicate(line,last))return;
         if("auto".equals(sourceLang)){
             String detected=detectLanguage(line);
             if(!detected.equals(activeModelLang))switchModel(detected);
         }
         generation++;
         last=line;
-        pending=line;
+        pending=null;partial=null;
         ui.removeCallbacks(scheduled);
         // Instant 0ms return if already cached.
-        String hit=cache.get((ai?"ai:":"ml:")+activeModelLang+":"+line);
+        String hit=cache.get(key(ai,line));
         if(hit!=null){
             pending=null;
             output.show(line,hit,true);
@@ -135,7 +137,7 @@ final class WebTranslate {
         }
         // Debounce rapid OCR flicker so we send one clean sentence instead of spamming API quota.
         String game=SettingsPanel.prefs(context).getString("game","default");
-        if(!GameDatabase.isEnabled(context)){ui.postDelayed(scheduled,ai?300:0);return;}
+        if(!GameDatabase.isEnabled(context)){ready(line);return;}
         int ticket=generation;
         worker.execute(()->{
             GameDatabase.LookupResult match;
@@ -145,16 +147,38 @@ final class WebTranslate {
             ui.post(()->{
                 if(closed||ticket!=generation)return;
                 if(result.fullHit){pending=null;output.show(line,result.text,true);}
-                else ui.postDelayed(scheduled,ai?250:0);
+                else {partial=result.partialHit?result:null;ready(line);}
             });
         });
     }
 
+    private String key(boolean cloud,String line){
+        SharedPreferences p=SettingsPanel.prefs(context);
+        String game=p.getString("game","default");
+        return (cloud?"ai:":"ml:")+activeModelLang+":"+game+":"+p.getString("style."+game,"natural")+":"+TextDedupe.normalize(line);
+    }
+    private void ready(String line){
+        int ticket=generation;
+        ui.postDelayed(()->{
+            if(closed||ticket!=generation)return;
+            pending=line;next();
+            if(active>0&&pending!=null&&modelReady){
+                ui.postDelayed(()->{
+                    if(closed||ticket!=generation||pending==null||active==0)return;
+                    pending=null;
+                    local.translate(line).addOnCompleteListener(t->{
+                        if(!closed&&ticket==generation&&t.isSuccessful())output.show(line,t.getResult(),true);
+                    });
+                },350);
+            }
+        },ai?100:0);
+    }
     /** Sends the last line again, for the retry button. */
     void retry(){
         lastAiSentAt=0;
-        lastAiLine="";
-        if(last!=null)submit(last);
+        if(last!=null&&active==0){
+            String line=last;last=null;failures.clear();submit(line);
+        }
     }
 
     /** Drops queued work and ignores whatever is still in flight. */
@@ -207,12 +231,13 @@ final class WebTranslate {
         boolean preferOpenAI=prefs.getBoolean("openAI",false);
         boolean preferGroq=prefs.getBoolean("groq",false);
         String label=preferGroq&&hasGroq?"Groq":preferOpenAI&&hasOpenAI?"OpenAI":hasGemini?"Gemini":hasGroq?"Groq":"OpenAI";
-        String cacheKey=(hasAI?"ai:":"ml:")+activeModelLang+":"+line;
+        String lang=activeModelLang;
+        String cacheKey=key(hasAI,line);
         String game=prefs.getString("game","default");
         String style=prefs.getString("style."+game,"natural");
         String hit=cache.get(cacheKey);
         if(hit==null&&hasAI){
-            hit=TranslationCache.get(context,"web:"+activeModelLang,"Tiếng Việt",style,line);
+            hit=TranslationCache.get(context,"web:"+lang+":"+game,"Tiếng Việt",style,line);
             if(hit!=null)cache.put(cacheKey,hit);
         }
         if(hit!=null){
@@ -220,13 +245,9 @@ final class WebTranslate {
             output.show(line,hit,true);
             return;
         }
-        if(hasAI){
-            if(nearDuplicate(line,lastAiLine)){
-                pending=null;
-                return;
-            }
+        if(hasAI&&!failures.blocked(cacheKey,android.os.SystemClock.elapsedRealtime())){
             long now=android.os.SystemClock.elapsedRealtime();
-            long wait=(lastAiSentAt+3200L)-now;
+            long wait=(lastAiSentAt+900L)-now;
             if(wait>0){
                 ui.removeCallbacks(scheduled);
                 ui.postDelayed(scheduled,wait);
@@ -240,17 +261,24 @@ final class WebTranslate {
             }
             pending=null;
             lastAiSentAt=now;
-            lastAiLine=line;
+            GameDatabase.LookupResult match=partial;
             active++;
             worker.execute(()->{
-                String translated=translateAI(line,game,style,preferOpenAI,preferGroq,hasGemini,hasOpenAI,hasGroq);
+                String answer=null;
+                try{
+                    String missing=match==null?line:match.missingTextForAi();
+                    String reply=OcrBudget.run(()->id!=generation,()->translateAI(missing,game,style,preferOpenAI,preferGroq,hasGemini,hasOpenAI,hasGroq));
+                    answer=match==null?reply:match.mergeAiLines(reply);
+                }catch(Exception ignored){ /* offline fallback below */ }
+                String translated=answer;
                 ui.post(()->{
                     active=Math.max(0,active-1);
                     if(translated!=null){
+                        failures.success();
                         cache.put(cacheKey,translated);
-                        TranslationCache.put(context,"web:"+activeModelLang,"Tiếng Việt",style,line,translated);
+                        TranslationCache.put(context,"web:"+lang+":"+game,"Tiếng Việt",style,line,translated);
                     }else{
-                        lastAiLine="";
+                        failures.record(cacheKey,android.os.SystemClock.elapsedRealtime());
                         if(lastError.contains("429"))lastAiSentAt=android.os.SystemClock.elapsedRealtime()+4000L;
                     }
                     aiDone(id,line,translated,label);
@@ -259,11 +287,12 @@ final class WebTranslate {
         }else{
             pending=null;
             active++;
+            String localKey=key(false,line);
             local.translate(line).addOnCompleteListener(task->{
                 if(task.isSuccessful()){
                     modelReady=true;
                     active=Math.max(0,active-1);
-                    cache.put(cacheKey,task.getResult());
+                    cache.put(localKey,task.getResult());
                     finish(id,line,task.getResult(),false,label);
                 }else{
                     active=Math.max(0,active-1);

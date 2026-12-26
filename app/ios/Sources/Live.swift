@@ -264,6 +264,7 @@ import Network
     let names = DirectVoice.names
     private var remote: AVAudioPlayer?
     private var request: Task<Void,Never>?
+    private var recentOCR = OCRWindow()
     private var seq = 0
     private var voiceTask: Task<Void,Never>?
     func poll() {
@@ -419,11 +420,11 @@ import Network
             }
         }
         empty = 0
-        if UserDefaults.standard.bool(forKey:"hgh.progressive") && candidate != line {
+        if UserDefaults.standard.bool(forKey:"hgh.progressive") && OCRWindow.normalized(candidate) != OCRWindow.normalized(line) {
             candidate = line
             return
         }
-        if previous == line {
+        if OCRWindow.normalized(previous) == OCRWindow.normalized(line) {
             trackStaticHud(line, now: now)
             if reads == 1 && UserDefaults.standard.bool(forKey:"hgh.quickLine") {
                 quickUntil = now + 2
@@ -480,14 +481,19 @@ import Network
             do {
                 let history = Array(recent.suffix(contextSize))
                 let model = PersonalGemini.selectedModel(openAI:openAI, groq:groq)
-                let key = [groq ? "groq" : openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),line] + history
+                let key = [groq ? "groq" : openAI ? "openai" : "gemini",game,source,destination,model,DialogueStyle.instruction(game),OCRWindow.normalized(line)]
                 let answer: String
                 if let stored = answers[key] {
                     answer = stored
                 } else {
-                    try await Task.sleep(nanoseconds: 20_000_000)
+                    try await Task.sleep(nanoseconds: 90_000_000)
+                    guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                    let token = key.joined(separator:"\u{1f}")
+                    guard recentOCR.reserve(token,at:CACurrentMediaTime()) else {
+                        translateLocally(line)
+                        return
+                    }
                     if let p = partial, p.partialHit {
-                        GameDictionary.shared.recordAICall()
                         let missingAI = try await PersonalGemini.translate(p.missingTextForAI, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
                         if let merged = p.mergeAILines(missingAI) {
                             answer = merged
@@ -496,14 +502,13 @@ import Network
                                 GameDictionary.shared.learn(game: game, source: p.originalLines[idx], translation: aiParts[i])
                             }
                         } else {
-                            GameDictionary.shared.recordAICall()
-                            answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
+                            throw URLError(.cannotParseResponse)
                         }
                     } else {
-                        GameDictionary.shared.recordAICall()
                         answer = try await PersonalGemini.translate(line, source:source, game:game, recent:history, openAI:openAI, groq:groq, destination:destination)
                     }
                     guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                    recentOCR.success()
                     if order.count >= 64 { answers.removeValue(forKey:order.removeFirst()) }
                     answers[key] = answer
                     order.append(key)
@@ -517,6 +522,7 @@ import Network
                 publish(answer)
             } catch {
                 guard id == seq, tag == epoch, !Task.isCancelled else { return }
+                recentOCR.failed(at:CACurrentMediaTime())
                 IssueLog.record(.ai)
                 translateLocally(line)
             }

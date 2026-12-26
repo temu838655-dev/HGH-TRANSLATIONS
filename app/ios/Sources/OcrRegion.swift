@@ -413,3 +413,44 @@ enum OcrRegion {
         return sanitize(area)
     }
 }
+
+// A single OCR translation may rotate keys/models only after explicit rejection.
+// No replay after a timeout, an ambiguous server error or an unusable 2xx reply.
+final class OCRRequestBudget {
+    @TaskLocal static var current: OCRRequestBudget?
+    private var sent = 0
+    private var rejected = false
+    func beforePost() throws {
+        try Task.checkCancellation()
+        guard sent < 2, sent == 0 || rejected else { throw URLError(.cancelled) }
+        sent += 1
+        rejected = false
+    }
+    func status(_ code: Int) {
+        rejected = [401,403,404,429].contains(code)
+    }
+}
+
+struct OCRWindow {
+    private var deadlines: [String:TimeInterval] = [:]
+    private var failures = 0
+    private var pausedUntil: TimeInterval = 0
+    mutating func success() { failures = 0; pausedUntil = 0 }
+    mutating func failed(at now:TimeInterval) {
+        failures += 1
+        if failures >= 3 { pausedUntil = now + 8; failures = 0 }
+    }
+    static func normalized(_ text:String) -> String {
+        text.lowercased().components(separatedBy:.whitespacesAndNewlines.union(
+            CharacterSet(charactersIn:".,!?;:。，！？；：|…"))).joined()
+    }
+    mutating func reserve(_ key:String, at now:TimeInterval) -> Bool {
+        if now < pausedUntil { return false }
+        if let deadline = deadlines[key], now < deadline { return false }
+        if deadlines.count >= 64, let first = deadlines.min(by: { $0.value < $1.value }) {
+            deadlines.removeValue(forKey:first.key)
+        }
+        deadlines[key] = now + 20
+        return true
+    }
+}

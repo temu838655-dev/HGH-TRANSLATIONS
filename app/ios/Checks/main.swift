@@ -231,3 +231,27 @@ print("SQLite roundtrip passed for 10001 entries over 16 MiB")
 
 precondition(OcrRegion.filterHudLines("1. Go home\nTalk\n3. Run away") == "1. Go home\n2. Talk\n3. Run away")
 precondition(LargeDatasetStore.ocrSimilarity("boardplatform12","boardplatform13") == 0)
+
+// OCR sends are bounded even if every provider/key is configured.
+for code in [0,200,400,401,403,404,429,500,503] {
+    let budget = OCRRequestBudget()
+    var sent = 0
+    for _ in 0..<24 {
+        do { try budget.beforePost() } catch { continue }
+        sent += 1
+        if code != 0 { budget.status(code) }
+    }
+    precondition(sent == ([401,403,404,429].contains(code) ? 2 : 1))
+}
+var ocrWindow = OCRWindow()
+var framesSent = 0
+for index in 0..<100 {
+    let text = index % 2 == 0 ? "Open gate 1!" : "OPEN GATE 1"
+    if ocrWindow.reserve(OCRWindow.normalized(text),at:Double(index)/10) { framesSent += 1 }
+}
+precondition(framesSent == 1)
+precondition(ocrWindow.reserve(OCRWindow.normalized("Open gate 2"),at:10))
+precondition(ocrWindow.reserve(OCRWindow.normalized("Open gate 1"),at:20))
+for i in 0..<3 { ocrWindow.failed(at:Double(21+i)) }
+precondition(!ocrWindow.reserve("next",at:30))
+precondition(ocrWindow.reserve("next",at:31))

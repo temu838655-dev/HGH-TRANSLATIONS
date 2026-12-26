@@ -13,9 +13,9 @@ dependencies {
  }
  implementation fileTree(dir: 'libs', include: ['*.aar'])
 }
-def releaseTag = 'v2026.12.26.4'
+def releaseTag = 'v2026.12.26.5'
 def tagParts = releaseTag.replaceFirst(/^[vV]/, '').tokenize('.')
-def computedVersionCode = 6122604
+def computedVersionCode = 6122605
 if (tagParts.size() >= 4) {
  computedVersionCode = (tagParts[0].toInteger() - 2020) * 1000000 + tagParts[1].toInteger() * 10000 + tagParts[2].toInteger() * 100 + tagParts[3].toInteger()
 }

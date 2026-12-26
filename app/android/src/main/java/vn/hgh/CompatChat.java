@@ -151,10 +151,12 @@ final class CompatChat {
                         conn.setRequestMethod("POST");
                         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                         conn.setRequestProperty("Authorization", "Bearer " + credential);
+                        OcrBudget.prepare(conn,body.length);
                         try (OutputStream out = conn.getOutputStream()) {
                             out.write(body);
                         }
                         int code = conn.getResponseCode();
+                        OcrBudget.status(code);
                         if (code != 200) {
                             JSONObject error = new JSONObject();
                             try (InputStream err = conn.getErrorStream()) {

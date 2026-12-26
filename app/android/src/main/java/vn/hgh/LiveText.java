@@ -73,6 +73,8 @@ final class LiveText implements Runnable {
         return line.length()<=22&&!line.contains("\n")&&!line.contains(".")&&!line.contains("?")&&!line.contains("!")&&!line.contains(":");
     }
     private int interval,holdMillis;
+    private long scanStarted;
+    private boolean localReady;
     private boolean voiceEnabled,warnedNoVoice;
     String detected(){return previous.isEmpty()?"Chưa nhận diện được chữ":previous;}
     void setVoice(boolean enabled){
@@ -390,12 +392,14 @@ final class LiveText implements Runnable {
                 translator.downloadModelIfNeeded(new DownloadConditions.Builder().requireWifi().build());
                 next();return;
             }
-            overlay.setText("Đang tải mô hình dịch…");
+            // Dictionary hits must work even while the offline model is downloading.
             translator.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnCompleteListener(t->{
                 if(closed)return;
-                if(t.isSuccessful()){lastTranslation="";captionVersion++;overlay.setText(activity.getIntent().getBooleanExtra("translate",false)?"Đang đợi câu thoại…":"");next();}
-                else {overlay.setText("");IssueLog.add(activity,IssueLog.Kind.MODEL);next();}
+                localReady=t.isSuccessful();
+                if(!localReady)IssueLog.add(activity,IssueLog.Kind.MODEL);
+                else if(lastTranslation.isEmpty()){signature=0;previous="";}
             });
+            next();
         }
     }
     void scanNow(){
@@ -408,7 +412,9 @@ final class LiveText implements Runnable {
     private void next(){
         if(closed)return;
         int delay=(band<0||custom!=null)?Math.min(interval,200):interval;
-        ui.postDelayed(this,delay);
+        long spent=scanStarted==0?0:SystemClock.elapsedRealtime()-scanStarted;
+        ui.removeCallbacks(this);
+        ui.postDelayed(this,Math.max(24L,delay-spent));
     }
     private void refreshContentBounds(int w,int h){
         if(closed||w<64||h<64||!view.getHolder().getSurface().isValid())return;
@@ -436,6 +442,7 @@ final class LiveText implements Runnable {
     }
     public void run(){
         if(closed)return;
+        scanStarted=SystemClock.elapsedRealtime();
         if(!activity.hasPicture){next();return;}
         android.content.SharedPreferences prefs=SettingsPanel.prefs(activity);
         boolean hide=prefs.getBoolean("audioOnly",false);
@@ -573,10 +580,11 @@ final class LiveText implements Runnable {
                         if(snapshot!=revision){next();return;}
                         if(hit.fullHit){show(hit.text);return;}
                         if(translator==null){show(source);return;}
+                        if(!localReady){overlay.setText(source);lastTranslation="";next();return;}
                         translator.translate(source).addOnCompleteListener(t->{
                             if(closed)return;
                             if(snapshot!=revision){next();return;}
-                            if(t.isSuccessful())show(t.getResult());else{IssueLog.add(activity,IssueLog.Kind.LOCAL);previous="";signature=0;next();}
+                            if(t.isSuccessful())show(t.getResult());else{IssueLog.add(activity,IssueLog.Kind.LOCAL);overlay.setText(source);lastTranslation="";next();}
                         });
                     });
                 });
