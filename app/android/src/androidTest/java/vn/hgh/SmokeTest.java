@@ -261,8 +261,10 @@ public class SmokeTest {
     captureScreen("HGH-settings.png");
     onView(withText("Cách dịch")).perform(scrollTo(),click());
     captureScreen("HGH-engine.png");
-    onView(withText("Google Gemini · Cần khóa")).perform(scrollTo(),click()).check(matches(isChecked()));
-    onView(withText("Dịch trên máy")).perform(scrollTo(),click()).check(matches(isChecked()));
+    onView(withText("Google Gemini")).perform(scrollTo(),click());
+    onView(withContentDescription("Dịch sang")).check(matches(isDisplayed()));
+    onView(withText("Dịch trên máy")).perform(scrollTo(),click());
+    onView(withText("Dịch sang   ·   Dịch trên máy")).check(matches(isDisplayed()));
  }
  @Test public void lgSelection() throws Exception {
     onView(withText("Phụ đề trên TV")).perform(scrollTo(),click());

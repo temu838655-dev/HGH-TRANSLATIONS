@@ -204,39 +204,71 @@ final class SettingsPanel {
         return TARGETS[i>=0&&i<TARGETS.length?i:0];
     }
     private void engine(){
-        card("DỊCH SANG");
-        Spinner target=choose(TARGETS,Arrays.asList(TARGETS).indexOf(destination(p)),n->p.edit().putInt("psTarget",n).apply());
-        help("Dịch trên máy và giọng đọc chỉ hỗ trợ tiếng Việt. Tải gói ngôn ngữ để dịch ngoại tuyến.");
-        card("BỘ DỊCH");
-
-        RadioGroup options=new RadioGroup(owner);
-        for(String name:new String[]{"Dịch trên máy","Google Gemini · Cần khóa","OpenAI · PlayStation","Groq · Siêu tốc (Cần khóa)"}){
-            RadioButton row=new RadioButton(owner);row.setText(name);row.setTextSize(17);row.setMinHeight(dp(50));row.setId(View.generateViewId());
-            row.setTextColor(WHITE);row.setTextSize(16);
-            row.setButtonTintList(ColorStateList.valueOf(GOLD));
-            row.setPadding(dp(6),dp(10),dp(8),dp(10));
-            android.graphics.drawable.StateListDrawable bg=new android.graphics.drawable.StateListDrawable();
-            bg.addState(new int[]{android.R.attr.state_checked},GlassPanel.pane(dp(16),true));
-            bg.addState(new int[]{},surface(0x39000000,16));
-            row.setBackground(bg);
-            RadioGroup.LayoutParams lp=new RadioGroup.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));
-            options.addView(row,lp);
-        }
         int initialChoice=p.getBoolean("groq",false)?3:p.getBoolean("openAI",false)?2:p.getBoolean("gemini",false)?1:0;
-        options.check(options.getChildAt(initialChoice).getId());
-        TextView localTarget=label("Tiếng Việt",18,WHITE);((LinearLayout)target.getParent()).addView(localTarget,1);
-        boolean online=initialChoice!=0;
-        target.setVisibility(online?View.VISIBLE:View.GONE);
-        localTarget.setVisibility(online?View.GONE:View.VISIBLE);
-        options.setOnCheckedChangeListener((g,id)->{
-            int choice=g.indexOfChild(g.findViewById(id));
-            target.setVisibility(choice!=0?View.VISIBLE:View.GONE);
-            localTarget.setVisibility(choice==0?View.VISIBLE:View.GONE);
-            p.edit().putBoolean("gemini",choice==1).putBoolean("openAI",choice==2).putBoolean("groq",choice==3).apply();
-            if(owner instanceof Play&&((Play)owner).provider.isEnabled())((Play)owner).provider.setSelection(choice);
-        });
-        group.addView(options);
-        help("Chọn dịch trực tuyến để gửi chữ OCR, tên game, chỉ dẫn và ngữ cảnh đến nhà cung cấp đã chọn. Khi một nhà cung cấp bị lỗi hoặc 429, ứng dụng tự động dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).");
+        String[] names={"Dịch trên máy","Google Gemini","OpenAI","Groq"};
+        String[] hints={"Ngoại tuyến · Tiếng Việt","Dịch theo ngữ cảnh","Hội thoại PlayStation","Ưu tiên tốc độ"};
+        int[] icons={R.drawable.provider_device,R.drawable.provider_spark,R.drawable.provider_bubble,R.drawable.provider_bolt};
+        group=new LinearLayout(owner);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setPadding(dp(16),dp(6),dp(16),dp(8));
+        group.setBackground(GlassPanel.pane(dp(22),true));
+        stack.addView(group);
+        TextView summary=label("",14,GOLD);
+        group.addView(summary);
+        TextView language=label("Tiếng Việt",24,WHITE);
+        language.setTypeface(Typeface.DEFAULT_BOLD);
+        group.addView(language);
+        Spinner target=choose(TARGETS,Arrays.asList(TARGETS).indexOf(destination(p)),n->p.edit().putInt("psTarget",n).apply());
+        target.setContentDescription("Dịch sang");
+        TextView tag=label("BỘ DỊCH",13,GOLD);
+        tag.setLetterSpacing(.08f);tag.setPadding(dp(4),dp(20),0,dp(4));stack.addView(tag);
+        LinearLayout[] cards=new LinearLayout[4];
+        TextView[] checks=new TextView[4];
+        TextView note=label("",14,SUB);
+        TextView[] keySections=new TextView[4];
+        Choice select=choice->{
+            summary.setText("Dịch sang   ·   "+names[choice]);
+            language.setVisibility(choice==0?View.VISIBLE:View.GONE);
+            target.setVisibility(choice==0?View.GONE:View.VISIBLE);
+            note.setText(choice==0?"Tải gói ngôn ngữ trước khi dịch ngoại tuyến. Lời thoại được dịch trên thiết bị.":
+                "Dịch trực tuyến gửi lời thoại, tên game và ngữ cảnh đến nhà cung cấp. Khi gặp lỗi, ứng dụng có thể dùng khóa dự phòng đã lưu.");
+            for(int n=0;n<cards.length;n++){
+                boolean active=n==choice;
+                cards[n].setSelected(active);
+                cards[n].setBackground(GlassPanel.pane(dp(20),active));
+                checks[n].setText(active?"✓":"○");
+                checks[n].setTextColor(active?INK:SUB);
+                checks[n].setBackground(active?surface(GOLD,20):null);
+                if(keySections[n]!=null&&keySections[n].isSelected()!=active)keySections[n].performClick();
+            }
+        };
+        for(int n=0;n<4;n++){
+            int index=n;
+            LinearLayout line=cards[n]=new LinearLayout(owner);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(14),dp(12),dp(14),dp(12));
+            line.addView(GlassPanel.icon(owner,icons[n],dp(44)));
+            LinearLayout copy=new LinearLayout(owner);
+            copy.setOrientation(LinearLayout.VERTICAL);
+            TextView name=label(names[n],17,WHITE);name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setPadding(dp(12),0,dp(6),0);copy.addView(name);
+            TextView hint=label(hints[n],14,SUB);
+            hint.setPadding(dp(12),dp(3),dp(6),0);copy.addView(hint);
+            line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+            TextView check=checks[n]=label("",18,GOLD);
+            check.setPadding(0,0,0,0);check.setGravity(Gravity.CENTER);
+            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            line.addView(check,new LinearLayout.LayoutParams(dp(26),dp(26)));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(9);
+            stack.addView(line,lp);
+            line.setOnClickListener(v->{
+                p.edit().putBoolean("gemini",index==1).putBoolean("openAI",index==2).putBoolean("groq",index==3).apply();
+                select.set(index);
+                if(owner instanceof Play&&((Play)owner).provider.isEnabled())((Play)owner).provider.setSelection(index);
+            });
+        }
+        select.set(initialChoice);
+        stack.addView(note);
         sheet.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         card("NGỮ CẢNH");
         slider("Câu trước gửi kèm","context",0,10,4," câu");
@@ -245,9 +277,11 @@ final class SettingsPanel {
         for(int i=1;i<=3;i++){
             final int provider=i;
             String name=new String[]{"","Gemini","OpenAI","Groq"}[i];
-            TextView expand=label("",16,GOLD);
+            TextView expand=keySections[i]=label("",16,GOLD);
+            expand.setBackground(GlassPanel.pane(dp(16),false));
+            expand.setPadding(dp(16),dp(10),dp(16),dp(10));
             expand.setMinHeight(dp(52));expand.setGravity(Gravity.CENTER_VERTICAL);
-            stack.addView(expand);
+            LinearLayout.LayoutParams margin=new LinearLayout.LayoutParams(-1,-2);margin.topMargin=dp(12);stack.addView(expand,margin);
             int first=stack.getChildCount();
             if(i==1)providerKeys(false);else if(i==2)providerKeys(true);else groqKeys();
             int end=stack.getChildCount();

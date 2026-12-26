@@ -56,13 +56,13 @@ final class Smoke: XCTestCase {
         try capture("engine.png")
         gemini.tap()
         let key = app.secureTextFields["geminiKey"]
-        if !key.exists { app.swipeUp() }
+        for _ in 0..<3 where !key.exists { app.swipeUp() }
         XCTAssertTrue(key.waitForExistence(timeout:5))
         let save = app.buttons["Lưu khóa"]
         if !save.exists { app.swipeUp() }
         XCTAssertTrue(save.waitForExistence(timeout:5))
         XCTAssertFalse(save.isEnabled)
-        app.swipeDown()
+        for _ in 0..<3 where !app.buttons["Dịch máy"].isHittable { app.swipeDown() }
         app.buttons["Dịch máy"].tap()
     }
 

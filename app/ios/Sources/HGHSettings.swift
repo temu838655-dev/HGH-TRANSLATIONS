@@ -186,9 +186,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             GamePicker(live: live, onPlayNow: onPlayNow)
         } else {
             Form {
-                if [.hub,.translation,.profiles,.captions,.voice,.recognition].contains(item) {
+                if [.hub,.profiles,.captions,.voice,.recognition].contains(item) {
                     HStack(spacing:12) {
-                        Image(item == .translation ? "gem_engine" : "HGHMark").resizable().scaledToFill().frame(width:40,height:40)
+                        Image("HGHMark").resizable().scaledToFill().frame(width:40,height:40)
                             .clipShape(RoundedRectangle(cornerRadius:10,style:.continuous))
                             .overlay(RoundedRectangle(cornerRadius:10,style:.continuous).stroke(gold.opacity(0.38),lineWidth:0.8))
                         VStack(alignment:.leading,spacing:2) {
@@ -258,20 +258,33 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             }
         }
     }
-    private func provider(_ key:String,_ title:String,_ symbol:String,_ color:Color) -> some View {
+    private func provider(_ key:String,_ title:String,_ hint:String,_ symbol:String,_ color:Color) -> some View {
         Button { withAnimation(.easeOut(duration:0.18)) { engine = key } } label: {
             HStack(spacing:12) {
-                Image(systemName:symbol).foregroundStyle(color).frame(width:36,height:36)
+                Image(systemName:symbol).font(.title2).foregroundStyle(color).frame(width:44,height:44)
                     .background(color.opacity(0.18),in:RoundedRectangle(cornerRadius:11))
-                Text(title).font(.headline).foregroundStyle(.white)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(title).font(.headline).foregroundStyle(.white)
+                    Text(hint).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
                 Spacer(minLength:4)
                 Image(systemName:engine == key ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(engine == key ? gold : Color.gray)
-            }.padding(10).modifier(DarkMetal(radius:16,lit:engine == key))
+            }.padding(14).modifier(DarkMetal(radius:18,lit:engine == key))
         }.buttonStyle(.plain).accessibilityLabel(title)
             .accessibilityAddTraits(engine == key ? .isSelected : [])
-            .listRowInsets(EdgeInsets(top:4,leading:8,bottom:4,trailing:8))
+            .listRowInsets(EdgeInsets(top:5,leading:2,bottom:5,trailing:2))
+            .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+    }
+
+    private var engineTitle: String {
+        switch engine {
+        case "gemini": return "Google Gemini"
+        case "openai": return "OpenAI"
+        case "groq": return "Groq"
+        default: return "Dịch máy"
+        }
     }
 
     private var translation: some View {
@@ -282,20 +295,28 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             }.pickerStyle(.segmented)
             if narrate { Text("Đọc nguyên văn tiếng Việt trên màn hình.").foregroundStyle(.secondary) }
             Section {
-                if engine == "local" || narrate {
-                    LabeledContent("Dịch sang",value:"Tiếng Việt")
-                } else {
-                    Picker("Dịch sang",selection:$destination) {
-                        ForEach(Live.destinations,id:\.self) { name in Text(name).tag(name) }
+                HStack(spacing:12) {
+                    Image("gem_engine").resizable().scaledToFit().frame(width:48,height:48)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(narrate ? "Thuyết minh" : "Dịch sang   ·   " + engineTitle)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(gold)
+                        if engine == "local" || narrate {
+                            Text("Tiếng Việt").font(.title2.bold())
+                        } else {
+                            Picker("Dịch sang",selection:$destination) {
+                                ForEach(Live.destinations,id:\.self) { name in Text(name).tag(name) }
+                            }.pickerStyle(.menu).labelsHidden().tint(.white).font(.title2.bold())
+                        }
                     }
-                    Text("Áp dụng cho PlayStation. Giọng đọc và dịch trên máy chỉ hỗ trợ tiếng Việt.").font(.footnote).foregroundStyle(.secondary)
-                }
+                    Spacer(minLength:0)
+                }.padding(14).modifier(DarkMetal(radius:20,lit:true))
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             Section("Bộ dịch") {
-                provider("local","Dịch máy","iphone",.orange)
-                provider("gemini","Google Gemini","sparkles",.purple)
-                provider("openai","OpenAI · PlayStation","character.bubble.fill",.mint)
-                provider("groq","Groq · Siêu tốc","bolt.fill",.pink)
+                provider("local","Dịch máy","Ngoại tuyến · Tiếng Việt","iphone",gold)
+                provider("gemini","Google Gemini","Dịch theo ngữ cảnh","sparkles",.purple)
+                provider("openai","OpenAI","Hội thoại PlayStation","character.bubble.fill",.mint)
+                provider("groq","Groq","Ưu tiên tốc độ","bolt.fill",.orange)
                 Text(engine == "local" ? "Dịch trên máy cần iOS 18 và gói ngôn ngữ tương thích." : "Nhà cung cấp đã chọn nhận lời thoại và hồ sơ game. Khi lỗi hoặc 429, ứng dụng tự dự phòng sang các khóa khác đã lưu (Gemini, Groq, OpenAI).").font(.footnote).foregroundStyle(.secondary)
             }
             if engine == "groq" {
