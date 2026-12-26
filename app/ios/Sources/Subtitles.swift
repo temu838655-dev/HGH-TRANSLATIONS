@@ -1,6 +1,4 @@
 import SwiftUI
-import PhotosUI
-import Vision
 import Translation
 import AVFoundation
 
@@ -13,7 +11,6 @@ struct Subtitles: View {
     private var activeProviderLabel: String {
         engine == "groq" ? "Groq" : engine == "openai" ? "OpenAI" : personalKey ? "Gemini" : groqKey ? "Groq" : "OpenAI"
     }
-    @State private var item: PhotosPickerItem?
     @State private var source = ""
     @State private var target = ""
     @State private var language = "en"
@@ -37,7 +34,6 @@ struct Subtitles: View {
                     Text("Hàn").tag("ko")
                     Text("Việt").tag("vi")
                 }.pickerStyle(.menu).accessibilityIdentifier("sourceLanguage")
-                PhotosPicker("Chọn ảnh phụ đề", selection: $item, matching: .images)
                 TextField("Nhập hoặc sửa câu gốc", text: $source).focused($typing).onSubmit { typing = false }
                     .accessibilityIdentifier("sourceText").autocorrectionDisabled().textInputAutocapitalization(.never)
                 Button("Dịch sang tiếng Việt") {
@@ -73,13 +69,12 @@ struct Subtitles: View {
                     Text("Dịch trực tuyến qua \(activeProviderLabel) bằng khóa cá nhân.").font(.footnote)
                     Button("Dịch với \(activeProviderLabel)") { Task { await direct() } }.disabled(source.isEmpty)
                 }
-            }.navigationTitle("Dịch phụ đề").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("Dịch văn bản").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Đóng") { dismiss() } }
         }
         .onDisappear { remoteID = nil; stopReading() }
         .onChange(of: source) { _ in stopReading(); remoteID = nil; request = nil; target = ""; message = "" }
         .onChange(of: language) { _ in stopReading(); remoteID = nil; request = nil; target = ""; message = "" }
-        .task(id: item) { await recognizePhoto() }
     }
 
     @MainActor private func direct() async {
@@ -147,28 +142,6 @@ struct Subtitles: View {
         speaker.speak(speech)
     }
 
-    @MainActor private func recognizePhoto() async {
-        guard let photo = item else { return }
-        remoteID = nil
-        request = nil
-        target = ""
-        message = "Đang nhận dạng…"
-        let lang = language
-        do {
-            guard let data = try await photo.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
-            let text = try await Task.detached {
-                let ocr = VNRecognizeTextRequest()
-                ocr.recognitionLevel = .accurate
-                let locales = try ocr.supportedRecognitionLanguages()
-                if let match = locales.first(where: { $0.hasPrefix(lang) }) { ocr.recognitionLanguages = [match] }
-                try VNImageRequestHandler(data: data, options: [:]).perform([ocr])
-                return (ocr.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-            }.value
-            try Task.checkCancellation()
-            source = text
-            message = text.isEmpty ? "Không nhận dạng được chữ" : ""
-        } catch { if !Task.isCancelled { message = "Không đọc được ảnh" } }
-    }
     private func local() {
         typing = false
         stopReading()

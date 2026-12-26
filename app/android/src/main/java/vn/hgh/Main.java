@@ -65,12 +65,12 @@ public class Main extends Activity {
         outer.setCornerRadius(r);
         GradientDrawable body=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 active?new int[]{GOLD_LIGHT,GOLD,GOLD_DEEP}
-                        :lit?new int[]{0xee37312d,0xeb242225,0xf51a191c}
-                        :new int[]{0xe8312d2c,0xef222125,0xf318181b});
+                        :lit?new int[]{0xd435302e,0xce1b1820,0xe01c191f}
+                        :new int[]{0xd2312d2c,0xc21e1c20,0xd5151419});
         body.setCornerRadius(Math.max(0,r-rim));
         GradientDrawable sheen=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 active?new int[]{0x48ffffff,0x10ffffff,0x00ffffff}
-                        :new int[]{0x14ffffff,0x03ffffff,0x00ffffff});
+                        :new int[]{0x29ffffff,0x06ffffff,0x00ffffff});
         sheen.setCornerRadius(Math.max(0,r-rim));
         LayerDrawable layered=new LayerDrawable(new Drawable[]{outer,body,sheen});
         layered.setLayerInset(1,rim,rim,rim,rim);
@@ -92,6 +92,21 @@ public class Main extends Activity {
     }
     private FrameLayout medallion(String icon,boolean primary,int size){
         FrameLayout box=new FrameLayout(this);
+        int resource=0;
+        switch(icon){
+            case "tv":resource=R.drawable.gem_tv;break;
+            case "video":resource=R.drawable.gem_video;break;
+            case "engine":resource=R.drawable.gem_engine;break;
+            case "voice":resource=R.drawable.gem_voice;break;
+            case "games":resource=R.drawable.gem_games;break;
+            case "captions":resource=R.drawable.gem_captions;break;
+        }
+        if(resource!=0){
+            ImageView gem=new ImageView(this);
+            gem.setImageResource(resource);
+            box.addView(gem,new FrameLayout.LayoutParams(-1,-1));
+            return box;
+        }
         GradientDrawable rim=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 primary?new int[]{0x442a1f0f,0x1216120b}:new int[]{0x66ebd09a,0x1cffffff,0x33b38b47});
         rim.setCornerRadius(dp(11));
@@ -225,6 +240,7 @@ public class Main extends Activity {
         interact(guide,v->before());
         add(shortcuts,guide,44,44,0,0);
         add(shortcuts,gear,44,44,8,0);
+        add(shortcuts,new Mascots(this),100,44,10,0);
         add(page,shortcuts,-1,-2,0,10);
         header.setPadding(0,0,content/4,0);
 
@@ -261,19 +277,16 @@ public class Main extends Activity {
                 v->startActivity(new Intent(this,WebVideo.class))),-1,-2,0,10);
 
         add(page,sectionLabel("CÔNG CỤ & CẤU HÌNH"),-1,-2,0,18);
-        LinearLayout methods=stack(false),media=stack(false),games=stack(false);
-        methods.setClipChildren(false);media.setClipChildren(false);games.setClipChildren(false);
+        LinearLayout methods=stack(false),media=stack(false);
+        methods.setClipChildren(false);media.setClipChildren(false);
         add(page,methods,-1,-2,0,8);
         engine=tile(methods,"engine","Cách dịch",false,v->SettingsPanel.show(this,"engine"));
         voice=tile(methods,"voice","Giọng đọc",true,v->SettingsPanel.show(this,"voice"));
         add(page,media,-1,-2,0,10);
         game=tile(media,"games","Kho game",false,v->openPlay(true));
         subtitles=tile(media,"captions","Phụ đề",true,v->SettingsPanel.show(this,"captions"));
-        add(page,games,-1,-2,0,10);
-        tile(games,"scan","Nhận diện/OCR",false,v->SettingsPanel.show(this,"ocr")).setText("Tần suất quét");
-        tile(games,"profile","Hồ sơ game",true,v->SettingsPanel.show(this,"profiles")).setText("Tùy chỉnh");
-        add(page,card("image","Dịch phụ đề từ ảnh hoặc văn bản",null,false,
-                v->startActivity(new Intent(this,Subtitles.class))),-1,-2,0,10);
+        add(page,card("profile","Hồ sơ game","Phong cách dịch và nhân vật",false,
+                v->SettingsPanel.show(this,"profiles")),-1,-2,0,10);
         AppUpdater.checkIfDue(this);
     }
     private void openPlay(boolean catalog){
@@ -541,6 +554,30 @@ public class Main extends Activity {
   }
   return super.onKeyDown(key,event);
  }
+ private static final class Mascots extends View {
+  private final Drawable[] icons;
+  Mascots(android.content.Context context){
+   super(context);
+   icons=new Drawable[]{context.getDrawable(R.drawable.gem_star),context.getDrawable(R.drawable.gem_cat),context.getDrawable(R.drawable.gem_octo)};
+   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+  }
+  @Override protected void onDraw(Canvas c){
+   boolean moving=android.animation.ValueAnimator.areAnimatorsEnabled()&&isShown()&&hasWindowFocus();
+   double time=moving?android.os.SystemClock.uptimeMillis()/500.0:0;
+   int step=getWidth()/3,half=step/2-1;
+   for(int i=0;i<icons.length;i++){
+    float wave=moving?(float)Math.sin(time+i*1.7):0;
+    c.save();
+    c.translate(step*(i+0.5f),getHeight()*(0.5f+wave*0.07f));
+    c.rotate(7*wave);
+    icons[i].setBounds(-half,-half,half,half);
+    icons[i].draw(c);
+    c.restore();
+   }
+   if(moving)postInvalidateDelayed(42);
+  }
+  @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)invalidate();}
+ }
  private static final class PearlAmbient extends View {
   private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
   private final float[] seeds=new float[22];
@@ -548,11 +585,14 @@ public class Main extends Activity {
   private boolean active;
   private final Runnable frame=new Runnable(){
    @Override public void run(){
-    if(!active)return;
+    if(!active||!hasWindowFocus()||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
     invalidate();
-    postDelayed(this,33);
+    postDelayed(this,42);
    }
   };
+  @Override public void onWindowFocusChanged(boolean focus){
+   super.onWindowFocusChanged(focus);removeCallbacks(frame);if(focus)post(frame);
+  }
   PearlAmbient(android.content.Context context){
    super(context);
    setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

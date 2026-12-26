@@ -89,6 +89,8 @@ final class SettingsPanel {
             default:
                 card("TRẢI NGHIỆM");
                 link("Cách dịch","engine");link("Giọng đọc","voice");link("Phụ đề","captions");link("Hồ sơ game","profiles");link("Phụ đề trên TV","tv");
+                link("Nhận diện chữ (OCR)","ocr");
+                action("Dịch văn bản",()->owner.startActivity(new Intent(owner,Subtitles.class)));
                 card("HGH Translator");
                 action("Kiểm tra cập nhật · "+AppUpdater.currentTag(),()->AppUpdater.check(owner,true));
                 help("Tự kiểm tra bản phát hành mới trên GitHub Releases khi mở app (tối đa mỗi 6 giờ).");

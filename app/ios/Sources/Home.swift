@@ -3,7 +3,7 @@ import GameController
 import Security
 
 private enum DashboardPage: String, Identifiable {
-    case guide, scan, settings, translation, voice, captions, recognition, profiles, catalog, tv, video, still
+    case guide, scan, settings, translation, voice, captions, profiles, catalog, tv, video
     var id: String { rawValue }
 }
 
@@ -40,7 +40,9 @@ private struct DarkMetal: ViewModifier {
         content
             .background {
                 ZStack(alignment: .top) {
-                    outline.fill(fill)
+                    outline.fill(.ultraThinMaterial)
+                    outline.fill(fill).opacity(0.62)
+                    outline.strokeBorder(LinearGradient(colors:[.white.opacity(0.35),.clear,sun.opacity(0.12)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1)
                     outline.fill(LinearGradient(colors: [Color.white.opacity(lit ? 0.09 : 0.06), .clear], startPoint: .top, endPoint: .center))
                 }
             }
@@ -49,9 +51,28 @@ private struct DarkMetal: ViewModifier {
     }
 }
 
-private struct PearlAmbient: View {
+private struct MascotRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var phase
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+        TimelineView(.animation(minimumInterval: 1.0/24, paused: reduced || phase != .active)) { tick in
+            HStack(spacing:4) {
+                ForEach(0..<3,id:\.self) { index in
+                    let t = reduced ? 0 : tick.date.timeIntervalSinceReferenceDate * 2 + Double(index)*1.7
+                    Image(["gem_star","gem_cat","gem_octo"][index]).resizable().scaledToFit()
+                        .frame(width:32,height:32)
+                        .rotationEffect(.degrees(7*sin(t)))
+                        .offset(y:CGFloat(3*sin(t)))
+                }
+            }
+        }.frame(width:104,height:42).accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
+
+private struct PearlAmbient: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: reduced)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let pulse = 0.5 + 0.5 * sin(t * 0.9)
@@ -265,6 +286,7 @@ struct Home: View {
             HStack(spacing: 8) {
                 roundAction("questionmark", "Hướng dẫn", .guide)
                 roundAction("gearshape", "Cài đặt", .settings)
+                MascotRow().padding(.leading,4)
             }
         }.padding(.top, 8).padding(.bottom, 4)
     }
@@ -345,7 +367,11 @@ struct Home: View {
     private func strip(_ title: String, _ subtitle: String, _ symbol: String, _ page: DashboardPage) -> some View {
         Button { sheet = page } label: {
             HStack(spacing: 13) {
-                Medallion(symbol: symbol, size: 38)
+                if page == .profiles {
+                    Medallion(symbol:symbol,size:38)
+                } else {
+                    Image(symbol).resizable().scaledToFit().frame(width:42,height:42)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(primaryText)
                     Text(subtitle).font(.caption).foregroundStyle(mutedText)
@@ -361,7 +387,7 @@ struct Home: View {
         Button { sheet = page } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Medallion(symbol: symbol, size: 34)
+                    Image(symbol).resizable().scaledToFit().frame(width:40,height:40)
                     Spacer()
                     Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(mutedText)
                 }.padding(.bottom, 3)
@@ -379,13 +405,11 @@ struct Home: View {
         case .settings: HGHSettings(page: .hub)
         case .translation: HGHSettings(page: .translation)
         case .voice: HGHSettings(page: .voice)
-        case .recognition: HGHSettings(page:.recognition)
         case .captions: HGHSettings(page: .captions)
         case .profiles: HGHSettings(page: .profiles)
         case .catalog: HGHSettings(page: .catalog)
         case .tv: HGHSettings(page: .tv)
         case .video: WebVideoView()
-        case .still: Subtitles()
         }
     }
 
@@ -394,19 +418,17 @@ struct Home: View {
             VStack(spacing: 10) {
                 header
                 console
-                strip("Phụ đề trên TV", "Google TV · LG webOS · Samsung Tizen", "tv", .tv)
-                strip("Dịch video trên web", "Mở video có phụ đề", "play.rectangle.fill", .video)
+                strip("Phụ đề trên TV", "Google TV · LG webOS · Samsung Tizen", "gem_tv", .tv)
+                strip("Dịch video trên web", "Mở video có phụ đề", "gem_video", .video)
                 sectionHeader("CÔNG CỤ & CẤU HÌNH")
                 HStack(spacing: 10) {
-                    tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "groq" ? "Groq" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "character.bubble", .translation)
-                    tile("Giọng đọc", String(format: "%.1f×", speed), "waveform", .voice)
+                    tile("Cách dịch", narrate ? "Đọc tiếng Việt" : engine == "groq" ? "Groq" : engine == "openai" ? "OpenAI · PS" : engine == "gemini" ? "Gemini" : "Dịch máy", "gem_engine", .translation)
+                    tile("Giọng đọc", String(format: "%.1f×", speed), "gem_voice", .voice)
                 }
                 HStack(spacing: 10) {
-                    tile("Kho game", GameProfiles.title(game), "folder", .catalog)
-                    tile("Phụ đề", "Kiểu hiển thị", "captions.bubble", .captions)
+                    tile("Kho game", GameProfiles.title(game), "gem_games", .catalog)
+                    tile("Phụ đề", "Kiểu hiển thị", "gem_captions", .captions)
                 }
-                strip("Nhận diện/OCR", "Tốc độ và cách đọc văn bản", "viewfinder", .recognition)
-                strip("Dịch phụ đề từ ảnh hoặc văn bản", "Mở thư viện ảnh hoặc nhập câu", "text.viewfinder", .still)
                 strip("Hồ sơ game", "Quản lý tùy chọn theo trò chơi", "person.crop.rectangle", .profiles)
             }.padding(.horizontal, 16).padding(.bottom, 58)
                 .frame(maxWidth: 560).frame(maxWidth: .infinity)

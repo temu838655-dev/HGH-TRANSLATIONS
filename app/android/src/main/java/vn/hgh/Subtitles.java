@@ -1,17 +1,10 @@
 package vn.hgh;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.widget.*;
 import java.util.Locale;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.*;
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
-import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
-import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions;
 import com.google.mlkit.nl.translate.*;
 import com.google.mlkit.common.model.DownloadConditions;
 
@@ -41,15 +34,13 @@ public class Subtitles extends Activity {
         panel.setPadding(44,90,44,80);
         scroll.addView(panel);setContentView(scroll);
         TextView title=new TextView(this);
-        title.setText("Dịch phụ đề   /   Tiếng Việt");
+        title.setText("Dịch văn bản");
         title.setTextSize(25);title.setTextColor(0xff60ead1);panel.addView(title);
         language=new Spinner(this);
         language.setTag("sourceLanguage");
         language.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
             new String[]{"Tiếng Anh","Tiếng Nhật","Tiếng Trung","Tiếng Hàn","Tiếng Việt"}));
         panel.addView(language);
-        button("Chọn ảnh phụ đề",()->startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),42));
         source=new EditText(this);source.setTag("sourceText");source.setHint("Nhập hoặc sửa câu gốc");panel.addView(source);
         notice=new TextView(this);
         notice.setText("Lần đầu cần mạng để tải mô hình dịch.");
@@ -80,34 +71,6 @@ public class Subtitles extends Activity {
             if(CharacterSpeech.speak(this,voice,output.getText().toString(),source.getText().toString(),"vi",r)<0)notice.setText("Không phát được âm thanh");
         });
         button("Dừng đọc",()->{generation++;stopAudio();});
-    }
-    TextRecognizer reader(int id){
-        switch(id){
-            case 1:return TextRecognition.getClient(new JapaneseTextRecognizerOptions.Builder().build());
-            case 2:return TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
-            case 3:return TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build());
-            default:return TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-        }
-    }
-    protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);
-        if(request!=42||result!=RESULT_OK||data==null||data.getData()==null)return;
-        int ticket=++generation;
-        output.setText("");source.setText("");notice.setText("Đang nhận dạng…");
-        int script=language.getSelectedItemPosition();
-        new Thread(()->{
-            try{
-                InputImage image=InputImage.fromFilePath(this,data.getData());
-                TextRecognizer ocr=reader(script);
-                ocr.process(image).addOnCompleteListener(task->{
-                    ocr.close();
-                    if(ticket!=generation)return;
-                    String lines=task.isSuccessful()?task.getResult().getText():"";
-                    source.setText(lines);
-                    notice.setText(lines.isEmpty()?"Không nhận dạng được chữ":"Kiểm tra câu gốc rồi bấm Dịch");
-                });
-            }catch(Exception e){runOnUiThread(()->{if(ticket==generation)notice.setText("Không đọc được ảnh");});}
-        }).start();
     }
     void remote(){
         String line=source.getText().toString().trim();

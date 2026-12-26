@@ -222,7 +222,10 @@ public class SmokeTest {
     onView(withText("IPv4 không hợp lệ")).check(matches(isDisplayed()));
  }
  @Test public void vietnamesePassThrough(){
-    onView(withText("Dịch phụ đề từ ảnh hoặc văn bản")).perform(scrollTo(),click());
+    onView(withText("Nhận diện/OCR")).check(doesNotExist());
+    onView(withContentDescription("Cài đặt")).perform(click());
+    onView(withText("Dịch văn bản")).perform(scrollTo(),click());
+    onView(withText("Chọn ảnh phụ đề")).check(doesNotExist());
     onView(withTagValue(is((Object)"sourceLanguage"))).perform(scrollTo(),click());
     onData(is("Tiếng Việt")).perform(click());
     onView(withTagValue(is((Object)"sourceText"))).perform(scrollTo(),replaceText("Xin chào"),closeSoftKeyboard());

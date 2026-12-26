@@ -228,6 +228,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             }
         }
     }
+    @State private var showText = false
     private var hub: some View {
         Group {
             Section {
@@ -237,6 +238,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                 row(.profiles,"gamecontroller",GameProfiles.title(game))
             }
             Section {
+                row(.recognition,"viewfinder")
+                Button { showText = true } label: {
+                    Label("Dịch văn bản",systemImage:"text.quote")
+                }.sheet(isPresented:$showText) { Subtitles() }
                 row(.catalog,"books.vertical")
                 row(.tv,"tv")
             }

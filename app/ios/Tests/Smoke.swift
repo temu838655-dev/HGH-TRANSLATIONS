@@ -147,12 +147,16 @@ final class Smoke: XCTestCase {
     func testVietnamese() {
         let app = XCUIApplication()
         app.launch()
-        let open = app.buttons["Dịch phụ đề từ ảnh hoặc văn bản"]
+        XCTAssertTrue(app.buttons["Cài đặt"].waitForExistence(timeout:20))
+        XCTAssertFalse(app.buttons["Nhận diện/OCR"].exists)
+        app.buttons["Cài đặt"].tap()
+        let open = app.buttons["Dịch văn bản"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
         if !open.isHittable { app.swipeUp() }
         open.tap()
         let picker = app.buttons["sourceLanguage"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Chọn ảnh phụ đề"].exists)
         picker.tap()
         app.buttons["Việt"].tap()
         let field = app.textFields["sourceText"]
