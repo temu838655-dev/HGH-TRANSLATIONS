@@ -28,7 +28,7 @@ final class PairWelcome {
         TextView text=new TextView(owner);
         text.setText(LINE);text.setTextColor(0xffffdf9f);text.setTextSize(20);
         text.setGravity(Gravity.CENTER);text.setMaxWidth(Math.round(265*d));text.setPadding(0,pad/2,0,0);
-        card.addView(text);
+        card.addView(text,LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
         dialog.setContentView(card);
         dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         card.setOnClickListener(v->dialog.dismiss());
@@ -42,6 +42,8 @@ final class PairWelcome {
             if(!owner.isFinishing()&&!owner.isDestroyed())done.run();
         });
         dialog.show();
+        int width=Math.min(Math.round(309*d),owner.getResources().getDisplayMetrics().widthPixels-pad);
+        dialog.getWindow().setLayout(width,LinearLayout.LayoutParams.WRAP_CONTENT);
         if(android.animation.ValueAnimator.areAnimatorsEnabled())
             friend.animate().rotation(360).setDuration(1000).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         card.postDelayed(hide,4300);

@@ -44,6 +44,11 @@ public class SmokeTest {
         start.getScenario().onActivity(home->shown[0]=new PairWelcome(home,()->{}));
         onView(withText("Chào mừng bạn đã kết nối thành công"))
             .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(isDisplayed()));
+        onView(withText(PairWelcome.LINE)).check((view,missing)->{
+            if(missing!=null)throw missing;
+            android.widget.TextView label=(android.widget.TextView)view;
+            org.junit.Assert.assertTrue(label.getHeight()>=label.getLayout().getHeight()+label.getPaddingTop()+label.getPaddingBottom());
+        });
         captureScreen("HGH-welcome.png");
     } finally {
         start.getScenario().onActivity(home->{if(shown[0]!=null)shown[0].close();});
