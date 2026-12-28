@@ -10,8 +10,9 @@ Dịch phụ đề game sang tiếng Việt, tra từ điển theo từng trò c
 | --- | --- |
 | Điện thoại Android | `HGH-Android-v….apk` |
 | Android TV | `HGH-TV-v….apk` |
+| iPhone (iOS 16 trở lên) | `HGH-iOS-v…-unsigned.ipa` |
 
-Chọn tệp APK phù hợp trong mục **Assets**. Hai tệp này không dùng cho iPhone.
+Chọn tệp phù hợp trong mục **Assets**. Tệp IPA chưa ký, cần ký hợp lệ trước khi cài trên iPhone.
 
 ## Cập nhật
 
